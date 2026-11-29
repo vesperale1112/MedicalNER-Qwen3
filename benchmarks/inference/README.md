@@ -52,6 +52,15 @@ bash benchmarks/inference/submit_kg40_npu.sh --dry-run
 
 # 正式提交 1 张 NPU（40 篇推理 + 自动生成一致性评测报告）
 bash benchmarks/inference/submit_kg40_npu.sh
+
+# 提交第 2 / 第 3 次独立对比推理（通过 --suffix 自动区分预测、run_dir、评测报告和日志文件名）
+# 方式 A：贪心复现对照（同参数验证确定性）
+bash benchmarks/inference/submit_kg40_npu.sh --suffix run2
+bash benchmarks/inference/submit_kg40_npu.sh --suffix run3
+
+# 方式 B：开启轻度采样 + 不同随机种子（评估模型多次抽样稳定性 / 自一致性）
+bash benchmarks/inference/submit_kg40_npu.sh --suffix run2 --do-sample --temperature 0.6 --top-p 0.9 --seed 102
+bash benchmarks/inference/submit_kg40_npu.sh --suffix run3 --do-sample --temperature 0.6 --top-p 0.9 --seed 203
 ```
 
 查看状态与日志：

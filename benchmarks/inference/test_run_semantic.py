@@ -47,6 +47,11 @@ def make_options(output_path=None, run_dir=None, **changes):
         skip_failed=False,
         skip_weight_fingerprint=False,
         limit=None,
+        run_suffix=None,
+        do_sample=False,
+        temperature=None,
+        top_p=None,
+        seed=None,
     )
     values.update(changes)
     return argparse.Namespace(**values)
@@ -262,6 +267,31 @@ class InferenceWorkflowTests(unittest.TestCase):
                     make_options(output_path=out_json, run_dir=run_dir, schema="trained", resume=True),
                     generator_factory=lambda a: gen2,
                 )
+
+            # Mismatched decoding settings on --resume is rejected
+            with self.assertRaisesRegex(ValueError, "decoding mismatch"):
+                inference.run_benchmark(
+                    data,
+                    make_options(
+                        output_path=out_json, run_dir=run_dir,
+                        do_sample=True, temperature=0.6, top_p=0.9, seed=102, resume=True,
+                    ),
+                    generator_factory=lambda a: gen2,
+                )
+
+    def test_run_suffix_path_resolution_and_sampling_validation(self):
+        out_path, run_dir = inference._resolve_paths(make_options(run_suffix="run2"))
+        self.assertEqual(out_path.name, "kg40_medicalner_lora_run2.json")
+        self.assertEqual(run_dir.name, "kg40_medicalner_lora_run2_run")
+        out_path_dash, _ = inference._resolve_paths(make_options(run_suffix="_run3"))
+        self.assertEqual(out_path_dash.name, "kg40_medicalner_lora_run3.json")
+        with self.assertRaisesRegex(ValueError, "Invalid --run-suffix"):
+            inference._resolve_paths(make_options(run_suffix="../evil"))
+
+        with self.assertRaisesRegex(ValueError, "--temperature"):
+            npu_generator.SemanticModelGenerator("base", "ent", "rel", do_sample=True, temperature=0.0)
+        with self.assertRaisesRegex(ValueError, "--top-p"):
+            npu_generator.SemanticModelGenerator("base", "ent", "rel", do_sample=True, temperature=0.6, top_p=1.5)
 
     def test_structured_source_runs_without_weights_and_does_not_claim_ner(self):
         data = {

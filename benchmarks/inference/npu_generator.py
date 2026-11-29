@@ -255,7 +255,7 @@ def _setup_npu_sdpa(device_type: str, requested_attn: str, torch_module) -> tupl
 
 
 class SemanticModelGenerator:
-    """Length-bucketed deterministic generator for Ascend NPU and CUDA."""
+    """Length-bucketed deterministic or sampled generator for Ascend NPU and CUDA."""
 
     def __init__(
         self,
@@ -268,6 +268,10 @@ class SemanticModelGenerator:
         batch_size: int = 4,
         device: str = "auto",
         attn_implementation: str = "auto",
+        do_sample: bool = False,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        seed: int | None = None,
         require_protocol_sha256: str | None = None,
         verify_weight_fingerprint: bool = True,
         clock=time.monotonic,
@@ -276,6 +280,16 @@ class SemanticModelGenerator:
             raise ValueError("Token budgets and batch size must be positive integers")
         if attn_implementation not in ("auto", "sdpa", "eager"):
             raise ValueError(f"Unsupported --attn-implementation: {attn_implementation!r}")
+        if do_sample:
+            temperature = 0.6 if temperature is None else float(temperature)
+            top_p = 0.9 if top_p is None else float(top_p)
+            if not (math.isfinite(temperature) and temperature > 0.0):
+                raise ValueError("--temperature must be a finite positive float when --do-sample is set")
+            if not (math.isfinite(top_p) and 0.0 < top_p <= 1.0):
+                raise ValueError("--top-p must be in (0, 1] when --do-sample is set")
+        else:
+            temperature = None
+            top_p = None
         base_path = Path(base_model)
         if not base_path.is_dir() or not (base_path / "config.json").is_file():
             raise FileNotFoundError(
@@ -297,6 +311,18 @@ class SemanticModelGenerator:
         self.device_type, self.device_info = _detect_device(torch, device)
         self.device_info["base_model"] = str(base_path)
         self.device_info["base_input_sha256_check"] = "disabled"
+        self.do_sample = bool(do_sample)
+        self.temperature = temperature
+        self.top_p = top_p
+        self.seed = seed
+        self.device_info["decoding"] = {
+            "do_sample": self.do_sample,
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "seed": self.seed,
+        }
+        if self.seed is not None:
+            self._apply_seed(self.seed)
 
         selected_attn, self.sdpa_verification = _setup_npu_sdpa(
             self.device_type, attn_implementation, torch
@@ -375,6 +401,20 @@ class SemanticModelGenerator:
         self.batch_size = batch_size
         self.clock = clock
 
+    def _apply_seed(self, seed: int) -> None:
+        seed_int = int(seed) & 0x7FFFFFFF
+        manual_seed = getattr(self.torch, "manual_seed", None)
+        if callable(manual_seed):
+            manual_seed(seed_int)
+        if self.device_type == "npu" and hasattr(self.torch, "npu"):
+            npu_seed = getattr(self.torch.npu, "manual_seed_all", None) or getattr(self.torch.npu, "manual_seed", None)
+            if callable(npu_seed):
+                npu_seed(seed_int)
+        elif self.device_type == "cuda" and hasattr(self.torch, "cuda"):
+            cuda_seed = getattr(self.torch.cuda, "manual_seed_all", None) or getattr(self.torch.cuda, "manual_seed", None)
+            if callable(cuda_seed):
+                cuda_seed(seed_int)
+
     def _failure(self, prompt: str, stage: str, error: str, **extra) -> dict:
         return {
             "completion_text": "",
@@ -425,14 +465,18 @@ class SemanticModelGenerator:
             def __call__(self, input_ids, scores, **kwargs):
                 return deadline is not None and generator.clock() >= deadline
 
-        config = GenerationConfig(
+        gen_kwargs = dict(
             max_new_tokens=self.max_new_tokens,
-            do_sample=False,
+            do_sample=self.do_sample,
             num_beams=1,
             eos_token_id=self.tokenizer.eos_token_id,
             pad_token_id=self.tokenizer.pad_token_id,
             use_cache=True,
         )
+        if self.do_sample:
+            gen_kwargs["temperature"] = self.temperature
+            gen_kwargs["top_p"] = self.top_p
+        config = GenerationConfig(**gen_kwargs)
 
         def run_batch(batch, retries: int = 0):
             if deadline is not None and self.clock() >= deadline:
@@ -445,6 +489,11 @@ class SemanticModelGenerator:
             started = self.clock()
             retry_smaller = False
             try:
+                if self.do_sample and self.seed is not None:
+                    # Derive a deterministic batch seed from (run_seed, stage, prompt hashes)
+                    # so resumed runs stay reproducible regardless of prior cached docs.
+                    batch_key = f"{self.seed}:{stage}:" + ",".join(sha(prompts[row[1]])[:12] for row in batch)
+                    self._apply_seed(int(sha(batch_key)[:8], 16))
                 inputs = self.tokenizer(
                     [row[2] for row in batch],
                     add_special_tokens=False,

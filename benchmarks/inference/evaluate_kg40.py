@@ -86,7 +86,7 @@ def evaluate_all(
         pred_eval = _subset_predictions(predictions, overlap_ids)
 
         report = evaluate(ref_eval, pred_eval, TASKS, include_errors=True)
-        out_json = out_root / f"kg40_medicalner_lora_vs_{key}.json"
+        out_json = out_root / f"{pred_path.stem}_vs_{key}.json"
         _write_json_overwrite(out_json, report)
         detailed_files[key] = str(out_json)
 
@@ -177,11 +177,17 @@ def evaluate_all(
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--predictions", default=str(DEFAULT_PREDICTIONS), help="Predictions JSON to evaluate")
-    parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="Directory for detailed per-reference JSONs")
-    parser.add_argument("--summary-md", default=str(DEFAULT_SUMMARY_MD), help="Markdown summary report path")
+    parser.add_argument("--run-suffix", help="Optional suffix (e.g. run2) to resolve default predictions/result paths")
+    parser.add_argument("--predictions", help="Predictions JSON to evaluate")
+    parser.add_argument("--out-dir", help="Directory for detailed per-reference JSONs")
+    parser.add_argument("--summary-md", help="Markdown summary report path")
     args = parser.parse_args(argv)
-    summary = evaluate_all(args.predictions, args.out_dir, args.summary_md)
+    suffix = (args.run_suffix or "").strip().lstrip("_-")
+    tag = f"_{suffix}" if suffix else ""
+    predictions_path = args.predictions or str(ROOT / "benchmarks" / "predictions" / f"kg40_medicalner_lora{tag}.json")
+    out_dir = args.out_dir or str(ROOT / "benchmarks" / "result" / f"kg40_medicalner_lora{tag}_eval")
+    summary_md = args.summary_md or str(ROOT / "benchmarks" / "result" / f"kg40_medicalner_lora{tag}_evaluation.md")
+    summary = evaluate_all(predictions_path, out_dir, summary_md)
     print(f"Summary report written to: {summary['summary_md']}")
     for row in summary["rows"]:
         print(

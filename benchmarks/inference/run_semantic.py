@@ -62,10 +62,22 @@ def _atomic_write_json(path: Path, value: dict) -> None:
     os.replace(tmp, path)
 
 
+def _normalize_suffix(raw: str | None) -> str:
+    if not raw:
+        return ""
+    cleaned = raw.strip().lstrip("_-")
+    if not cleaned:
+        return ""
+    if any(ch in cleaned for ch in ("/", "\\", "..", " ")):
+        raise ValueError(f"Invalid --run-suffix {raw!r}: avoid spaces, slashes, or '..'")
+    return cleaned
+
+
 def _resolve_paths(args) -> tuple[Path, Path]:
-    """Resolve (predictions_file, run_dir) supporting both --output and legacy --run-dir."""
+    """Resolve (predictions_file, run_dir) supporting --output, --run-dir, and --run-suffix."""
     output_arg = getattr(args, "output", None)
     run_dir_arg = getattr(args, "run_dir", None)
+    suffix = _normalize_suffix(getattr(args, "run_suffix", None))
     if output_arg and run_dir_arg:
         return Path(output_arg), Path(run_dir_arg)
     if output_arg:
@@ -74,7 +86,8 @@ def _resolve_paths(args) -> tuple[Path, Path]:
     if run_dir_arg:
         run_dir = Path(run_dir_arg)
         return run_dir / "predictions.json", run_dir
-    out_path = Path(DEFAULT_OUTPUT)
+    base_out = Path(DEFAULT_OUTPUT)
+    out_path = base_out.with_name(f"{base_out.stem}_{suffix}{base_out.suffix}") if suffix else base_out
     return out_path, out_path.with_name(f"{out_path.stem}_run")
 
 
@@ -125,6 +138,10 @@ def load_generator(args):
         batch_size=args.batch_size,
         device=getattr(args, "device", "auto"),
         attn_implementation=getattr(args, "attn_implementation", "auto"),
+        do_sample=bool(getattr(args, "do_sample", False)),
+        temperature=getattr(args, "temperature", None),
+        top_p=getattr(args, "top_p", None),
+        seed=getattr(args, "seed", None),
         require_protocol_sha256=require_protocol_sha,
         verify_weight_fingerprint=not getattr(args, "skip_weight_fingerprint", False),
     )
@@ -228,6 +245,11 @@ def _build_prediction_payload(
             "timeout_seconds": args.timeout_seconds,
             "device": getattr(args, "device", "auto"),
             "attn_implementation": getattr(args, "attn_implementation", "auto"),
+            "run_suffix": _normalize_suffix(getattr(args, "run_suffix", None)) or None,
+            "do_sample": bool(getattr(args, "do_sample", False)),
+            "temperature": getattr(args, "temperature", None) if getattr(args, "do_sample", False) else None,
+            "top_p": getattr(args, "top_p", None) if getattr(args, "do_sample", False) else None,
+            "seed": getattr(args, "seed", None),
         },
         "runtime_info": runtime_info,
         "mention_policy": "Entity-stage body anchors, including all matching source occurrences.",
@@ -292,6 +314,18 @@ def run_benchmark(dataset: dict, args, *, generator_factory=load_generator) -> d
                     f"Cannot --resume run_dir {run_dir}: variant mismatch "
                     f"(existing={prev_ent_variant}/{prev_variant}, "
                     f"requested={args.entity_variant}/{args.variant})"
+                )
+            prev_decoding = prev.get("decoding")
+            cur_decoding = {
+                "do_sample": bool(getattr(args, "do_sample", False)),
+                "temperature": getattr(args, "temperature", None) if getattr(args, "do_sample", False) else None,
+                "top_p": getattr(args, "top_p", None) if getattr(args, "do_sample", False) else None,
+                "seed": getattr(args, "seed", None),
+            }
+            if prev_decoding is not None and prev_decoding != cur_decoding:
+                raise ValueError(
+                    f"Cannot --resume run_dir {run_dir}: decoding mismatch "
+                    f"(existing={prev_decoding}, requested={cur_decoding})"
                 )
         for index, doc_id in enumerate(ordered_doc_ids, 1):
             rec_file = records_dir / f"{index:05d}.json"
@@ -363,6 +397,12 @@ def run_benchmark(dataset: dict, args, *, generator_factory=load_generator) -> d
             "variant": args.variant,
             "entity_variant": args.entity_variant,
             "short_chars": args.short_chars,
+            "decoding": {
+                "do_sample": bool(getattr(args, "do_sample", False)),
+                "temperature": getattr(args, "temperature", None) if getattr(args, "do_sample", False) else None,
+                "top_p": getattr(args, "top_p", None) if getattr(args, "do_sample", False) else None,
+                "seed": getattr(args, "seed", None),
+            },
             "runtime_info": payload["runtime_info"],
             "total_documents": len(ordered_doc_ids),
             "completed_ids": [
@@ -501,7 +541,11 @@ def main(argv=None):
     )
     parser.add_argument(
         "--output",
-        help="Main predictions JSON path (default: benchmarks/predictions/kg40_medicalner_lora.json when --run-dir is not set)",
+        help="Main predictions JSON path (default: benchmarks/predictions/kg40_medicalner_lora[_<suffix>].json)",
+    )
+    parser.add_argument(
+        "--run-suffix",
+        help="Optional suffix (e.g. run2, run3) appended to default output filename and run-dir",
     )
     parser.add_argument(
         "--run-dir",
@@ -551,6 +595,26 @@ def main(argv=None):
         choices=("auto", "sdpa", "eager"),
         default="auto",
         help="Attention backend (default: auto; on NPU runs SDPA self-test first)",
+    )
+    parser.add_argument(
+        "--do-sample",
+        action="store_true",
+        help="Enable stochastic sampling instead of greedy decoding (useful for multi-run consistency comparison)",
+    )
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        help="Sampling temperature when --do-sample is set (default: 0.6)",
+    )
+    parser.add_argument(
+        "--top-p",
+        type=float,
+        help="Nucleus sampling top-p when --do-sample is set (default: 0.9)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        help="Optional random seed for reproducible sampled runs (e.g. 42, 102, 203)",
     )
     parser.add_argument(
         "--strict-records",

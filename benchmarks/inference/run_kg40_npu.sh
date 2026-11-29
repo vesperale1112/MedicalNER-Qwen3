@@ -2,13 +2,23 @@
 # 在昇腾 NPU 容器内部运行 40 篇 MedicalNER-Qwen3 两阶段推理（Schema v3.1.0）。
 # 既可以在调试机容器（docker exec）里直接运行，也可以由 submit_kg40_npu.sh 通过 vc submit 调度执行。
 #
+# 支持一键区分多轮推理后缀（环境变量 RUN_SUFFIX 或命令行 --suffix）：
+#   RUN_SUFFIX=run2 bash benchmarks/inference/run_kg40_npu.sh
+#   bash benchmarks/inference/run_kg40_npu.sh --suffix run2
+#   RUN_SUFFIX=run2 DO_SAMPLE=1 TEMPERATURE=0.6 TOP_P=0.9 SEED=102 bash benchmarks/inference/run_kg40_npu.sh
+#
 # 常用环境变量（均有默认值，按需覆盖）：
+#   RUN_SUFFIX=""                  # 输出后缀（如 run2 / run3），自动区分 predictions、run_dir、result
 #   BASE_MODEL=/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B
 #   SCHEMA=v3.1.0                  # 可切 trained
 #   BATCH_SIZE=4                   # 64GB NPU 默认 4；遇显存紧张可降为 2 或 1
 #   ATTN_IMPL=auto                 # auto（先跑 NPU SDPA 数学自检）| sdpa | eager
+#   DO_SAMPLE=0                    # 0=贪心解码（确定性）；1=开启随机采样用于多轮稳定性对比
+#   TEMPERATURE=0.6                # DO_SAMPLE=1 时生效
+#   TOP_P=0.9                      # DO_SAMPLE=1 时生效
+#   SEED=""                        # 可选随机种子（如 102、203）
 #   RESUME=1                       # 默认开启断点续跑（首次运行与中断恢复均适用）
-#   LIMIT=2                        # 可选：只跑前 N 篇做 smoke test（自动输出到 *_smoke.json）
+#   LIMIT=""                       # 可选：只跑前 N 篇做 smoke test（自动追加 _smoke 后缀）
 #   RUN_EVAL=1                     # 全部 40 篇完成后自动跑人工/金标/Codex/GPT 一致性评测
 set -euo pipefail
 
@@ -29,6 +39,7 @@ export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
 mkdir -p "${HF_HOME}" "${HUGGINGFACE_HUB_CACHE}" "${HF_DATASETS_CACHE}" "${MPLCONFIGDIR}"
 mkdir -p "${TMPDIR}" 2>/dev/null || true
 
+RUN_SUFFIX="${RUN_SUFFIX:-}"
 BASE_MODEL="${BASE_MODEL:-/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B}"
 ENTITY_ADAPTER="${ENTITY_ADAPTER:-models/medicalner-lora/adapters/entity_short_complete_lr1e4_r16_e2}"
 RELATION_ADAPTER="${RELATION_ADAPTER:-models/medicalner-lora/adapters/relation_short_canonical_complete_lr1e4_r16_e2}"
@@ -37,31 +48,82 @@ SCHEMA="${SCHEMA:-v3.1.0}"
 BATCH_SIZE="${BATCH_SIZE:-4}"
 ATTN_IMPL="${ATTN_IMPL:-auto}"
 DEVICE="${DEVICE:-npu}"
+DO_SAMPLE="${DO_SAMPLE:-0}"
+TEMPERATURE="${TEMPERATURE:-0.6}"
+TOP_P="${TOP_P:-0.9}"
+SEED="${SEED:-}"
 RESUME="${RESUME:-1}"
 LIMIT="${LIMIT:-}"
 RUN_EVAL="${RUN_EVAL:-1}"
 
-if [[ -n "${LIMIT}" ]]; then
-    OUTPUT_JSON="${OUTPUT_JSON:-benchmarks/predictions/kg40_medicalner_lora_smoke.json}"
-    RUN_DIR="${RUN_DIR:-benchmarks/predictions/kg40_medicalner_lora_smoke_run}"
-else
-    OUTPUT_JSON="${OUTPUT_JSON:-benchmarks/predictions/kg40_medicalner_lora.json}"
-    RUN_DIR="${RUN_DIR:-benchmarks/predictions/kg40_medicalner_lora_run}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --suffix|--run-suffix)
+            RUN_SUFFIX="${2:?missing value for $1}"
+            shift 2
+            ;;
+        --do-sample)
+            DO_SAMPLE=1
+            shift
+            ;;
+        --temperature)
+            TEMPERATURE="${2:?missing value for $1}"
+            shift 2
+            ;;
+        --top-p)
+            TOP_P="${2:?missing value for $1}"
+            shift 2
+            ;;
+        --seed)
+            SEED="${2:?missing value for $1}"
+            shift 2
+            ;;
+        --limit)
+            LIMIT="${2:?missing value for $1}"
+            shift 2
+            ;;
+        -h|--help)
+            sed -n '2,24p' "${BASH_SOURCE[0]}"
+            exit 0
+            ;;
+        *)
+            echo "Unknown argument: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
+# 规范化后缀（去掉前导 _ 或 -）
+CLEAN_SUFFIX="${RUN_SUFFIX#"${RUN_SUFFIX%%[!_-]*}"}"
+TAG=""
+if [[ -n "${CLEAN_SUFFIX}" ]]; then
+    TAG="_${CLEAN_SUFFIX}"
 fi
+if [[ -n "${LIMIT}" ]]; then
+    TAG="${TAG}_smoke"
+fi
+
+OUTPUT_JSON="${OUTPUT_JSON:-benchmarks/predictions/kg40_medicalner_lora${TAG}.json}"
+RUN_DIR="${RUN_DIR:-benchmarks/predictions/kg40_medicalner_lora${TAG}_run}"
+EVAL_OUT_DIR="${EVAL_OUT_DIR:-benchmarks/result/kg40_medicalner_lora${TAG}_eval}"
+EVAL_SUMMARY_MD="${EVAL_SUMMARY_MD:-benchmarks/result/kg40_medicalner_lora${TAG}_evaluation.md}"
 
 echo "===== Runtime Info ====="
 hostname
 date
 echo "PROJECT_DIR      : ${PROJECT_DIR}"
+echo "RUN_SUFFIX       : ${CLEAN_SUFFIX:-<default>}"
 echo "BASE_MODEL       : ${BASE_MODEL}"
 echo "ENTITY_ADAPTER   : ${ENTITY_ADAPTER}"
 echo "RELATION_ADAPTER : ${RELATION_ADAPTER}"
 echo "INPUT_JSON       : ${INPUT_JSON}"
 echo "OUTPUT_JSON      : ${OUTPUT_JSON}"
 echo "RUN_DIR          : ${RUN_DIR}"
+echo "EVAL_SUMMARY_MD  : ${EVAL_SUMMARY_MD}"
 echo "SCHEMA           : ${SCHEMA}"
 echo "DEVICE / ATTN    : ${DEVICE} / ${ATTN_IMPL}"
 echo "BATCH_SIZE       : ${BATCH_SIZE}"
+echo "DECODING         : do_sample=${DO_SAMPLE} temp=${TEMPERATURE} top_p=${TOP_P} seed=${SEED:-<unset>}"
 echo "RESUME / LIMIT   : ${RESUME} / ${LIMIT:-<all>}"
 echo "ASCEND_VISIBLE_DEVICES    = ${ASCEND_VISIBLE_DEVICES:-<unset>}"
 echo "ASCEND_RT_VISIBLE_DEVICES = ${ASCEND_RT_VISIBLE_DEVICES:-<unset>}"
@@ -116,6 +178,15 @@ CMD=(
     --attn-implementation "${ATTN_IMPL}"
 )
 
+if [[ -n "${CLEAN_SUFFIX}" ]]; then
+    CMD+=(--run-suffix "${CLEAN_SUFFIX}")
+fi
+if [[ "${DO_SAMPLE}" == "1" ]]; then
+    CMD+=(--do-sample --temperature "${TEMPERATURE}" --top-p "${TOP_P}")
+fi
+if [[ -n "${SEED}" ]]; then
+    CMD+=(--seed "${SEED}")
+fi
 if [[ "${RESUME}" == "1" ]]; then
     CMD+=(--resume)
 fi
@@ -135,8 +206,8 @@ if [[ -z "${LIMIT}" && "${RUN_EVAL}" == "1" ]]; then
     echo "===== Start Consistency Evaluation (Human / Gold / Codex / GPT) ====="
     python3 benchmarks/inference/evaluate_kg40.py \
         --predictions "${OUTPUT_JSON}" \
-        --out-dir benchmarks/result/kg40_medicalner_lora_eval \
-        --summary-md benchmarks/result/kg40_medicalner_lora_evaluation.md
+        --out-dir "${EVAL_OUT_DIR}" \
+        --summary-md "${EVAL_SUMMARY_MD}"
     echo "===== Evaluation Finished ====="
     date
 fi
