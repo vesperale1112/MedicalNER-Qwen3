@@ -32,6 +32,9 @@ data/generated/*
 outputs/*
 !outputs/.gitkeep
 
+# Per-record benchmark run intermediates (reproducible; only merged predictions are committed).
+benchmarks/predictions/*_run/
+
 
 *.safetensors
 *.pt
