@@ -4,11 +4,26 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import unicodedata
 
+from .alignment import (
+    DEFAULT_CLOSURE_RULES,
+    align_document_graphs,
+    compute_ontology_closure_relations,
+    extract_aligned_relations,
+)
 from .formats import FORMAT
 
 TASK_METRICS = {
     "graph": ("graph_entity", "graph_relation"),
+    "graph_aligned": ("graph_aligned_entity", "graph_aligned_relation"),
+    "graph_closure": ("graph_aligned_entity", "graph_closure_relation"),
     "ner": ("ner",), "nel": ("nel",), "m_re": ("m_re",), "c_re": ("c_re",),
+}
+
+TASK_REQUIREMENTS = {
+    "graph": "graph",
+    "graph_aligned": "graph",
+    "graph_closure": "graph",
+    "ner": "ner", "nel": "nel", "m_re": "m_re", "c_re": "c_re",
 }
 
 
@@ -145,20 +160,39 @@ def _extract(record, metric, reference):
     return items
 
 
-def evaluate(reference, predictions, tasks, *, include_errors=False):
+def _collect_valid_nodes(record, reference, metric):
+    """Return ``(valid_nodes, invalid_entity_items)`` matching strict entity validation."""
+    entities = record["graph"]["entities"]
+    id_counts = Counter(str(e.get("id")) for e in entities if isinstance(e, dict) and e.get("id") is not None)
+    nodes = {}
+    invalid_items = {}
+    for i, node in enumerate(entities):
+        valid = (isinstance(node, dict) and node.get("id") is not None and str(node["id"]).strip()
+                 and id_counts[str(node["id"])] == 1 and _text(node.get("label")) and _text(node.get("name")))
+        if not valid:
+            if reference:
+                raise ValueError(f"reference {record['id']} {metric}: invalid or duplicate entity ID, label, or name")
+            invalid_items[("invalid", "entity", i)] = ("__invalid__",)
+            continue
+        nodes[str(node["id"])] = node
+    return nodes, invalid_items
+
+
+def evaluate(reference, predictions, tasks, *, include_errors=False, alias_map=None, closure_rules=DEFAULT_CLOSURE_RULES):
     refs, preds = _records(reference, "reference"), _records(predictions, "prediction")
     if reference.get("kind") not in ("gold", "silver", "pilot"):
         raise ValueError("Reference kind must be gold, silver, or pilot")
     declared = reference.get("tasks", [])
-    if not tasks or len(set(tasks)) != len(tasks) or any(task not in TASK_METRICS or task not in declared for task in tasks):
+    if not tasks or len(set(tasks)) != len(tasks) or any(task not in TASK_METRICS or TASK_REQUIREMENTS[task] not in declared for task in tasks):
         raise ValueError(f"Requested tasks {tasks} must be declared in reference tasks {declared}")
     pred_tasks = predictions.get("tasks", [])
-    if any(task not in pred_tasks for task in tasks):
+    if any(TASK_REQUIREMENTS[task] not in pred_tasks for task in tasks):
         raise ValueError(f"Requested tasks {tasks} must be declared in prediction tasks {pred_tasks}")
     extra = set(preds) - set(refs)
     if extra:
         raise ValueError(f"Prediction IDs absent from reference: {sorted(extra)[:10]}")
-    metrics = [name for task in tasks for name in TASK_METRICS[task]]
+    metrics = list(dict.fromkeys(name for task in tasks for name in TASK_METRICS[task]))
+    needs_alignment = any(m in ("graph_aligned_entity", "graph_aligned_relation", "graph_closure_relation") for m in metrics)
     counters = {name: defaultdict(Counter) for name in metrics}
     documents, failures, unverified = [], Counter(), 0
     for doc_id, ref in refs.items():
@@ -185,9 +219,56 @@ def evaluate(reference, predictions, tasks, *, include_errors=False):
         pred_record = {"id": doc_id, "text": ref["text"], "sections": ref.get("sections", {}),
                        "graph": pred["graph"] if status == "complete" else {"entities": [], "relations": []}}
         row = {"id": doc_id, "prediction_status": status, "metrics": {}}
+
+        aligned_cache = None
+        if needs_alignment:
+            ref_nodes, _ = _collect_valid_nodes(ref, True, "graph_aligned_entity")
+            pred_nodes, pred_invalid_entities = _collect_valid_nodes(pred_record, False, "graph_aligned_entity")
+            aligned = align_document_graphs(doc_id, ref["text"], ref_nodes, pred_nodes, alias_map=alias_map)
+            ref_rel_items, ref_valid_edges = extract_aligned_relations(
+                ref["graph"]["relations"], ref_nodes, aligned["ref_node_key"],
+                reference=True, doc_id=doc_id, metric_name="graph_aligned_relation",
+            )
+            pred_rel_items, pred_valid_edges = extract_aligned_relations(
+                pred_record["graph"]["relations"], pred_nodes, aligned["pred_node_key"],
+                reference=False, doc_id=doc_id, metric_name="graph_aligned_relation",
+            )
+            pred_invalid_rels = {k: v for k, v in pred_rel_items.items() if k[0] == "invalid"}
+            ref_closure_items, ref_closure_prov = compute_ontology_closure_relations(
+                ref_valid_edges, {}, rules=closure_rules,
+            )
+            pred_closure_items, pred_closure_prov = compute_ontology_closure_relations(
+                pred_valid_edges, pred_invalid_rels, rules=closure_rules,
+            )
+            aligned_cache = {
+                "graph_aligned_entity": (
+                    aligned["ref_entity_items"],
+                    {**aligned["pred_entity_items"], **pred_invalid_entities},
+                ),
+                "graph_aligned_relation": (ref_rel_items, pred_rel_items),
+                "graph_closure_relation": (ref_closure_items, pred_closure_items),
+            }
+            if include_errors:
+                alias_matches = [m for m in aligned["matched_entities"] if m["match_kind"] == "alias"]
+                row["alignment"] = {
+                    "doc_abbreviations": [list(pair) for pair in aligned["doc_abbreviations"]],
+                    "alias_entity_matches": alias_matches,
+                }
+                if "graph_closure_relation" in metrics:
+                    closure_shared = ref_closure_items.keys() & pred_closure_items.keys()
+                    derived_matches = [
+                        {"key": list(k), "ref_origin": ref_closure_prov.get(k), "pred_origin": pred_closure_prov.get(k)}
+                        for k in sorted(closure_shared, key=repr)
+                        if ref_closure_prov.get(k) != "original" or pred_closure_prov.get(k) != "original"
+                    ]
+                    row["alignment"]["closure_rule_matches"] = derived_matches
+
         for metric in metrics:
-            gold = _extract(ref, metric, True)
-            guess = _extract(pred_record, metric, False)
+            if aligned_cache is not None and metric in aligned_cache:
+                gold, guess = aligned_cache[metric]
+            else:
+                gold = _extract(ref, metric, True)
+                guess = _extract(pred_record, metric, False)
             shared, only_pred, only_gold = gold.keys() & guess.keys(), guess.keys() - gold.keys(), gold.keys() - guess.keys()
             for key in shared:
                 counters[metric][gold[key]]["tp"] += 1
@@ -222,6 +303,8 @@ def evaluate(reference, predictions, tasks, *, include_errors=False):
             "prediction_input_unverified": unverified,
             "definitions": {
                 "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
+                "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes), conservative singular/dash/article normalization, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
+                "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), and safe has_subsymptom property-chain projection (has_subsymptom+is_symptom_of, presents_with+has_subsymptom). No cross-type merging or unsafe compound-component propagation.",
                 "ner": "Exact section, start/end character offsets, source text and entity label.",
                 "nel": "NER match plus the same supplied concept ID.",
                 "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",

@@ -202,6 +202,168 @@ class BenchmarkTests(unittest.TestCase):
         sheet["records"][0]["verdict"] = "supported"
         self.assertEqual(summarize_evidence(sheet)["support_rate_among_decided"], 1.0)
 
+    def test_l2_aligns_abbreviations_codes_and_plurals_while_preserving_qualifiers(self):
+        text = (
+            "SPN-812 (viloxazine extended-release) was tested in treatment-resistant depression (TRD) "
+            "and electroconvulsive therapy (ECT). Patients had depressive symptoms, NDWG (≥4%), "
+            "disturbance of consciousness (loss of consciousness), and disturbance of consciousness (twilight state). "
+            "Difficult-to-treat obsessive-compulsive disorder (OCD) is a subtype of obsessive-compulsive disorder (OCD)."
+        )
+        ref = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "m1", "label": "Medication", "name": "SPN-812 (viloxazine extended-release)"},
+                    {"id": "d1", "label": "Disease", "name": "treatment-resistant depression (TRD)"},
+                    {"id": "s1", "label": "Symptom", "name": "depressive symptom"},
+                    {"id": "s2", "label": "Symptom", "name": "disturbance of consciousness (loss of consciousness)"},
+                    {"id": "s3", "label": "Symptom", "name": "disturbance of consciousness (twilight state)"},
+                    {"id": "d2", "label": "Disease", "name": "difficult-to-treat obsessive-compulsive disorder (OCD)"},
+                    {"id": "d3", "label": "Disease", "name": "obsessive-compulsive disorder (OCD)"},
+                ],
+                "relations": [
+                    {"source": "m1", "target": "d1", "relation": "investigational_treatment_for"},
+                    {"source": "s1", "target": "d1", "relation": "is_symptom_of"},
+                ],
+            },
+        }
+        pred = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "pm1", "label": "Medication", "name": "viloxazine extended-release"},
+                    {"id": "pd1", "label": "Disease", "name": "Treatment-resistant depression, TRD"},
+                    {"id": "ps1", "label": "Symptom", "name": "depressive symptoms"},
+                    # Must NOT match either distinct subtype qualifier:
+                    {"id": "ps2", "label": "Symptom", "name": "disturbance of consciousness"},
+                    # Must match ONLY d3 ("obsessive-compulsive disorder"), NOT d2 ("difficult-to-treat ..."):
+                    {"id": "pd3", "label": "Disease", "name": "obsessive-compulsive disorder"},
+                ],
+                "relations": [
+                    {"source": "pm1", "target": "pd1", "relation": "investigational_treatment_for"},
+                    {"source": "ps1", "target": "pd1", "relation": "is_symptom_of"},
+                ],
+            },
+        }
+        result = evaluate(
+            dataset([ref], tasks=["graph"]),
+            dataset([pred], "prediction", tasks=["graph"]),
+            ["graph", "graph_aligned"],
+            include_errors=True,
+        )
+        # Strict L1 misses everything; L2 aligns m1, d1, s1, d3 (4 TP) while rejecting qualifier & subtype collisions.
+        self.assertEqual(micro(result, "graph_entity")["tp"], 0)
+        self.assertEqual(micro(result, "graph_relation")["tp"], 0)
+        self.assertEqual([micro(result, "graph_aligned_entity")[k] for k in ("tp", "fp", "fn")], [4, 1, 3])
+        self.assertEqual([micro(result, "graph_aligned_relation")[k] for k in ("tp", "fp", "fn")], [2, 0, 0])
 
-if __name__ == "__.main__":
+    def test_l2_hungarian_prevents_double_credit_and_supports_external_alias_map(self):
+        text = "KarXT combines xanomeline and trospium for schizophrenia."
+        ref = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "e1", "label": "Medication", "name": "xanomeline-trospium chloride (KarXT)"},
+                ],
+                "relations": [],
+            },
+        }
+        pred = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "p1", "label": "Medication", "name": "KarXT: xanomeline-trospium chloride"},
+                ],
+                "relations": [],
+            },
+        }
+        res = evaluate(dataset([ref], tasks=["graph"]), dataset([pred], "prediction", tasks=["graph"]), ["graph_aligned"])
+        self.assertEqual(micro(res, "graph_aligned_entity")["tp"], 1)
+
+        # External frozen alias map aligns arbitrary reviewed synonyms without mutating strict graph scores.
+        ref2 = {"id": "d2", "text": "Combination plan.", "status": "complete",
+                "graph": {"entities": [{"id": "t1", "label": "Treatment Plan", "name": "drug A with drug B"}], "relations": []}}
+        pred2 = {"id": "d2", "text": "Combination plan.", "status": "complete",
+                 "graph": {"entities": [{"id": "t1", "label": "Treatment Plan", "name": "drug A in conjunction with drug B"}], "relations": []}}
+        alias_map = {"documents": {"d2": {"Treatment Plan": [["drug A with drug B", "drug A in conjunction with drug B"]]}}}
+        res2 = evaluate(dataset([ref2], tasks=["graph"]), dataset([pred2], "prediction", tasks=["graph"]),
+                        ["graph", "graph_aligned"], alias_map=alias_map)
+        self.assertEqual(micro(res2, "graph_entity")["tp"], 0)
+        self.assertEqual(micro(res2, "graph_aligned_entity")["tp"], 1)
+
+    def test_l3_closure_handles_subsymptom_symmetry_inverse_and_keeps_medical_red_lines(self):
+        text = "Psychiatric symptoms in Parkinson's disease include apathy and anxiety. KarXT combines xanomeline and trospium."
+        ref = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "pd", "label": "Disease", "name": "Parkinson's disease"},
+                    {"id": "dep", "label": "Disease", "name": "depression"},
+                    {"id": "psy", "label": "Symptom", "name": "psychiatric symptoms"},
+                    {"id": "apa", "label": "Symptom", "name": "apathy"},
+                    {"id": "anx", "label": "Symptom", "name": "anxiety"},
+                    {"id": "plan", "label": "Treatment Plan", "name": "KarXT"},
+                    {"id": "tr", "label": "Medication", "name": "trospium chloride"},
+                    {"id": "sz", "label": "Disease", "name": "schizophrenia"},
+                ],
+                "relations": [
+                    {"source": "psy", "target": "pd", "relation": "is_symptom_of"},
+                    {"source": "psy", "target": "apa", "relation": "has_subsymptom"},
+                    {"source": "psy", "target": "anx", "relation": "has_subsymptom"},
+                    {"source": "pd", "target": "dep", "relation": "co_occurs_with"},
+                    {"source": "anx", "target": "apa", "relation": "precedes"},
+                    {"source": "plan", "target": "tr", "relation": "consists_of_medication"},
+                    {"source": "plan", "target": "sz", "relation": "therapeutically_indicated_for"},
+                ],
+            },
+        }
+        pred = {
+            "id": "d1", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "pd", "label": "Disease", "name": "Parkinson's disease"},
+                    {"id": "dep", "label": "Disease", "name": "depression"},
+                    {"id": "apa", "label": "Symptom", "name": "apathy"},
+                    {"id": "anx", "label": "Symptom", "name": "anxiety"},
+                    {"id": "tr", "label": "Medication", "name": "trospium chloride"},
+                    {"id": "sz", "label": "Disease", "name": "schizophrenia"},
+                ],
+                "relations": [
+                    # Flat 1-hop matches ref's 2-hop has_subsymptom + is_symptom_of:
+                    {"source": "apa", "target": "pd", "relation": "is_symptom_of"},
+                    {"source": "anx", "target": "pd", "relation": "is_symptom_of"},
+                    # Reversed symmetric relation:
+                    {"source": "dep", "target": "pd", "relation": "co_occurs_with"},
+                    # Exact inverse relation (follows <-> precedes):
+                    {"source": "apa", "target": "anx", "relation": "follows"},
+                    # Medical red line: auxiliary ingredient must NOT inherit Treatment Plan indication!
+                    {"source": "tr", "target": "sz", "relation": "therapeutically_indicated_for"},
+                ],
+            },
+        }
+        res = evaluate(
+            dataset([ref], tasks=["graph"]),
+            dataset([pred], "prediction", tasks=["graph"]),
+            ["graph", "graph_aligned", "graph_closure"],
+            include_errors=True,
+        )
+        # Strict/L2 match 0 relations; L3 matches 4 (apathy->pd, anxiety->pd, co_occurs_with, precedes/follows)
+        # while rejecting the unsafe trospium -> schizophrenia edge (1 FP).
+        self.assertEqual(micro(res, "graph_aligned_relation")["tp"], 0)
+        self.assertEqual([micro(res, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [4, 1, 3])
+
+        # Verify symmetry of L3 F1 when swapping reference and prediction.
+        res_rev = evaluate(
+            dataset([pred], tasks=["graph"]),
+            dataset([ref], "prediction", tasks=["graph"]),
+            ["graph_closure"],
+        )
+        self.assertAlmostEqual(
+            micro(res, "graph_closure_relation")["f1"],
+            micro(res_rev, "graph_closure_relation")["f1"],
+            places=12,
+        )
+
+
+if __name__ == "__main__":
     unittest.main()

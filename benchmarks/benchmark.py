@@ -32,6 +32,7 @@ def main(argv=None):
     score.add_argument("--output", required=True)
     score.add_argument("--tasks", nargs="+", choices=tuple(TASK_METRICS), required=True)
     score.add_argument("--include-errors", action="store_true", help="Include item-level false positives and negatives")
+    score.add_argument("--alias-map", help="Optional frozen JSON alias table for graph_aligned / graph_closure")
 
     sample = commands.add_parser("sample-evidence", help="Create a random sample for human review")
     sample.add_argument("--predictions", required=True)
@@ -64,8 +65,9 @@ def main(argv=None):
         write_json(args.output, result)
         print(json.dumps({"records": len(result["records"]), "import_issues": len(result["import_issues"]), "output": args.output}))
     elif args.command == "evaluate":
+        alias_map = read_json(args.alias_map) if args.alias_map else None
         result = evaluate(read_json(args.reference), read_json(args.predictions), args.tasks,
-                          include_errors=args.include_errors)
+                          include_errors=args.include_errors, alias_map=alias_map)
         write_json(args.output, result)
         print(json.dumps({"documents": result["documents"], "reference_kind": result["reference_kind"],
                           "metrics": {k: v["micro"] for k, v in result["metrics"].items()},
