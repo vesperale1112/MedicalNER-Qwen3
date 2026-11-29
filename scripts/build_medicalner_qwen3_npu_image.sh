@@ -61,8 +61,7 @@ docker build \
 
 echo
 echo "===== docker images ====="
-docker images | head -n 1
-docker images | grep "sjtu_${TEAM}-${IMAGE_NAME}" || true
+docker images "${IMAGE_FULL}" || true
 
 if [[ "${PUSH}" -eq 1 ]]; then
     echo
