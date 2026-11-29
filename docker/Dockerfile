@@ -1,12 +1,13 @@
-# MedicalNER-Qwen3 镜像（昇腾 NPU）
+# MedicalNER-Qwen3 推理/训练镜像（昇腾 NPU v2.0）
 #
-# 基础镜像已经带好匹配的 CANN / torch / torch_npu / MindSpeed，
-# 不要在这里重装 torch、torch_npu 或 CUDA 版的 flash-attn / bitsandbytes。
+# 基于交大昇腾公共基础镜像（已内置 CANN 8.2rc1 / Python 3.10 / torch 2.6.0 / torch_npu 2.6.0 / MindSpeed）。
+# 原则：
+#   1. 不覆盖基础镜像里的 torch / torch_npu / apex / numpy 以及任何 Ascend 环境变量；
+#   2. 对齐两阶段 semantic LoRA（models/medicalner-lora）训练栈：transformers==4.56.2 + peft==0.17.1；
+#   3. 内置独立版 npu_flash_attn.py（不依赖 LLaMA-Factory，自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）。
 #
-# 构建上下文期望包含 docker/ 目录下的 Dockerfile、requirements-npu.txt、
-# apply_npu_fa_patch.sh 以及 npu_flash_attn.py（从
-# /aistor/sjtu/hpc_stor01/public/ascend_patch/npu_flash_attn.py 拷过来，
-# scripts/build_medicalner_qwen3_npu_image.sh 会自动做这一步）。
+# 构建方式（在交大调试机 szaic-hpc-debug-0003 仓库根目录执行）：
+#   IMAGE_TAG=v2.0 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 FROM hub.szaic.com/sjtu-base/sjtu_base-pytorch-for-ascend:cann8.2rc1-torch2.6.0-py3.10
 
 SHELL ["/bin/bash", "-c"]
@@ -21,22 +22,49 @@ RUN sed -i -r 's@(archive|security|ports)\.ubuntu\.com@mirrors.aliyun.com@g' /et
     && apt-get install -y --no-install-recommends \
          git vim wget curl ca-certificates sudo tmux screen jq less \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && git config --system http.version HTTP/1.1
 
 RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple \
     && pip install --upgrade pip setuptools wheel
 
-# Python 依赖（不要在这里写 torch / torch_npu / bitsandbytes / flash-attn）
-COPY requirements-npu.txt /tmp/requirements-npu.txt
-RUN pip install -r /tmp/requirements-npu.txt
+# 锁定基础镜像里已装好的 Ascend 核心包版本，防止 pip 安装其他依赖时意外覆盖 torch / torch_npu / numpy
+RUN python3 - <<'PY'
+import importlib.metadata as md
+from pathlib import Path
 
-# 应用昇腾 FlashAttention patch 到 pip 安装好的 llamafactory
-# 条件已经满足：torch 2.6.0 / torch_npu 2.6.0 >= 2.3.1，
-# Qwen3 + LLaMA-Factory 在 flash_attn: auto 下走 PyTorch 原生
-# scaled_dot_product_attention，正是 patch 钩住的入口。
+pinned = []
+for pkg in ("torch", "torchvision", "torchaudio", "torch-npu", "torch_npu", "apex", "numpy"):
+    try:
+        pinned.append(f"{pkg}=={md.version(pkg)}")
+    except md.PackageNotFoundError:
+        pass
+Path("/tmp/base-constraints.txt").write_text("\n".join(pinned) + "\n", encoding="utf-8")
+print("[docker] base constraints:\n" + "\n".join(pinned))
+PY
+
+COPY requirements-npu.txt /tmp/requirements-npu.txt
+RUN pip install -c /tmp/base-constraints.txt -r /tmp/requirements-npu.txt \
+    && rm -f /tmp/requirements-npu.txt /tmp/base-constraints.txt
+
+# 安装独立版昇腾 SDPA/FlashAttention 兼容模块到 site-packages（普通用户只读可用，不依赖 LLaMA-Factory）
 COPY npu_flash_attn.py /opt/ascend_patch/npu_flash_attn.py
-COPY apply_npu_fa_patch.sh /opt/ascend_patch/apply_npu_fa_patch.sh
-RUN chmod +x /opt/ascend_patch/apply_npu_fa_patch.sh \
-    && /opt/ascend_patch/apply_npu_fa_patch.sh
+RUN python3 - <<'PY'
+import importlib.metadata as md
+import py_compile
+import shutil
+import sysconfig
+from pathlib import Path
+
+purelib = Path(sysconfig.get_paths()["purelib"])
+dst = purelib / "npu_flash_attn.py"
+shutil.copy2("/opt/ascend_patch/npu_flash_attn.py", dst)
+dst.chmod(0o644)
+py_compile.compile(str(dst), doraise=True)
+
+# 静态检查核心包版本（build 阶段无 libascend_hal.so，不要 import torch_npu）
+for pkg in ("torch", "transformers", "peft", "accelerate", "safetensors", "tokenizers"):
+    print(f"[docker] {pkg} == {md.version(pkg)}")
+PY
 
 WORKDIR /workspace

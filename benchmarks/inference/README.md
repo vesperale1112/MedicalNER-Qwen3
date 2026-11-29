@@ -1,63 +1,113 @@
-# 用当前 semantic 模型生成 benchmark 预测
+# 用 MedicalNER-Qwen3 LoRA 在 40 篇 KG 数据上做推理（昇腾 NPU / CUDA）
 
-这个入口复用 `agent/run_semantic_pipeline.py` 的两阶段抽取：实体 LoRA → 实体表 → 关系 LoRA → 程序校验和组装图。它只把每篇的 `text` 送入模型；即使输入文件带参考图，也不会把参考实体或关系送入模型。模型在一个进程中加载一次；每篇的窗口可以成批生成。
+本目录提供两阶段抽取模型（实体 LoRA → 实体表 → 关系 LoRA → 程序校验和组装图）的统一推理与评测入口，原生兼容 **昇腾 NPU（`torch_npu`）** 与 **CUDA**，默认使用 **Schema v3.1.0（`schemas/v3.1.0/schema1026.xlsx`）** 的 prompt 与规则校验，并支持断点续跑。
 
-## 对应哪一版训练
+## 目录结构
 
-本地 Git 历史中，最近一轮训练实验截至 2026-10-19。最终保留的组合是：
+| 文件 | 作用 |
+|---|---|
+| `run_semantic.py` | 批推理主入口：单进程加载底座和双 LoRA，支持 `--schema v3.1.0\|trained`、`--device auto\|npu\|cuda`、`--resume` 断点续跑、`--limit N` 试跑 |
+| `schema_protocol.py` | 从 `schemas/v3.1.0/schema1026.xlsx` 动态读取 16 类实体 / 60 条关系规则（103 个合法三元组），构造与训练格式一致的 `semantic-text-v1` TAB prompt 并校验解析 |
+| `npu_generator.py` | 昇腾 NPU / CUDA 通用推理加载器：自动调用 `docker/npu_flash_attn.py` 做 NPU SDPA 数学自检、跳过无意义的 `base_input_sha256` 校验、保留 LoRA 权重指纹校验和 OOM 拆批重试 |
+| `run_kg40_npu.sh` | 昇腾容器内一键运行脚本（推理 40 篇 + 自动跑一致性评测） |
+| `submit_kg40_npu.sh` | 调试机一键 `vc submit` 提交脚本（队列 `pdgpu-sjtu-ai`，`1 NPU / 20 CPU / 120G MEM`） |
+| `evaluate_kg40.py` | 推理后一键对比 40 篇裁决金标、三位人工标注、Codex v3.1 与前 20 篇 GPT-6.1-sol（L1 / L2 / L3） |
+| `test_run_semantic.py` | 无权重本地单元测试 |
 
-- 实体：`entity_short_complete_lr1e4_r16_e2`，推理选 `short_source`；
-- 关系：`relation_short_canonical_complete_lr1e4_r16_e2`，推理选 `short_canonical`；
-- 源文本窗口 2400 字符，重叠最多 400 字符；默认输入上限 8192 token、输出上限 4096 token。
+## 输出路径约定（默认方案 A）
 
-这些是本脚本的默认值。后续 DPO24 自由文本关系 F1 未超过原 SFT，标签加权 SFT 的提升很小，最终记录均保留原组合。证据见 [训练轮次最终选择](../../docs/audits/20261019-round2/round-closeout.json)和 [DPO24 最终结果](../../docs/audits/20261019-round3/DPO24-RESULT.zh.md)。仓库中 11 月 16 日提交更新了数据、schema 和 benchmark 示例，并不是同一模型的新训练记录。上述历史分数来自反复使用的银标 tune，不是独立盲测。
+- 主预测文件：`benchmarks/predictions/kg40_medicalner_lora.json`（`medicalner-benchmark-v1` 格式，可直接喂给 `benchmarks/benchmark.py evaluate`）
+- 运行中间产物与断点目录：`benchmarks/predictions/kg40_medicalner_lora_run/`（包含 `sources/`、`traces/`、`records/`、`progress.json` 与镜像 `predictions.json`）
+- 一致性评测汇总：`benchmarks/result/kg40_medicalner_lora_evaluation.md` 及 `benchmarks/result/kg40_medicalner_lora_eval/`
 
-## 需要准备
+> 默认在 `v3.1.0` 模式下：如果单窗生成正常结束（含 EOS），仅丢弃并审计个别超纲/旧版标签行，保留该窗其余合法 v3.1.0 记录，并在预测文件的 `dropped_schema_records_summary` 和 `traces/` 中完整统计被丢弃标签；如果希望单行出错即判整窗失败，可加 `--strict-records`。
 
-1. 本地 Qwen3-8B 基座目录，包含模型权重、配置及 tokenizer，且与训练时基座配置和 tokenizer 匹配。
-2. 上述实体和关系 LoRA 各自的完整目录，保留 `adapter_model.safetensors`、`adapter_config.json` 和对应的 `training_manifest.json`。询问训练负责人时，请明确要上述两个 **SFT** 模型及各自的训练记录；旧版整图 JSON LoRA、分类器或 DPO 权重不能直接当作这对模型。
-3. 支持 BF16 的 CUDA GPU，以及 [agent/requirements.txt](../../agent/requirements.txt) 对应的 PyTorch、Transformers、PEFT 环境。原加载器当前直接使用 CUDA，不能把这个入口直接当作 Ascend NPU 推理。
+---
 
-仓库中的 `models/adapters/qwen3-8b-cot-pro858` 属于旧路线，并不等同于上面两个 semantic adapter。本地当前没有找到这两个 semantic 权重，因此这里还没有做真实模型推理。
+## 第一步：在调试机重建并推送 NPU 镜像（`v2.0`）
 
-原加载器会核对训练记录中的协议、阶段、基座配置/tokenizer 和 adapter 信息。Windows 工作区如果仅将协议文件的 LF 换行为 CRLF，本入口会在两个训练记录都匹配 LF 内容时兼容这一差异，不修改源文件；其他协议差异仍由原加载器拒绝。请保留训练目录原有文件。
-
-## 运行
-
-在仓库根目录运行，将路径替换成实际位置：
+登录交大公共调试机 `szaic-hpc-debug-0003`，进入仓库根目录：
 
 ```bash
-python benchmarks/inference/run_semantic.py \
-  --input benchmarks/datasets/kg_40/dhy_pilot.json \
-  --run-dir benchmarks/runs/semantic_kg40 \
-  --base-model /path/to/Qwen3-8B \
-  --entity-adapter /path/to/entity_short_complete_lr1e4_r16_e2 \
-  --relation-adapter /path/to/relation_short_canonical_complete_lr1e4_r16_e2
+cd /aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3
+IMAGE_TAG=v2.0 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 ```
 
-`--run-dir` 必须是不存在的新目录。成功加载后会生成 `predictions.json`，并在每篇结束时更新；`sources/` 保存实际输入，`traces/` 保存原始模型输出、解析与失败信息，均可能含原文。若某篇生成不完整，该篇标为 `failed`、图为 `null`，不会把部分图当作完整预测。模型或权重加载失败会在创建运行目录之前退出。结构化 ICD 输入仍走原有确定性解析，无需模型；它的结果不是模型预测。
+> 关键改动：
+> 1. `docker/requirements-npu.txt` 固定对齐训练栈 `transformers==4.56.2` + `peft==0.17.1` + `accelerate>=1.10.0`（移除与 py3.10 / peft 0.17 冲突的旧版 `llamafactory==0.9.3`），并在 `Dockerfile` 里通过 constraints 锁定基础镜像的 `torch` / `torch_npu` / `numpy` 防止被覆盖。
+> 2. `docker/npu_flash_attn.py` 改为独立版并内置启动期 **NPU SDPA 数学自检**（解决此前 KV-cache `attn_mask=None` 崩溃、`enable_gqa` 缺失、`bool` mask 反转/不兼容等问题），构建脚本不再用公共目录旧 patch 覆盖它。
+> 3. 使用全新 tag `v2.0`（避开计算节点对 `v1.0` / `v1.0-fix` 的缓存坑）。
 
-可按硬件调整 `--batch-size`（默认 4，控制同一篇内的窗口批次），也可设置 `--timeout-seconds`（每篇生成时限）。`--max-input-tokens`、`--max-new-tokens`、`--short-chars` 和两个 variant 也可修改；切换 variant 时须与相应 adapter 的训练记录一致。当前实现逐篇处理，虽然窗口批量调用，但不同文章之间不合并批次；批次组成与历史实验可能不同，不能保证逐字复现历史结果。
+---
 
-输入需是 `medicalner-benchmark-v1` JSON，每篇至少包含唯一字符串 `id` 和非空 `text`；现有参考文件和导入后的 MDIEC 文件均符合该基本格式。使用参考文件作为输入时，脚本仅取 `id` 和 `text`，不读取参考图进行推理。
+## 第二步：运行 40 篇推理（二选一）
 
-## 评分和解释
+### 方式 1（推荐）：调试机直接一键 `vc submit` 到计算节点
 
 ```bash
-python benchmarks/benchmark.py evaluate \
-  --reference benchmarks/datasets/kg_40/dhy_pilot.json \
-  --predictions benchmarks/runs/semantic_kg40/predictions.json \
-  --tasks graph --include-errors \
-  --output benchmarks/runs/semantic_kg40_metrics.json
+cd /aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3
+
+# 可先 dry-run 看完整提交命令
+bash benchmarks/inference/submit_kg40_npu.sh --dry-run
+
+# 正式提交 1 张 NPU（40 篇推理 + 自动生成一致性评测报告）
+bash benchmarks/inference/submit_kg40_npu.sh
 ```
 
-预测文件直接适配现有评分器；`graph` 比较名称、类型及有向关系。对于自由文本，如果实体阶段 trace 提供正文位置，预测还声明 `ner`：位置来自原解析器对实体 mention 的所有原文匹配，可能包含多余出现位置。只有参考也提供同一坐标系的 mention 才能评分 NER。概念 ID 和关系的具体 mention 端点不由本模型提供，因此不声明 `nel`、`m_re` 或 `c_re`。若成功样本中包含结构化 ICD 等没有实体阶段位置的输入，本次结果只声明 `graph`。
-
-当前模型使用 [`agent/semantic/protocol.py`](../../agent/semantic/protocol.py) 的训练本体，不会自动切换到 11 月的 v3.2 schema；它与治疗文献试标、MDIEC 等数据的标签未必一致。要解释分数，须先核对本体、输入和参考标注，明确未映射类别。`dhy_pilot.json` 是单人未仲裁试标，不是独立金标。
-
-无权重检查：
+查看状态与日志：
 
 ```bash
-python -m unittest discover -s benchmarks/inference -p 'test_*.py' -v
-python -m unittest discover -s benchmarks/tests -v
+vc list
+tail -f /aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3/logs/kg40_infer_*.1.log
+```
+
+如果任务中途被中断，直接重新执行 `bash benchmarks/inference/submit_kg40_npu.sh` 即可自动 `--resume` 续跑已完成的篇目。
+
+### 方式 2：在调试机起交互式 NPU 容器先做 2 篇 smoke test 或直接跑完
+
+```bash
+# 启动常驻调试容器（只申请 1 张 NPU，容器名不写 ai_<username>_ 前缀）
+docker run -dit \
+  --name medicalner-infer \
+  --ipc=host \
+  --net=host \
+  -e ASCEND_VISIBLE_DEVICES=0 \
+  hub.szaic.com/sjtu/sjtu_wumengyue-xiranwang-medicalner-qwen3:v2.0 \
+  sleep infinity
+
+# 进入容器
+docker ps | grep medicalner-infer
+docker exec -it <容器ID> bash
+
+# 在容器内先跑 2 篇 smoke test（输出到 kg40_medicalner_lora_smoke.json）
+cd /aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3
+LIMIT=2 bash benchmarks/inference/run_kg40_npu.sh
+
+# 确认无误后跑全量 40 篇 + 自动评测
+bash benchmarks/inference/run_kg40_npu.sh
+```
+
+---
+
+## 常用参数与排障
+
+- 强制使用 `eager` 注意力（若某版 CANN 内核异常）：`ATTN_IMPL=eager bash benchmarks/inference/run_kg40_npu.sh`
+- 调整单篇窗口批大小：`BATCH_SIZE=2 bash benchmarks/inference/run_kg40_npu.sh`
+- 改用原始训练 schema 对照跑一次：
+  ```bash
+  python3 benchmarks/inference/run_semantic.py \
+    --schema trained \
+    --output benchmarks/predictions/kg40_medicalner_lora_trained.json \
+    --device npu --resume
+  ```
+- 单独重跑一致性评测（纯 CPU，不需 NPU）：
+  ```bash
+  python3 benchmarks/inference/evaluate_kg40.py
+  ```
+
+## 本地无权重单元测试
+
+```bash
+python3 -m unittest discover -s benchmarks/inference -p 'test_*.py' -v
+python3 -m unittest discover -s benchmarks/tests -v
 ```

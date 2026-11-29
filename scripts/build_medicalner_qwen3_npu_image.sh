@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 在 SZAIC 调试机（szaic-hpc-debug-0003）上构建 MedicalNER-Qwen3 NPU 镜像。
+# 在交大昇腾公共调试机（szaic-hpc-debug-0003）上构建 MedicalNER-Qwen3 NPU 镜像。
 #
-# 做的事：
-#   1. 从公共共享存储拷昇腾 FlashAttention patch 到 docker/ 构建上下文
-#   2. docker build
-#   3. 如果传了 --push，docker push 到 hub.szaic.com 内部仓库
+# 注意：
+#   - 根据 docs/npu_image_tag_pitfall.md，每次改动 Dockerfile/依赖后必须使用全新 IMAGE_TAG
+#     （不要重复覆盖已有 tag，否则计算节点会沿用旧缓存）。
+#   - 本脚本直接使用仓库内已修复的 docker/npu_flash_attn.py，不再用公共目录的旧 patch 覆盖它。
 #
 # 用法：
-#   bash scripts/build_medicalner_qwen3_npu_image.sh              # 只构建本地镜像
-#   bash scripts/build_medicalner_qwen3_npu_image.sh --push       # 构建并推送
-#   IMAGE_TAG=v1.1 bash scripts/build_medicalner_qwen3_npu_image.sh --push
+#   bash scripts/build_medicalner_qwen3_npu_image.sh              # 构建本地镜像（默认 v2.0）
+#   bash scripts/build_medicalner_qwen3_npu_image.sh --push       # 构建并 push 到 hub.szaic.com
+#   IMAGE_TAG=v2.1 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,18 +17,17 @@ cd "${ROOT_DIR}"
 
 TEAM="${TEAM:-wumengyue}"
 IMAGE_NAME="${IMAGE_NAME:-xiranwang-medicalner-qwen3}"
-IMAGE_TAG="${IMAGE_TAG:-v1.0}"
+IMAGE_TAG="${IMAGE_TAG:-v2.0}"
 IMAGE_FULL="hub.szaic.com/sjtu/sjtu_${TEAM}-${IMAGE_NAME}:${IMAGE_TAG}"
 
-FA_PATCH_SRC="${FA_PATCH_SRC:-/aistor/sjtu/hpc_stor01/public/ascend_patch/npu_flash_attn.py}"
-FA_PATCH_DST="${ROOT_DIR}/docker/npu_flash_attn.py"
+FA_PATCH_FILE="${ROOT_DIR}/docker/npu_flash_attn.py"
 
 PUSH=0
 for arg in "$@"; do
     case "${arg}" in
         --push) PUSH=1 ;;
         -h|--help)
-            sed -n '2,18p' "${BASH_SOURCE[0]}"
+            sed -n '2,15p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -39,21 +38,20 @@ for arg in "$@"; do
 done
 
 echo "===== Build context ====="
-echo "ROOT_DIR    : ${ROOT_DIR}"
-echo "IMAGE_FULL  : ${IMAGE_FULL}"
-echo "FA_PATCH_SRC: ${FA_PATCH_SRC}"
-echo "FA_PATCH_DST: ${FA_PATCH_DST}"
-echo "PUSH        : ${PUSH}"
+echo "ROOT_DIR      : ${ROOT_DIR}"
+echo "IMAGE_FULL    : ${IMAGE_FULL}"
+echo "FA_PATCH_FILE : ${FA_PATCH_FILE}"
+echo "PUSH          : ${PUSH}"
 echo
 
-if [[ ! -f "${FA_PATCH_SRC}" ]]; then
-    echo "ERROR: FA patch not found at ${FA_PATCH_SRC}" >&2
-    echo "       本机不是 SZAIC 调试机，或共享存储未挂载。" >&2
-    echo "       手动把文件拷到 ${FA_PATCH_DST} 后再次运行。" >&2
+if [[ ! -f "${FA_PATCH_FILE}" ]]; then
+    echo "ERROR: ${FA_PATCH_FILE} not found in repo." >&2
     exit 1
 fi
-cp "${FA_PATCH_SRC}" "${FA_PATCH_DST}"
-echo "copied FA patch -> ${FA_PATCH_DST}"
+if ! grep -q "verify_and_patch_npu_sdpa" "${FA_PATCH_FILE}"; then
+    echo "ERROR: ${FA_PATCH_FILE} does not look like the standalone verified NPU SDPA module." >&2
+    exit 1
+fi
 
 echo "===== docker build ====="
 docker build \

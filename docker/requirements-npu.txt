@@ -1,17 +1,22 @@
-# NPU 安全的 pip 依赖。
-# - 不要写 torch / torchvision / torch_npu / apex / MindSpeed，基础镜像已经装好且与 CANN 匹配
-# - 不要写 bitsandbytes，CUDA 专用，NPU 上无法工作；训练改走全精度 bf16 LoRA
-# - 不要写 flash-attn / flash_attn，CUDA 专用；NPU 用 apply_npu_fa_patch.sh 钩 SDPA
+# NPU 安全的 pip 依赖（基于 hub.szaic.com/sjtu-base/sjtu_base-pytorch-for-ascend:cann8.2rc1-torch2.6.0-py3.10）
+# - 不要写 torch / torchvision / torch_npu / apex / MindSpeed / numpy：基础镜像已装好且与 CANN 8.2rc1 严格匹配
+#   （Dockerfile 也会自动把基础镜像里的这些包写入 pip constraints，防止被间接升级覆盖）
+# - 不要写 bitsandbytes / flash-attn：CUDA 专用，昇腾 NPU 上无法使用
+# - 移除旧版 llamafactory==0.9.3（它锁死了 transformers<=4.52.4 / peft<=0.15.2，而 0.9.4+ 不再支持 py3.10），
+#   本镜像对齐两阶段 semantic LoRA 训练与推理所需的 transformers==4.56.2 + peft==0.17.1 栈；
+#   旧版 LLaMA-Factory 路线可继续使用已推送的 v1.0-fix 镜像。
 python-dotenv
-transformers>=4.52.0,<5.0.0
+transformers==4.56.2
+tokenizers>=0.22.0,<0.23.0
+peft==0.17.1
+accelerate>=1.10.0,<2.0.0
+safetensors>=0.4.5
 datasets>=2.16.0,<4.0.0
-accelerate>=0.26.0,<2.0.0
-peft>=0.7.0,<1.0.0
 scipy
 tiktoken
 einops
 protobuf
-# llamafactory 0.9.3 的 trainer_utils.py 硬 import ray.train，老 ray 又依赖
-# pyarrow.PyExtensionType（pyarrow>=16 已删除），所以钉一下 pyarrow
-pyarrow<16
-llamafactory[metrics]==0.9.3
+sentencepiece
+jinja2>=3.1,<4
+tqdm
+pytest>=8.0,<9.0
