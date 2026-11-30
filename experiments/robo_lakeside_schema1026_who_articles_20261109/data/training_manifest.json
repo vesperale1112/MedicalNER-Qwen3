@@ -1,0 +1,24 @@
+{
+  "schema_version": "medical-kg-extraction-v3.2.0",
+  "schema_source_sha256": "6227f580e4e3a208256f495591e3a67ab4db4b0d01453e17c1950a7f0e745e03",
+  "system_prompt_sha256": "c26720ab54f94660d0a1e97f7c71588fc4e0185de19a5abb429ae9058d589f8d",
+  "counts": {
+    "who_train": 1345,
+    "who_dev": 148,
+    "articles_train": 5179,
+    "articles_dev": 575
+  },
+  "train_samples": 6524,
+  "dev_samples": 723,
+  "source_or_paper_groups_shared_between_splits": 0,
+  "identical_samples_shared_between_splits": 0,
+  "schema_or_source_validation_errors": 0,
+  "who_exclusions": [],
+  "article_exclusions_retained_from_original_review": 439,
+  "relation_oversampling": false,
+  "merge_requested_by_user": true,
+  "train_sha256": "71bfb3ca88fc316652e8a233c6a38a6b32c4505f475f4b265e92ad7939f2a1f8",
+  "dev_sha256": "794f9624c4325e4460100acb70d186121513e7ea36e6274d2fc2bb28531fae21",
+  "who_migration": "Deterministic mappings plus source-checked local schema adjudication of remaining incompatibilities; full change audit",
+  "annotation_status": "Prior WHO and reviewed article annotations; not independent clinical gold"
+}

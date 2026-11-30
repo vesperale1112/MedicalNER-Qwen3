@@ -1,0 +1,1046 @@
+{
+  "version": "medical-kg-extraction-schema1115",
+  "authority": "schema1115.xlsx",
+  "source_sha256": "dddd85deaecec3b45847cd71aab26072ce983d9238dd10a5549765456e1df4ff",
+  "node_labels": [
+    "Disease",
+    "Symptom",
+    "Diagnostic Criterion",
+    "Assessment",
+    "Patient",
+    "Medication",
+    "Treatment",
+    "Treatment Plan",
+    "Examination",
+    "Assessment Scale",
+    "Etiology",
+    "Risk",
+    "Predisposing Factor",
+    "Communication Strategy",
+    "Guideline",
+    "Evidence",
+    "Assessment Dimension",
+    "Prognosis"
+  ],
+  "node_types": {
+    "Disease": {
+      "node": "疾病",
+      "description": "疾病主体",
+      "properties": [
+        "ICD-11 Code",
+        "DSM-5 Mapping",
+        "Definition",
+        "Specifier",
+        "Severity",
+        "Course",
+        "Epidemiology",
+        "Prognosis",
+        "Patient"
+      ],
+      "properties_raw": "ICD-11 Code、DSM-5 Mapping、Definition、Specifier、Severity、Course、Epidemiology、Prognosis、Patient",
+      "workbook_row": 2
+    },
+    "Symptom": {
+      "node": "症状",
+      "description": "所有症状统一建模",
+      "properties": [
+        "Name",
+        "Description",
+        "Severity",
+        "Duration",
+        "Frequency",
+        "Risk Factor"
+      ],
+      "properties_raw": "Name、Description、Severity、Duration、Frequency、Risk Factor",
+      "workbook_row": 3
+    },
+    "Diagnostic Criterion": {
+      "node": "诊断标准",
+      "description": "DSM/ICD诊断标准",
+      "properties": [
+        "Source",
+        "Criterion ID",
+        "Description",
+        "Required",
+        "Logic",
+        "Threshold"
+      ],
+      "properties_raw": "Source、Criterion ID、Description、Required、Logic、Threshold",
+      "workbook_row": 4
+    },
+    "Assessment": {
+      "node": "临床评估",
+      "description": "问诊及精神检查",
+      "properties": [
+        "Assessment Type",
+        "Question",
+        "Trigger",
+        "Follow-up Question",
+        "Purpose"
+      ],
+      "properties_raw": "Assessment Type、Question、Trigger、Follow-up Question、Purpose",
+      "workbook_row": 5
+    },
+    "Patient": {
+      "node": "患者信息",
+      "description": "患者背景",
+      "properties": [
+        "Age",
+        "Sex",
+        "Occupation",
+        "Education",
+        "Marriage",
+        "Family History",
+        "Psychiatric History",
+        "Trauma",
+        "Substance Use",
+        "Special Population"
+      ],
+      "properties_raw": "Age、Sex、Occupation、Education、Marriage、Family History、Psychiatric History、Trauma、Substance Use、Special Population",
+      "workbook_row": 6
+    },
+    "Medication": {
+      "node": "药物",
+      "description": "药物",
+      "properties": [
+        "Generic Name",
+        "ATC Code",
+        "Mechanism",
+        "Dose",
+        "Contraindication",
+        "Drug Interaction",
+        "Metabolism",
+        "Pregnancy",
+        "Lactation",
+        "Administration Route",
+        "Evidence"
+      ],
+      "properties_raw": "Generic Name、ATC Code、Mechanism、Dose、Contraindication、Drug Interaction、Metabolism、Pregnancy、Lactation、Administration Route、Evidence",
+      "workbook_row": 7
+    },
+    "Treatment": {
+      "node": "非药物治疗",
+      "description": "心理治疗等",
+      "properties": [
+        "Treatment Type",
+        "Description",
+        "Mechanism",
+        "Indication",
+        "Contraindication",
+        "Duration",
+        "Frequency",
+        "Evidence"
+      ],
+      "properties_raw": "Treatment Type、Description、Mechanism、Indication、Contraindication、Duration、Frequency、Evidence",
+      "workbook_row": 8
+    },
+    "Treatment Plan": {
+      "node": "治疗方案",
+      "description": "综合治疗策略",
+      "properties": [
+        "Plan Name",
+        "Disease Stage",
+        "Target Population",
+        "Recommendation Level",
+        "Description",
+        "Evidence"
+      ],
+      "properties_raw": "Plan Name、Disease Stage、Target Population、Recommendation Level、Description、Evidence",
+      "workbook_row": 9
+    },
+    "Examination": {
+      "node": "检查",
+      "description": "MRI、EEG等",
+      "properties": [
+        "Test Type",
+        "Description",
+        "Purpose",
+        "Interpretation"
+      ],
+      "properties_raw": "Test Type、Description、Purpose、Interpretation",
+      "workbook_row": 10
+    },
+    "Assessment Scale": {
+      "node": "量表",
+      "description": "PHQ-9等",
+      "properties": [
+        "Scale Name",
+        "Cutoff",
+        "Score Range",
+        "Interpretation"
+      ],
+      "properties_raw": "Scale Name、Cutoff、Score Range、Interpretation",
+      "workbook_row": 11
+    },
+    "Etiology": {
+      "node": "病因",
+      "description": "遗传、感染等",
+      "properties": [
+        "Etiology Type",
+        "Description",
+        "Evidence",
+        "Patient"
+      ],
+      "properties_raw": "Etiology Type、Description、Evidence、Patient",
+      "workbook_row": 12
+    },
+    "Risk": {
+      "node": "风险",
+      "description": "自杀等",
+      "properties": [
+        "Risk Type",
+        "Risk Level",
+        "Description",
+        "Risk Increase Factors",
+        "Protective Factors",
+        "Alert Trigger Condition"
+      ],
+      "properties_raw": "Risk Type、Risk Level、Description、Risk Increase Factors、Protective Factors、Alert Trigger Condition",
+      "workbook_row": 13
+    },
+    "Predisposing Factor": {
+      "node": "易感因素",
+      "description": "家族史、童年不良经历、易感人格等",
+      "properties": [
+        "Predisposing Type",
+        "Description",
+        "Evidence",
+        "Source",
+        "Population"
+      ],
+      "properties_raw": "Predisposing Type、Description、Evidence、Source、Population",
+      "workbook_row": 14
+    },
+    "Communication Strategy": {
+      "node": "沟通策略",
+      "description": "医患沟通",
+      "properties": [
+        "Strategy",
+        "Scenario",
+        "Target Population",
+        "Contraindication",
+        "Stage",
+        "Family Support"
+      ],
+      "properties_raw": "Strategy、Scenario、Target Population、Contraindication、Stage、Family Support",
+      "workbook_row": 15
+    },
+    "Guideline": {
+      "node": "临床指南",
+      "description": "APA、NICE等",
+      "properties": [
+        "Guideline Name",
+        "Organization",
+        "Version",
+        "Publication Year"
+      ],
+      "properties_raw": "Guideline Name、Organization、Version、Publication Year",
+      "workbook_row": 16
+    },
+    "Evidence": {
+      "node": "文献证据",
+      "description": "RCT等",
+      "properties": [
+        "PMID",
+        "DOI",
+        "Study Type",
+        "Journal",
+        "GRADE",
+        "Publication Year"
+      ],
+      "properties_raw": "PMID、DOI、Study Type、Journal、GRADE、Publication Year",
+      "workbook_row": 17
+    },
+    "Assessment Dimension": {
+      "node": "评估维度",
+      "description": "与疾病相关的、量表所测量的抽象临床构念、复合表型，如躯体、精神生活质量等",
+      "properties": [
+        "Name",
+        "Definition",
+        "Dimension Type",
+        "Measurable",
+        "Associated Symptom Set",
+        "Reference"
+      ],
+      "properties_raw": "Name, Definition, Dimension Type (Cognition / Emotion / Behavior / Social Function, etc.), Measurable, Associated Symptom Set, Reference",
+      "workbook_row": 18
+    },
+    "Prognosis": {
+      "node": "预后",
+      "description": "疾病的预后信息实体（预后类型、结局描述、随访等）",
+      "properties": [
+        "Prognosis type",
+        "Outcome description",
+        "Time horizon"
+      ],
+      "properties_raw": "Prognosis type、Outcome description、Time horizon",
+      "workbook_row": 19
+    }
+  },
+  "source_relations": [
+    {
+      "source_label": "Disease",
+      "relation": "subtype_of",
+      "description": "亚型",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 2
+    },
+    {
+      "source_label": "Disease",
+      "relation": "differentiates_from",
+      "description": "鉴别诊断",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 3
+    },
+    {
+      "source_label": "Disease",
+      "relation": "co_occurs_with",
+      "description": "共病",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 4
+    },
+    {
+      "source_label": "Disease",
+      "relation": "predisposes_to",
+      "description": "增加...的易感性",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 5
+    },
+    {
+      "source_label": "Disease",
+      "relation": "progresses_to",
+      "description": "进展为",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 6
+    },
+    {
+      "source_label": "Disease",
+      "relation": "relapses_to",
+      "description": "复发为",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 7
+    },
+    {
+      "source_label": "Disease",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Disease",
+        "Symptom",
+        "Prognosis"
+      ],
+      "workbook_row": 8
+    },
+    {
+      "source_label": "Disease",
+      "relation": "associated_with_risk",
+      "description": "相关风险",
+      "target_labels": [
+        "Risk"
+      ],
+      "workbook_row": 9
+    },
+    {
+      "source_label": "Disease",
+      "relation": "commonly_affects",
+      "description": "易感于",
+      "target_labels": [
+        "Patient"
+      ],
+      "workbook_row": 10
+    },
+    {
+      "source_label": "Disease",
+      "relation": "has_clinical_guideline",
+      "description": "有相关指南",
+      "target_labels": [
+        "Guideline"
+      ],
+      "workbook_row": 11
+    },
+    {
+      "source_label": "Diagnostic Criterion",
+      "relation": "required_for",
+      "description": "诊断标准",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 12
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "is_symptom_of",
+      "description": "症状",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 13
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "supports_Diagnostic Criterion_of",
+      "description": "支持诊断标准",
+      "target_labels": [
+        "Diagnostic Criterion"
+      ],
+      "workbook_row": 14
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "suggests",
+      "description": "提示",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 15
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "argues_against",
+      "description": "排除",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 16
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "precedes",
+      "description": "先于",
+      "target_labels": [
+        "Symptom"
+      ],
+      "workbook_row": 17
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "follows",
+      "description": "继发于",
+      "target_labels": [
+        "Symptom"
+      ],
+      "workbook_row": 18
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "relieved_by",
+      "description": "缓解",
+      "target_labels": [
+        "Medication",
+        "Treatment",
+        "Treatment Plan"
+      ],
+      "workbook_row": 19
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "has_subsymptom",
+      "description": "表现为",
+      "target_labels": [
+        "Symptom"
+      ],
+      "workbook_row": 20
+    },
+    {
+      "source_label": "Symptom",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 21
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "assesses_for",
+      "description": "用于评估",
+      "target_labels": [
+        "Disease",
+        "Symptom",
+        "Risk"
+      ],
+      "workbook_row": 22
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "asks_about",
+      "description": "询问症状",
+      "target_labels": [
+        "Symptom"
+      ],
+      "workbook_row": 23
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "triggers_follow_up_question",
+      "description": "触发追问",
+      "target_labels": [
+        "Assessment"
+      ],
+      "workbook_row": 24
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "triggers_scale",
+      "description": "触发量表",
+      "target_labels": [
+        "Assessment Scale"
+      ],
+      "workbook_row": 25
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "triggers_examination",
+      "description": "触发检查",
+      "target_labels": [
+        "Examination"
+      ],
+      "workbook_row": 26
+    },
+    {
+      "source_label": "Assessment",
+      "relation": "informed_by_patient",
+      "description": "依据患者主诉",
+      "target_labels": [
+        "Patient"
+      ],
+      "workbook_row": 27
+    },
+    {
+      "source_label": "Patient",
+      "relation": "presents_with",
+      "description": "出现症状",
+      "target_labels": [
+        "Symptom"
+      ],
+      "workbook_row": 28
+    },
+    {
+      "source_label": "Patient",
+      "relation": "has_risk",
+      "description": "存在风险",
+      "target_labels": [
+        "Risk"
+      ],
+      "workbook_row": 29
+    },
+    {
+      "source_label": "Patient",
+      "relation": "recommended",
+      "description": "推荐治疗",
+      "target_labels": [
+        "Medication",
+        "Treatment",
+        "Treatment Plan"
+      ],
+      "workbook_row": 30
+    },
+    {
+      "source_label": "Patient",
+      "relation": "contraindicated_for",
+      "description": "治疗禁忌",
+      "target_labels": [
+        "Medication",
+        "Treatment",
+        "Treatment Plan"
+      ],
+      "workbook_row": 31
+    },
+    {
+      "source_label": "Patient",
+      "relation": "diagnosed_with",
+      "description": "被诊断为",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 32
+    },
+    {
+      "source_label": "Medication",
+      "relation": "therapeutically_indicated_for",
+      "description": "临床治疗适用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 33
+    },
+    {
+      "source_label": "Medication",
+      "relation": "investigational_treatment_for",
+      "description": "试验性用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 34
+    },
+    {
+      "source_label": "Medication",
+      "relation": "contraindicated_in",
+      "description": "禁忌",
+      "target_labels": [
+        "Disease",
+        "Patient",
+        "Symptom"
+      ],
+      "workbook_row": 35
+    },
+    {
+      "source_label": "Medication",
+      "relation": "interacts_with",
+      "description": "药物相互作用",
+      "target_labels": [
+        "Medication"
+      ],
+      "workbook_row": 36
+    },
+    {
+      "source_label": "Medication",
+      "relation": "causes_side_effect",
+      "description": "导致副作用",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 37
+    },
+    {
+      "source_label": "Medication",
+      "relation": "requires_monitoring_of",
+      "description": "用药需监测",
+      "target_labels": [
+        "Examination",
+        "Symptom",
+        "Risk"
+      ],
+      "workbook_row": 38
+    },
+    {
+      "source_label": "Medication",
+      "relation": "combined_with",
+      "description": "联合治疗",
+      "target_labels": [
+        "Treatment",
+        "Medication",
+        "Treatment Plan"
+      ],
+      "workbook_row": 39
+    },
+    {
+      "source_label": "Medication",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 40
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "combined_with",
+      "description": "联合治疗",
+      "target_labels": [
+        "Treatment",
+        "Treatment Plan"
+      ],
+      "workbook_row": 41
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "therapeutically_indicated_for",
+      "description": "临床治疗适用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 42
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "investigational_treatment_for",
+      "description": "试验性用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 43
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "contraindicated_in",
+      "description": "禁忌",
+      "target_labels": [
+        "Disease",
+        "Patient",
+        "Symptom"
+      ],
+      "workbook_row": 44
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "causes_side_effect",
+      "description": "导致副作用",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 45
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "requires_monitoring_of",
+      "description": "治疗需监测",
+      "target_labels": [
+        "Examination",
+        "Symptom",
+        "Risk"
+      ],
+      "workbook_row": 46
+    },
+    {
+      "source_label": "Treatment",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 47
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "consists_of_medication",
+      "description": "包含药物",
+      "target_labels": [
+        "Medication"
+      ],
+      "workbook_row": 48
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "consists_of_treatment",
+      "description": "包含非药物",
+      "target_labels": [
+        "Treatment"
+      ],
+      "workbook_row": 49
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "therapeutically_indicated_for",
+      "description": "临床治疗适用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 50
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "investigational_treatment_for",
+      "description": "试验性用于",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 51
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "contraindicated_in",
+      "description": "禁忌",
+      "target_labels": [
+        "Disease",
+        "Patient",
+        "Symptom"
+      ],
+      "workbook_row": 52
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "causes_side_effect",
+      "description": "导致副作用",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 53
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "requires_monitoring_of",
+      "description": "治疗需监测",
+      "target_labels": [
+        "Examination",
+        "Symptom",
+        "Risk"
+      ],
+      "workbook_row": 54
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "combined_with",
+      "description": "联合治疗",
+      "target_labels": [
+        "Treatment Plan"
+      ],
+      "workbook_row": 55
+    },
+    {
+      "source_label": "Treatment Plan",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 56
+    },
+    {
+      "source_label": "Examination",
+      "relation": "supports_diagnosis_of",
+      "description": "支持诊断",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 57
+    },
+    {
+      "source_label": "Examination",
+      "relation": "differentiates",
+      "description": "鉴别",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 58
+    },
+    {
+      "source_label": "Assessment Scale",
+      "relation": "evaluates",
+      "description": "评估疾病/症状",
+      "target_labels": [
+        "Symptom",
+        "Disease"
+      ],
+      "workbook_row": 59
+    },
+    {
+      "source_label": "Assessment Scale",
+      "relation": "measures",
+      "description": "测量某维度/指标",
+      "target_labels": [
+        "Assessment Dimension"
+      ],
+      "workbook_row": 60
+    },
+    {
+      "source_label": "Etiology",
+      "relation": "contributes_to",
+      "description": "导致",
+      "target_labels": [
+        "Disease",
+        "Risk",
+        "Symptom"
+      ],
+      "workbook_row": 61
+    },
+    {
+      "source_label": "Etiology",
+      "relation": "associated_with_prognosis",
+      "description": "预后",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 62
+    },
+    {
+      "source_label": "Risk",
+      "relation": "requires_action",
+      "description": "需要处理",
+      "target_labels": [
+        "Treatment Plan",
+        "Treatment",
+        "Medication"
+      ],
+      "workbook_row": 63
+    },
+    {
+      "source_label": "Communication Strategy",
+      "relation": "recommended_for",
+      "description": "推荐用于",
+      "target_labels": [
+        "Disease",
+        "Patient"
+      ],
+      "workbook_row": 64
+    },
+    {
+      "source_label": "Communication Strategy",
+      "relation": "avoid_with",
+      "description": "避免用于",
+      "target_labels": [
+        "Disease",
+        "Patient"
+      ],
+      "workbook_row": 65
+    },
+    {
+      "source_label": "Guideline",
+      "relation": "recommends",
+      "description": "推荐",
+      "target_labels": [
+        "Medication",
+        "Treatment",
+        "Treatment Plan",
+        "Assessment",
+        "Examination",
+        "Assessment Scale",
+        "Communication Strategy"
+      ],
+      "workbook_row": 66
+    },
+    {
+      "source_label": "Guideline",
+      "relation": "based_on",
+      "description": "基于证据",
+      "target_labels": [
+        "Evidence"
+      ],
+      "workbook_row": 67
+    },
+    {
+      "source_label": "Guideline",
+      "relation": "updated_from",
+      "description": "更新自",
+      "target_labels": [
+        "Guideline"
+      ],
+      "workbook_row": 68
+    },
+    {
+      "source_label": "Evidence",
+      "relation": "recommended_by",
+      "description": "被指南引用",
+      "target_labels": [
+        "Guideline"
+      ],
+      "workbook_row": 69
+    },
+    {
+      "source_label": "Assessment Dimension",
+      "relation": "associated_with",
+      "description": "是疾病的相关特征",
+      "target_labels": [
+        "Disease"
+      ],
+      "workbook_row": 70
+    },
+    {
+      "source_label": "Assessment Dimension",
+      "relation": "improved_by",
+      "description": "被治疗改善",
+      "target_labels": [
+        "Treatment Plan",
+        "Treatment",
+        "Medication"
+      ],
+      "workbook_row": 71
+    },
+    {
+      "source_label": "Predisposing Factor",
+      "relation": "increases_probability_of",
+      "description": "提高发生概率",
+      "target_labels": [
+        "Disease",
+        "Risk",
+        "Symptom"
+      ],
+      "workbook_row": 72
+    },
+    {
+      "source_label": "Predisposing Factor",
+      "relation": "associated_with_prognosis",
+      "description": "与预后相关",
+      "target_labels": [
+        "Prognosis"
+      ],
+      "workbook_row": 73
+    },
+    {
+      "source_label": "Predisposing Factor",
+      "relation": "affects_patient",
+      "description": "作用于患者",
+      "target_labels": [
+        "Patient"
+      ],
+      "workbook_row": 74
+    }
+  ],
+  "normalizations": [
+    {
+      "sheet": "节点表",
+      "cell": "C18",
+      "raw": "Dimension Type (Cognition / Emotion / Behavior / Social Function, etc.)",
+      "canonical": "Dimension Type"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D8",
+      "raw": "[\"Disease\"]、[\"Symptom\"]、[\"Prognosis\"]",
+      "canonical": "[\"Disease\", \"Symptom\", \"Prognosis\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D30",
+      "raw": "[\"Medication\", \"Treatment\"，\"Treatment Plan\"]",
+      "canonical": "[\"Medication\", \"Treatment\",\"Treatment Plan\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D31",
+      "raw": "[\"Medication\", \"Treatment\"，\"Treatment Plan\"]",
+      "canonical": "[\"Medication\", \"Treatment\",\"Treatment Plan\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D39",
+      "raw": "[\"Treatment\", \"Medication\"，\"TreatmentPlan\"]",
+      "canonical": "[\"Treatment\", \"Medication\",\"Treatment Plan\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D41",
+      "raw": "[\"Treatment\",\"TreatmentPlan\"]",
+      "canonical": "[\"Treatment\",\"Treatment Plan\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "D55",
+      "raw": "[\"TreatmentPlan\"]",
+      "canonical": "[\"Treatment Plan\"]"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "A73",
+      "raw": "Predisposing factor",
+      "canonical": "Predisposing Factor"
+    },
+    {
+      "sheet": "关系表",
+      "cell": "A74",
+      "raw": "Predisposing factor",
+      "canonical": "Predisposing Factor"
+    }
+  ]
+}

@@ -1,0 +1,263 @@
+{
+  "status": "complete",
+  "model": "1019",
+  "inference_schema": "1115",
+  "cases": 96,
+  "metrics": {
+    "development": {
+      "schema1115": {
+        "n": 64,
+        "entity": {
+          "tp": 257,
+          "fp": 235,
+          "fn": 470,
+          "precision": 0.5223577235772358,
+          "recall": 0.3535075653370014,
+          "f1": 0.42165709598031176
+        },
+        "relation": {
+          "tp": 32,
+          "fp": 175,
+          "fn": 395,
+          "precision": 0.15458937198067632,
+          "recall": 0.07494145199063232,
+          "f1": 0.10094637223974763
+        },
+        "entity_complete": 60,
+        "relation_complete": 39
+      },
+      "shared_reference": {
+        "n": 64,
+        "entity": {
+          "tp": 257,
+          "fp": 235,
+          "fn": 470,
+          "precision": 0.5223577235772358,
+          "recall": 0.3535075653370014,
+          "f1": 0.42165709598031176
+        },
+        "relation": {
+          "tp": 32,
+          "fp": 169,
+          "fn": 395,
+          "precision": 0.15920398009950248,
+          "recall": 0.07494145199063232,
+          "f1": 0.10191082802547771
+        },
+        "entity_complete": 60,
+        "relation_complete": 39
+      },
+      "failed_generations": {
+        "relations:invalid_semantic_records": 27,
+        "relations:missing_eos": 7,
+        "entities:missing_eos": 4,
+        "entities:invalid_semantic_records": 1
+      },
+      "by_origin": {
+        "who_icd11": {
+          "n": 32,
+          "entity": {
+            "tp": 126,
+            "fp": 121,
+            "fn": 109,
+            "precision": 0.5101214574898786,
+            "recall": 0.5361702127659574,
+            "f1": 0.5228215767634855
+          },
+          "relation": {
+            "tp": 27,
+            "fp": 102,
+            "fn": 126,
+            "precision": 0.20930232558139536,
+            "recall": 0.17647058823529413,
+            "f1": 0.19148936170212766
+          },
+          "entity_complete": 31,
+          "relation_complete": 26
+        },
+        "research_article": {
+          "n": 32,
+          "entity": {
+            "tp": 131,
+            "fp": 114,
+            "fn": 361,
+            "precision": 0.5346938775510204,
+            "recall": 0.266260162601626,
+            "f1": 0.35549525101763907
+          },
+          "relation": {
+            "tp": 5,
+            "fp": 73,
+            "fn": 269,
+            "precision": 0.0641025641025641,
+            "recall": 0.01824817518248175,
+            "f1": 0.028409090909090908
+          },
+          "entity_complete": 29,
+          "relation_complete": 13
+        }
+      }
+    },
+    "manual20": {
+      "schema1115": {
+        "n": 20,
+        "entity": {
+          "tp": 53,
+          "fp": 91,
+          "fn": 102,
+          "precision": 0.3680555555555556,
+          "recall": 0.3419354838709677,
+          "f1": 0.35451505016722407
+        },
+        "relation": {
+          "tp": 7,
+          "fp": 60,
+          "fn": 63,
+          "precision": 0.1044776119402985,
+          "recall": 0.1,
+          "f1": 0.10218978102189781
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "shared_reference": {
+        "n": 20,
+        "entity": {
+          "tp": 53,
+          "fp": 91,
+          "fn": 102,
+          "precision": 0.3680555555555556,
+          "recall": 0.3419354838709677,
+          "f1": 0.35451505016722407
+        },
+        "relation": {
+          "tp": 7,
+          "fp": 49,
+          "fn": 85,
+          "precision": 0.125,
+          "recall": 0.07608695652173914,
+          "f1": 0.0945945945945946
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "failed_generations": {
+        "relations:invalid_semantic_records": 8,
+        "relations:missing_eos": 2,
+        "entities:missing_eos": 1
+      },
+      "by_origin": {
+        "research_article": {
+          "n": 20,
+          "entity": {
+            "tp": 53,
+            "fp": 91,
+            "fn": 102,
+            "precision": 0.3680555555555556,
+            "recall": 0.3419354838709677,
+            "f1": 0.35451505016722407
+          },
+          "relation": {
+            "tp": 7,
+            "fp": 60,
+            "fn": 63,
+            "precision": 0.1044776119402985,
+            "recall": 0.1,
+            "f1": 0.10218978102189781
+          },
+          "entity_complete": 19,
+          "relation_complete": 12
+        }
+      }
+    },
+    "focus1115": {
+      "live": {
+        "n": 12,
+        "entity": {
+          "tp": 2,
+          "fp": 2,
+          "fn": 26,
+          "precision": 0.5,
+          "recall": 0.07142857142857142,
+          "f1": 0.125
+        },
+        "relation": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 15,
+          "precision": 0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "entity_complete": 11,
+        "relation_complete": 7
+      },
+      "oracle": {
+        "n": 12,
+        "entity": {
+          "tp": 28,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "relation": {
+          "tp": 13,
+          "fp": 3,
+          "fn": 2,
+          "precision": 0.8125,
+          "recall": 0.8666666666666667,
+          "f1": 0.8387096774193549
+        },
+        "entity_complete": 12,
+        "relation_complete": 11
+      }
+    }
+  },
+  "diagnostics": {
+    "parse_error_subreasons": {
+      "relations:unknown_entity_reference": 27,
+      "relations:unknown_or_wrong_source_relation": 33,
+      "relations:invalid_record": 6,
+      "entities:unknown_entity_type": 1
+    },
+    "top_unknown_entity_types": [
+      [
+        "Specifier",
+        1
+      ]
+    ],
+    "top_wrong_or_legacy_relations": [
+      [
+        "Disease->is_symptom_of->Disease",
+        10
+      ],
+      [
+        "Symptom->associated_with_risk->Disease",
+        9
+      ],
+      [
+        "Disease->therapeutically_indicated_for->Medication",
+        6
+      ],
+      [
+        "Disease->therapeutically_indicated_for->Symptom",
+        3
+      ],
+      [
+        "Disease->therapeutically_indicated_for->Disease",
+        2
+      ],
+      [
+        "Disease->therapeutically_indicated_for->Treatment",
+        2
+      ],
+      [
+        "Disease->therapeutically_indicated_for->Treatment Plan",
+        1
+      ]
+    ]
+  },
+  "case_sha256": "16e91bf8ce907b5c5a72d3f3b68223e11e44732f915fc4b987513cc1c2589c9d"
+}

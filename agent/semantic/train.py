@@ -18,6 +18,7 @@ import time
 
 from semantic.data import canonical, encode_row, sha, validate_row
 from semantic.protocol import CONTRACT
+from kg_agent.contracts import ONTOLOGY
 
 
 def read_training_rows(path, stage):
@@ -70,7 +71,7 @@ def write_json(path, value):
 def train(args):
     validate_arguments(args)
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments, set_seed
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments, set_seed
     from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
     from safetensors.torch import load_file
     from train_sft import CausalCollator
@@ -79,7 +80,11 @@ def train(args):
     from semantic import protocol
 
     output = Path(args.output_dir)
-    if output.exists() and any(output.iterdir()):
+    resume_ckpt = Path(args.resume_from_checkpoint) if args.resume_from_checkpoint else None
+    if resume_ckpt is not None:
+        if not resume_ckpt.is_dir() or not (resume_ckpt / "adapter_model.safetensors").exists() or not (resume_ckpt / "training_manifest.json").exists():
+            raise ValueError(f"Invalid resume checkpoint directory: {resume_ckpt}")
+    elif output.exists() and any(output.iterdir()):
         raise ValueError("Refusing to overwrite an existing run")
     data_digest = sha(Path(args.data).read_bytes())
     if args.data_sha256 and data_digest != args.data_sha256:
@@ -87,13 +92,35 @@ def train(args):
     rows = read_training_rows(args.data, args.stage)
     if sha(Path(args.data).read_bytes()) != data_digest:
         raise ValueError("Training file changed during admission")
+    ontology_sha = sha(Path(__file__).parents[1].joinpath("kg_agent/ontology.json").read_bytes())
+    resume_manifest = None
+    if resume_ckpt is not None:
+        resume_manifest = json.loads((resume_ckpt / "training_manifest.json").read_text(encoding="utf-8"))
+        if (
+            not resume_manifest.get("completed")
+            or resume_manifest.get("stage") != args.stage
+            or resume_manifest.get("data_sha256") != data_digest
+            or resume_manifest.get("ontology_sha256") != ontology_sha
+            or resume_manifest.get("base_model") != args.base_model
+        ):
+            raise ValueError(f"Resume checkpoint manifest mismatch for {resume_ckpt}")
+        prior_exp = resume_manifest.get("observed_exposure") or {}
+        if (
+            prior_exp.get("rows") != len(rows)
+            or prior_exp.get("unique_rows_seen") != len(rows)
+            or prior_exp.get("min_visits") != prior_exp.get("max_visits")
+            or int(prior_exp.get("min_visits", 0)) < 1
+        ):
+            raise ValueError(f"Resume checkpoint must be a verified complete-epoch checkpoint: {resume_ckpt}")
     output.mkdir(parents=True, exist_ok=True)
     set_seed(args.seed)
+    base_cfg = AutoConfig.from_pretrained(args.base_model, local_files_only=True)
+    model_type = getattr(base_cfg, "model_type", "")
     tokenizer = AutoTokenizer.from_pretrained(args.base_model, local_files_only=True)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
-    encoded = [encode_row(row, tokenizer, args.max_length) for row in rows]
+    encoded = [encode_row(row, tokenizer, args.max_length, skip_validate=True) for row in rows]
     lengths = [len(item["input_ids"]) for item in encoded]
     target_counts = [item["_choice_counts"]["completion_tokens"] for item in encoded]
     for index, item in enumerate(encoded):
@@ -114,20 +141,55 @@ def train(args):
         batch["_row_indices"] = [item["_row_index"] for item in items]
         return batch
 
+    if args.liger_kernel:
+        if model_type in ("qwen3_5", "qwen3_5_text"):
+            from liger_kernel.transformers.monkey_patch import apply_liger_kernel_to_qwen3_5
+            apply_liger_kernel_to_qwen3_5(fused_linear_cross_entropy=True, cross_entropy=False)
+        else:
+            from liger_kernel.transformers import apply_liger_kernel_to_qwen3
+            apply_liger_kernel_to_qwen3(fused_linear_cross_entropy=True, cross_entropy=False)
+    load_options = {}
+    if args.quantization_bit == 4:
+        from transformers import BitsAndBytesConfig
+        from peft import prepare_model_for_kbit_training
+        load_options["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True,
+            bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16)
     model = AutoModelForCausalLM.from_pretrained(
-        args.base_model, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
-        local_files_only=True, device_map={"": 0})
+        args.base_model, dtype=torch.bfloat16, attn_implementation="sdpa",
+        local_files_only=True, device_map={"": 0}, **load_options)
+    if args.quantization_bit == 4:
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=False)
     model.config.use_cache = False
+    if hasattr(model.config, "text_config") and hasattr(model.config.text_config, "use_cache"):
+        model.config.text_config.use_cache = False
+    if model_type in ("qwen3_5", "qwen3_5_text"):
+        # Adapt both full-attention layers (q/k/v/o_proj), Gated DeltaNet layers (in_proj_qkv/in_proj_z/out_proj), and MLP.
+        lora_targets = [
+            "q_proj", "k_proj", "v_proj", "o_proj",
+            "in_proj_qkv", "in_proj_z", "out_proj",
+            "gate_proj", "up_proj", "down_proj",
+        ]
+    else:
+        lora_targets = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
     model = get_peft_model(model, LoraConfig(
         r=args.lora_rank, lora_alpha=args.lora_alpha, lora_dropout=args.dropout,
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+        target_modules=lora_targets,
         task_type="CAUSAL_LM", bias="none"))
     model.enable_input_require_grads()
     initial = adapter_fingerprint(model, "default")
     counts = Counter()
     observed = {"successful_microsteps": 0, "supervised_tokens": 0}
+    if resume_manifest is not None:
+        prior_exp = resume_manifest["observed_exposure"]
+        prior_visits = int(prior_exp["min_visits"])
+        counts.update({i: prior_visits for i in range(len(rows))})
+        observed["successful_microsteps"] = int(prior_exp["successful_microsteps"])
+        observed["supervised_tokens"] = int(prior_exp["supervised_tokens"])
     started = time.time()
-    receipt = {"contract": CONTRACT, "stage": args.stage, "variant": rows[0]["variant"],
+    receipt = {"contract": CONTRACT, "schema_version": ONTOLOGY["version"],
+               "ontology_sha256": ontology_sha,
+               "schema_source_sha256": ONTOLOGY["source_sha256"], "stage": args.stage, "variant": rows[0]["variant"],
                "base_model": args.base_model, "base_input_sha256": base_input_digest(args.base_model),
                "base_input_hash_scope": "config_and_tokenizer_not_base_weights",
                "data_sha256": data_digest,
@@ -136,7 +198,11 @@ def train(args):
                "trainer_sha256": sha(Path(__file__).read_bytes()),
                "parameters": vars(args), "completed": False, "smoke_only": args.smoke_only,
                "started_unix": started, "adapter_initial_sha256": initial,
-               "dataset": {"rows": len(rows), "source_groups": len({r["group_id"] for r in rows}),
+               "resumed_from_checkpoint": str(resume_ckpt) if resume_ckpt is not None else None,
+               "resumed_from_step": resume_manifest["global_step"] if resume_manifest is not None else 0,
+               "prior_elapsed_seconds": resume_manifest["elapsed_seconds"] if resume_manifest is not None else 0.0,
+               "dataset": {"rows": len(rows), "empty_rows": sum(r["target_count"] == 0 for r in rows),
+                           "source_groups": len({r["group_id"] for r in rows}),
                            "source_records": len({r["metadata"]["source_record_sha256"] for r in rows}),
                            "tokens_one_pass": sum(lengths), "max_tokens": max(lengths),
                            "target_tokens_one_pass": sum(target_counts), "max_target_tokens": max(target_counts),
@@ -167,24 +233,58 @@ def train(args):
                         "observed_exposure": {**exposure_summary(rows, counts), **observed}}
             write_json(output / "progress.json", progress)
 
-    training_args = TrainingArguments(
+        def on_save(self, args_, state, control, **kwargs):
+            ckpt = output / f"checkpoint-{state.global_step}"
+            if not ckpt.is_dir() or not (ckpt / "adapter_model.safetensors").exists():
+                return
+            ckpt_fp = adapter_fingerprint(model, "default")
+            ckpt_receipt = {**receipt, "completed": True, "checkpoint_step": state.global_step,
+                            "checkpoint_epoch": state.epoch, "finished_unix": time.time(),
+                            "elapsed_seconds": time.time() - started,
+                            "observed_exposure": {**exposure_summary(rows, counts), **observed},
+                            "adapter_final_sha256": ckpt_fp,
+                            "adapter_files_sha256": adapter_files_digest(ckpt),
+                            "global_step": state.global_step}
+            write_json(ckpt / "training_manifest.json", ckpt_receipt)
+
+    import inspect
+    ta_params = set(inspect.signature(TrainingArguments.__init__).parameters)
+    ta_kwargs = dict(
         output_dir=str(output), num_train_epochs=args.epochs, max_steps=args.max_steps,
         learning_rate=args.learning_rate, per_device_train_batch_size=args.batch_size,
         gradient_accumulation_steps=args.gradient_accumulation, bf16=True, tf32=True,
-        optim="adamw_torch", lr_scheduler_type="cosine", warmup_ratio=args.warmup_ratio,
-        weight_decay=args.weight_decay, max_grad_norm=1.0, gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False}, logging_steps=args.logging_steps,
+        optim="adamw_torch", lr_scheduler_type="cosine",
+        weight_decay=args.weight_decay, max_grad_norm=1.0,
+        logging_steps=args.logging_steps,
         logging_first_step=True, logging_nan_inf_filter=False, report_to=[],
-        save_strategy="epoch", save_total_limit=2, save_only_model=True,
+        save_strategy="epoch", save_total_limit=4, save_only_model=False,
         dataloader_num_workers=0, dataloader_drop_last=False, remove_unused_columns=False,
-        seed=args.seed, data_seed=args.seed, group_by_length=True, disable_tqdm=True)
+        seed=args.seed, data_seed=args.seed, disable_tqdm=True,
+    )
+    if "warmup_ratio" in ta_params:
+        ta_kwargs["warmup_ratio"] = args.warmup_ratio
+    else:
+        ta_kwargs["warmup_steps"] = args.warmup_ratio
+    if "activation_checkpointing" in ta_params:
+        ta_kwargs["activation_checkpointing"] = True
+        ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
+    else:
+        ta_kwargs["gradient_checkpointing"] = True
+        ta_kwargs["gradient_checkpointing_kwargs"] = {"use_reentrant": False}
+    if "group_by_length" in ta_params:
+        ta_kwargs["group_by_length"] = args.group_by_length
+    elif args.group_by_length:
+        raise ValueError("group_by_length is not supported in this transformers version")
+    training_args = TrainingArguments(**ta_kwargs)
     trainer = ObservedTrainer(model=model, args=training_args, train_dataset=Dataset(),
                               data_collator=tracked_collator, callbacks=[ReceiptCallback()])
     try:
-        result = trainer.train()
+        result = trainer.train(resume_from_checkpoint=str(resume_ckpt) if resume_ckpt is not None else None)
         final = adapter_fingerprint(model, "default")
         if final == initial:
             raise RuntimeError("Adapter weights did not change")
+        if resume_manifest is not None and final == resume_manifest.get("adapter_final_sha256"):
+            raise RuntimeError("Resumed adapter weights did not change after checkpoint")
         if not all(torch.isfinite(p).all().item() for p in model.parameters() if p.requires_grad):
             raise RuntimeError("Non-finite saved adapter parameter")
         exposure = exposure_summary(rows, counts)
@@ -215,6 +315,8 @@ def train(args):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--liger-kernel", action="store_true")
+    parser.add_argument("--quantization-bit", type=int, choices=[0, 4], default=4)
     parser.add_argument("--data", required=True)
     parser.add_argument("--data-sha256", help="Expected SHA256 from the audited release manifest")
     parser.add_argument("--stage", choices=["entities", "relations"], required=True)
@@ -234,6 +336,8 @@ def main():
     parser.add_argument("--logging-steps", type=int, default=5)
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--resume-from-checkpoint", default=None)
+    parser.add_argument("--group-by-length", action=argparse.BooleanOptionalAction, default=False)
     train(parser.parse_args())
 
 

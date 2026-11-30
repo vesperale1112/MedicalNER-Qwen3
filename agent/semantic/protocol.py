@@ -27,76 +27,10 @@ SOURCE_RELATIONS = {}
 for _row in ONTOLOGY["source_relations"]:
     SOURCE_RELATIONS.setdefault(_row["source_label"], set()).add(_row["relation"])
 
-# These are explicit semantic guard rules, NOT target types claimed by the
-# historical source ontology (which specifies source types only). Ambiguous
-# signatures are deliberately absent and produce an unreviewed-rule diagnostic.
-# Rules affect filtered output only; raw predictions retain their score impact.
-TARGET_TYPE_RULES = {
-    ("Disease", "belongs_to"): ("Disease",),
-    ("Disease", "subtype_of"): ("Disease",),
-    ("Disease", "differentiates_from"): ("Disease",),
-    ("Disease", "predisposes_to"): ("Disease",),
-    ("Disease", "progresses_to"): ("Disease",),
-    ("Disease", "relapses_to"): ("Disease",),
-    ("Disease", "has_diagnostic_criterion"): ("Diagnostic Criterion",),
-    ("Disease", "recommended_assessment"): ("Assessment", "Assessment Scale"),
-    ("Disease", "recommended_examination"): ("Examination",),
-    ("Disease", "recommended_treatment_plan"): ("Treatment Plan",),
-    ("Disease", "associated_with_risk"): ("Risk",),
-    ("Disease", "commonly_affects"): ("Patient",),
-    ("Disease", "rules_out"): ("Disease",),
-    ("Disease", "managed_by_guideline"): ("Guideline",),
-    ("Diagnostic Criterion", "required_for"): ("Disease",),
-    ("Symptom", "is_core_symptom_of"): ("Disease",),
-    ("Symptom", "is_associated_symptom_of"): ("Disease",),
-    ("Symptom", "supports_diagnosis_of"): ("Disease",),
-    ("Symptom", "supports_Diagnostic Criterion_of"): ("Diagnostic Criterion",),
-    ("Symptom", "suggests"): ("Disease",),
-    ("Symptom", "argues_against"): ("Disease",),
-    ("Symptom", "precedes"): ("Symptom", "Disease"),
-    ("Symptom", "follows"): ("Symptom", "Disease"),
-    ("Symptom", "has_manifestation"): ("Symptom",),
-    ("Assessment", "assesses_for"): ("Disease",),
-    ("Assessment", "asks_about"): ("Symptom",),
-    ("Assessment", "triggers_follow_up_question"): ("Assessment",),
-    ("Assessment", "triggers_scale"): ("Assessment Scale",),
-    ("Assessment", "triggers_test"): ("Examination",),
-    ("Assessment", "informed_by_patient"): ("Patient",),
-    ("Patient", "presents_with"): ("Symptom",),
-    ("Patient", "has_risk"): ("Risk",),
-    ("Patient", "receives_treatment_plan"): ("Treatment Plan",),
-    ("Patient", "contraindicated_for"): ("Medication", "Treatment", "Treatment Plan"),
-    ("Medication", "first_line_for"): ("Disease", "Symptom"),
-    ("Medication", "second_line_for"): ("Disease", "Symptom"),
-    ("Medication", "recommended_for"): ("Disease", "Symptom", "Patient"),
-    ("Medication", "contraindicated_in"): ("Disease", "Patient"),
-    ("Medication", "interacts_with"): ("Medication",),
-    ("Medication", "causes_side_effect"): ("Symptom",),
-    ("Treatment", "combined_with"): ("Treatment", "Medication"),
-    ("Treatment", "supported_by_evidence"): ("Evidence",),
-    ("Treatment Plan", "consists_of_medication"): ("Medication",),
-    ("Treatment Plan", "consists_of_treatment"): ("Treatment",),
-    ("Treatment Plan", "applicable_to"): ("Disease",),
-    ("Treatment Plan", "recommended_by"): ("Guideline",),
-    ("Examination", "supports_diagnosis_of"): ("Disease",),
-    ("Examination", "differentiates"): ("Disease",),
-    ("Examination", "confirms"): ("Disease",),
-    ("Assessment Scale", "evaluates"): ("Disease",),
-    ("Assessment Scale", "triggered_by"): ("Assessment",),
-    ("Assessment Scale", "measures"): ("Symptom",),
-    ("Etiology", "causes"): ("Disease",),
-    ("Etiology", "contributes_to"): ("Disease",),
-    ("Risk", "increases_risk_of"): ("Disease",),
-    ("Risk", "protective_against"): ("Disease",),
-    ("Risk", "applies_to_patient"): ("Patient",),
-    ("Guideline", "recommends"): ("Medication", "Treatment", "Treatment Plan", "Assessment", "Assessment Scale", "Examination", "Communication Strategy"),
-    ("Guideline", "based_on_evidence"): ("Evidence",),
-    ("Guideline", "updated_from"): ("Guideline",),
-    ("Evidence", "recommended_by"): ("Guideline",),
-    ("Evidence", "supported_by"): ("Evidence",),
-    ("Evidence", "derived_from"): ("Evidence",),
-    ("Evidence", "cites"): ("Evidence",),
-}
+# Workbook target rules affect filtered output. Raw predictions retain their score impact.
+TARGET_TYPE_RULES = {(row["source_label"], row["relation"]): tuple(row["target_labels"])
+                     for row in ONTOLOGY["source_relations"]}
+
 
 
 def normalize_name(value):
@@ -253,6 +187,8 @@ def build_entity_prompt(text, metadata=None, order="source"):
     text, metadata = _text(text), _metadata(metadata)
     return "\n".join([
         "Extract medical entities from the source text and its explicitly supplied source title.",
+        "Schema: " + ONTOLOGY["version"] + "; authority source SHA256: " + ONTOLOGY["source_sha256"],
+        "For research_article input, clinical entity names must come from the Abstract; bibliographic title and DOI may supply only Evidence nodes. WHO canonical metadata is authoritative for the main Disease title and ICD-11 code.",
         "Write three TAB-separated fields per entity: full_type<TAB>source_mention<TAB>full_name.",
         "Copy source_mention and full_name from the text or supplied title. Preserve the full supported name including all qualifiers, subtype, severity, duration, negation, digits and punctuation.",
         "A title entity remains available even when its full name is absent from the body. Never invent abbreviations, aliases or missing disease names.",
@@ -309,20 +245,21 @@ def build_relation_prompt(text, entities, metadata=None, order="source"):
     text, metadata = _text(text), _metadata(metadata)
     _, by_id = _input_entities(entities)
     lines = ["Extract only explicitly supported directed relations between the supplied entities.",
+        "Schema: " + ONTOLOGY["version"] + "; authority source SHA256: " + ONTOLOGY["source_sha256"],
+        "For research_article input, clinical facts and evidence must come from the Abstract, not the bibliographic title. Preserve distinct population, dose and negation context.",
         "Write six TAB-separated fields: source_type<TAB>source_name<TAB>relation_label<TAB>target_type<TAB>target_name<TAB>evidence_text.",
-        "Copy the full entity types and names exactly from the entity table. Copy a literal full relation label from the vocabulary for its source type.",
+        "Copy the full entity types and names exactly from the entity table. Use a literal relation label with its allowed source and target types.",
         "Copy evidence_text from the body. Co-mention alone does not establish a relation. Preserve negation, direction, qualifiers and specificity.",
         "The supplied title may identify the subject of body statements. Do not invent facts from a title alone.",
         "Emit every supported relation: one pair may have multiple different labels, and one relation may have multiple evidence records. Output order is unrestricted.",
         "No JSON, numeric actions, reference hashes, headings, explanations, fences or NONE. If no relation is supported, end with no records.",
         _ESCAPES, "ENTITY TABLE (type<TAB>complete name):"]
     lines.extend(escape_field(e["label"]) + "\t" + escape_field(e["name"]) for e in _ordered(list(by_id.values()), order))
-    lines.append("RELATION VOCABULARY AND OPTIONAL TARGET-TYPE GUARDS:")
+    lines.append("RELATION VOCABULARY AND ALLOWED TARGET TYPES:")
     for label in sorted({e["label"] for e in entities}):
         for relation in sorted(SOURCE_RELATIONS.get(label, ())):
-            allowed = TARGET_TYPE_RULES.get((label, relation))
-            rule = "; target types: " + ", ".join(allowed) if allowed else "; target type requires semantic judgment"
-            lines.append(f"{label}: {relation}" + rule)
+            allowed = TARGET_TYPE_RULES[(label, relation)]
+            lines.append(f"{label}: {relation}; target types: " + ", ".join(allowed))
     lines.extend((_context(text, metadata), "RELATION RECORDS:", ""))
     return "\n".join(lines)
 
@@ -385,7 +322,7 @@ def parse_relations(text, entities, completion, metadata=None):
         "rejected_relations": rejected, "errors": errors,
         "trace": {"input_records": len(rows), "parsed_relations": parsed, "accepted_relations": len(relations),
             "filtered_relations": len(filtered), "target_constraints_unreviewed": unreviewed,
-            "target_rule_authority": "Explicit semantic guard policy; historical ontology provides source types only",
+            "target_rule_authority": ONTOLOGY["authority"],
             "entity_count": len(entities), "pair_list_materialized": False,
             "requires_external_eos_check": True, "eos_checked": False, "evidence_copy_is_not_entailment": True}}
 

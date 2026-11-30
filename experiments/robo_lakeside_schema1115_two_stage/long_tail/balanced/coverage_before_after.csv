@@ -1,0 +1,143 @@
+﻿kind,source_type,relation,target_type,source_groups_before,source_groups_after
+relation,Communication Strategy,avoid_with,Disease,0,0
+relation,Disease,relapses_to,Disease,0,0
+relation,Etiology,associated_with_prognosis,Prognosis,0,0
+relation,Patient,contraindicated_for,Treatment Plan,0,0
+relation,Predisposing Factor,affects_patient,Patient,0,0
+relation,Treatment Plan,contraindicated_in,Patient,0,0
+relation,Communication Strategy,avoid_with,Patient,0,1
+relation,Disease,associated_with_prognosis,Symptom,0,1
+relation,Evidence,recommended_by,Guideline,0,1
+relation,Guideline,recommends,Communication Strategy,0,1
+relation,Medication,contraindicated_in,Symptom,1,1
+relation,Patient,contraindicated_for,Treatment,0,1
+relation,Predisposing Factor,increases_probability_of,Symptom,0,1
+relation,Risk,requires_action,Medication,1,1
+relation,Treatment Plan,contraindicated_in,Disease,1,1
+relation,Treatment Plan,contraindicated_in,Symptom,1,1
+relation,Assessment Dimension,improved_by,Treatment,0,2
+relation,Communication Strategy,recommended_for,Patient,1,2
+relation,Guideline,based_on,Evidence,1,2
+relation,Medication,associated_with_prognosis,Prognosis,0,2
+relation,Medication,contraindicated_in,Patient,1,2
+relation,Patient,contraindicated_for,Medication,1,2
+relation,Symptom,relieved_by,Treatment Plan,0,2
+relation,Treatment,associated_with_prognosis,Prognosis,0,2
+relation,Treatment,contraindicated_in,Patient,1,2
+relation,Treatment Plan,causes_side_effect,Symptom,1,2
+relation,Communication Strategy,recommended_for,Disease,2,3
+relation,Patient,recommended,Treatment Plan,1,3
+relation,Risk,requires_action,Treatment Plan,1,3
+relation,Symptom,follows,Symptom,2,3
+relation,Treatment,causes_side_effect,Disease,2,3
+relation,Treatment,contraindicated_in,Symptom,2,3
+relation,Treatment Plan,associated_with_prognosis,Prognosis,0,3
+relation,Treatment Plan,causes_side_effect,Disease,1,3
+relation,Assessment Dimension,improved_by,Treatment Plan,0,4
+relation,Guideline,recommends,Examination,1,4
+relation,Guideline,recommends,Treatment Plan,1,4
+relation,Medication,combined_with,Treatment Plan,0,4
+relation,Medication,contraindicated_in,Disease,2,4
+relation,Risk,requires_action,Treatment,2,4
+relation,Symptom,relieved_by,Treatment,2,4
+relation,Treatment,contraindicated_in,Disease,3,4
+relation,Treatment Plan,requires_monitoring_of,Symptom,2,4
+relation,Assessment,asks_about,Symptom,2,5
+relation,Assessment,informed_by_patient,Patient,3,5
+relation,Assessment,triggers_follow_up_question,Assessment,2,5
+relation,Assessment Dimension,improved_by,Medication,0,5
+relation,Disease,associated_with_prognosis,Disease,2,5
+relation,Disease,associated_with_prognosis,Prognosis,0,5
+relation,Disease,has_clinical_guideline,Guideline,0,5
+relation,Examination,differentiates,Disease,2,5
+relation,Guideline,recommends,Assessment Scale,3,5
+relation,Guideline,updated_from,Guideline,0,5
+relation,Medication,combined_with,Medication,0,5
+relation,Medication,combined_with,Treatment,4,5
+relation,Medication,interacts_with,Medication,1,5
+relation,Patient,diagnosed_with,Disease,0,5
+relation,Patient,recommended,Medication,3,5
+relation,Predisposing Factor,associated_with_prognosis,Prognosis,0,5
+relation,Predisposing Factor,increases_probability_of,Disease,0,5
+relation,Symptom,associated_with_prognosis,Prognosis,0,5
+relation,Symptom,relieved_by,Medication,2,5
+relation,Treatment,combined_with,Treatment Plan,0,5
+relation,Treatment,requires_monitoring_of,Symptom,2,5
+relation,Treatment Plan,combined_with,Treatment Plan,0,5
+relation,Treatment Plan,requires_monitoring_of,Risk,1,5
+relation,Guideline,recommends,Assessment,3,6
+relation,Patient,recommended,Treatment,6,6
+relation,Predisposing Factor,increases_probability_of,Risk,0,6
+relation,Treatment,causes_side_effect,Symptom,2,6
+relation,Treatment,requires_monitoring_of,Risk,5,6
+entity,Communication Strategy,,,7,7
+relation,Assessment,triggers_examination,Examination,3,7
+relation,Guideline,recommends,Medication,2,7
+relation,Medication,requires_monitoring_of,Symptom,6,7
+relation,Symptom,precedes,Symptom,4,7
+relation,Treatment Plan,requires_monitoring_of,Examination,6,7
+relation,Etiology,contributes_to,Risk,7,8
+relation,Treatment Plan,therapeutically_indicated_for,Symptom,7,8
+relation,Treatment,requires_monitoring_of,Examination,8,9
+relation,Medication,causes_side_effect,Disease,5,10
+relation,Etiology,contributes_to,Symptom,9,11
+relation,Assessment,assesses_for,Risk,11,13
+relation,Symptom,argues_against,Disease,13,13
+relation,Medication,requires_monitoring_of,Examination,12,14
+relation,Medication,requires_monitoring_of,Risk,13,14
+relation,Guideline,recommends,Treatment,7,15
+entity,Predisposing Factor,,,0,16
+entity,Prognosis,,,0,21
+relation,Treatment Plan,therapeutically_indicated_for,Disease,11,21
+relation,Disease,commonly_affects,Patient,20,27
+relation,Disease,predisposes_to,Disease,23,28
+relation,Disease,progresses_to,Disease,28,29
+relation,Patient,has_risk,Risk,21,29
+relation,Treatment Plan,investigational_treatment_for,Symptom,24,34
+relation,Assessment,triggers_scale,Assessment Scale,28,36
+relation,Treatment Plan,consists_of_medication,Medication,29,37
+relation,Examination,supports_diagnosis_of,Disease,31,38
+relation,Treatment,combined_with,Treatment,35,38
+entity,Guideline,,,39,41
+relation,Assessment,assesses_for,Symptom,39,43
+relation,Symptom,supports_Diagnostic Criterion_of,Diagnostic Criterion,43,43
+relation,Symptom,suggests,Disease,44,44
+relation,Symptom,has_subsymptom,Symptom,49,56
+relation,Medication,therapeutically_indicated_for,Symptom,43,58
+relation,Medication,causes_side_effect,Symptom,47,63
+relation,Treatment Plan,investigational_treatment_for,Disease,49,69
+relation,Medication,investigational_treatment_for,Symptom,58,71
+relation,Assessment,assesses_for,Disease,60,74
+relation,Patient,presents_with,Symptom,74,84
+relation,Treatment,therapeutically_indicated_for,Symptom,77,88
+relation,Disease,co_occurs_with,Disease,74,89
+relation,Treatment Plan,consists_of_treatment,Treatment,68,91
+relation,Disease,associated_with_risk,Risk,111,120
+relation,Etiology,contributes_to,Disease,114,121
+relation,Medication,therapeutically_indicated_for,Disease,113,129
+relation,Medication,investigational_treatment_for,Disease,138,134
+entity,Treatment Plan,,,137,140
+relation,Treatment,therapeutically_indicated_for,Disease,122,140
+relation,Assessment Scale,measures,Assessment Dimension,147,155
+relation,Treatment,investigational_treatment_for,Symptom,155,165
+relation,Assessment Dimension,associated_with,Disease,166,174
+relation,Assessment Scale,evaluates,Symptom,160,176
+relation,Assessment Scale,evaluates,Disease,162,182
+entity,Etiology,,,192,196
+entity,Assessment,,,220,220
+relation,Diagnostic Criterion,required_for,Disease,220,221
+entity,Diagnostic Criterion,,,228,229
+relation,Disease,subtype_of,Disease,242,251
+relation,Treatment,investigational_treatment_for,Disease,249,255
+relation,Disease,differentiates_from,Disease,290,291
+entity,Risk,,,329,338
+entity,Examination,,,395,398
+entity,Patient,,,459,465
+entity,Assessment Scale,,,540,544
+entity,Medication,,,607,608
+entity,Evidence,,,671,669
+relation,Symptom,is_symptom_of,Disease,716,724
+entity,Assessment Dimension,,,805,809
+entity,Treatment,,,862,869
+entity,Symptom,,,1438,1445
+entity,Disease,,,1917,1917

@@ -1,0 +1,360 @@
+{
+  "model": "deepseek-flash",
+  "requests": 571,
+  "max_cny": 1.979196,
+  "budget_cny": 12.0,
+  "prompt_tokens": 758302,
+  "output_tokens": 57824,
+  "states": {
+    "accepted": 571
+  },
+  "sources": 460,
+  "accepted": {
+    "relation": 126,
+    "entity": 32
+  },
+  "targets": [
+    {
+      "key": [
+        "Predisposing Factor",
+        "",
+        ""
+      ],
+      "goal": 12,
+      "positive_groups": 16
+    },
+    {
+      "key": [
+        "Prognosis",
+        "",
+        ""
+      ],
+      "goal": 12,
+      "positive_groups": 21
+    },
+    {
+      "key": [
+        "Disease",
+        "relapses_to",
+        "Disease"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Disease",
+        "associated_with_prognosis",
+        "Symptom"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Disease",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Disease",
+        "has_clinical_guideline",
+        "Guideline"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Symptom",
+        "relieved_by",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 2
+    },
+    {
+      "key": [
+        "Symptom",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Patient",
+        "contraindicated_for",
+        "Treatment"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Patient",
+        "contraindicated_for",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Patient",
+        "diagnosed_with",
+        "Disease"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Medication",
+        "combined_with",
+        "Medication"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Medication",
+        "combined_with",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 4
+    },
+    {
+      "key": [
+        "Medication",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 2
+    },
+    {
+      "key": [
+        "Treatment",
+        "combined_with",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Treatment",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 2
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "contraindicated_in",
+        "Patient"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "combined_with",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 3
+    },
+    {
+      "key": [
+        "Etiology",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Communication Strategy",
+        "avoid_with",
+        "Disease"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Communication Strategy",
+        "avoid_with",
+        "Patient"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Guideline",
+        "recommends",
+        "Communication Strategy"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Guideline",
+        "updated_from",
+        "Guideline"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Evidence",
+        "recommended_by",
+        "Guideline"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Assessment Dimension",
+        "improved_by",
+        "Treatment Plan"
+      ],
+      "goal": 5,
+      "positive_groups": 4
+    },
+    {
+      "key": [
+        "Assessment Dimension",
+        "improved_by",
+        "Treatment"
+      ],
+      "goal": 5,
+      "positive_groups": 2
+    },
+    {
+      "key": [
+        "Assessment Dimension",
+        "improved_by",
+        "Medication"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Predisposing Factor",
+        "increases_probability_of",
+        "Disease"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Predisposing Factor",
+        "increases_probability_of",
+        "Risk"
+      ],
+      "goal": 5,
+      "positive_groups": 6
+    },
+    {
+      "key": [
+        "Predisposing Factor",
+        "increases_probability_of",
+        "Symptom"
+      ],
+      "goal": 5,
+      "positive_groups": 1
+    },
+    {
+      "key": [
+        "Predisposing Factor",
+        "associated_with_prognosis",
+        "Prognosis"
+      ],
+      "goal": 5,
+      "positive_groups": 5
+    },
+    {
+      "key": [
+        "Predisposing Factor",
+        "affects_patient",
+        "Patient"
+      ],
+      "goal": 5,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Medication",
+        "contraindicated_in",
+        "Symptom"
+      ],
+      "goal": 4,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "contraindicated_in",
+        "Disease"
+      ],
+      "goal": 4,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "contraindicated_in",
+        "Symptom"
+      ],
+      "goal": 4,
+      "positive_groups": 0
+    },
+    {
+      "key": [
+        "Treatment Plan",
+        "causes_side_effect",
+        "Disease"
+      ],
+      "goal": 4,
+      "positive_groups": 2
+    },
+    {
+      "key": [
+        "Risk",
+        "requires_action",
+        "Medication"
+      ],
+      "goal": 4,
+      "positive_groups": 0
+    }
+  ]
+}

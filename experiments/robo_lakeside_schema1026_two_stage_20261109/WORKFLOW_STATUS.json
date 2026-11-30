@@ -1,0 +1,11 @@
+{
+  "status": "complete",
+  "updated_at": "2026-11-10T23:17:17.313007+08:00",
+  "training": "separate entities and relations; verified 3 epochs each",
+  "evaluation_cases": 314,
+  "report": "/home/lakeside/Documents/Qwen/MedicalNER-Qwen3/experiments/robo_lakeside_schema1026_two_stage_20261109/evaluation/DELIVERY_REPORT.html",
+  "primary_metrics": "/home/lakeside/Documents/Qwen/MedicalNER-Qwen3/experiments/robo_lakeside_schema1026_two_stage_20261109/evaluation/sequence_eos_recovered/metrics.json",
+  "original_predictions_preserved": true,
+  "new_model_calls_for_recovery": 0,
+  "formal_old_lora_comparison": "pending user-supplied weights"
+}

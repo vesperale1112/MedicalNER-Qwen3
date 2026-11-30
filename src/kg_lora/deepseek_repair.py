@@ -223,7 +223,7 @@ class DeepSeekConfig:
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-v4-flash"
     thinking: Literal["enabled", "disabled"] = "disabled"
-    reasoning_effort: Literal["high", "max"] = "high"
+    reasoning_effort: Literal["low", "medium", "high", "max"] = "high"
     max_tokens: int = 4096
     timeout_seconds: float = 120.0
     temperature: float = 0.0
@@ -238,8 +238,10 @@ class DeepSeekConfig:
         if thinking not in {"enabled", "disabled"}:
             raise DeepSeekAPIError("DEEPSEEK_THINKING must be enabled or disabled")
         effort = os.getenv("DEEPSEEK_REASONING_EFFORT", "high").strip().lower()
-        if effort not in {"high", "max"}:
-            raise DeepSeekAPIError("DEEPSEEK_REASONING_EFFORT must be high or max")
+        if effort not in {"low", "medium", "high", "max"}:
+            raise DeepSeekAPIError(
+                "DEEPSEEK_REASONING_EFFORT must be low, medium, high, or max"
+            )
         trust_proxy = os.getenv("DEEPSEEK_TRUST_ENV_PROXY", "false").lower()
         base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip(
             "/"

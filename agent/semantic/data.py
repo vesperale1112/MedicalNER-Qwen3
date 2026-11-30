@@ -299,7 +299,8 @@ def validate_row(row, *, require_train=True):
         raise ValueError("Input identity drift")
     if row["target_sha256"] != sha(row["target"]) or row["target_count"] != len(row["target"]):
         raise ValueError("Target identity drift")
-    if not row["target"] or not row["completion"].strip():
+    allow_empty = stage == "relations" and bool(metadata.get("allow_empty_supervision"))
+    if (not row["target"] or not row["completion"].strip()) and not (allow_empty and row["target"] == [] and row["completion"] == ""):
         raise ValueError("Incomplete silver does not admit empty supervision")
     prompt = (p.build_entity_prompt(inputs["text"], metadata=metadata, order=metadata["order"]) if stage == "entities"
               else p.build_relation_prompt(inputs["text"], inputs["entities"], metadata=metadata, order=metadata["order"]))
@@ -310,7 +311,7 @@ def validate_row(row, *, require_train=True):
     parsed = (p.parse_entities(inputs["text"], target, metadata=metadata) if stage == "entities"
               else p.parse_relations(inputs["text"], inputs["entities"], target, metadata=metadata))
     filtered = parsed.get("filtered_" + stage, parsed.get("validated_" + stage, parsed.get(stage, [])))
-    if not parsed.get("valid") or not filtered:
+    if not parsed.get("valid") or (not filtered and not (allow_empty and row["target"] == [])):
         raise ValueError("Compiled completion fails grounded protocol validation")
     if stage == "entities":
         expected = {(e["label"], _norm(e["name"])) for e in row["target"]}
@@ -323,13 +324,15 @@ def validate_row(row, *, require_train=True):
     return parsed
 
 
-def encode_row(row, tokenizer, max_length, require_train=True):
+def encode_row(row, tokenizer, max_length, require_train=True, skip_validate=False):
     """One full-text completion encoding + EOS; no target/prompt truncation."""
-    validate_row(row, require_train=require_train)
+    if not skip_validate:
+        validate_row(row, require_train=require_train)
+    allow_empty = row["stage"] == "relations" and bool(row["metadata"].get("allow_empty_supervision"))
     prompt_ids = list(tokenizer.encode(render_prompt(tokenizer, row["prompt"]), add_special_tokens=False))
-    completion_ids = list(tokenizer.encode(row["completion"], add_special_tokens=False))
+    completion_ids = list(tokenizer.encode(row["completion"], add_special_tokens=False)) if row["completion"] else []
     eos = getattr(tokenizer, "eos_token_id", None)
-    if type(eos) is not int or eos < 0 or eos in completion_ids or not completion_ids:
+    if type(eos) is not int or eos < 0 or eos in completion_ids or (not completion_ids and not allow_empty):
         raise ValueError("Invalid EOS/completion tokenization")
     completion_ids.append(eos)
     if len(prompt_ids) + len(completion_ids) > max_length:

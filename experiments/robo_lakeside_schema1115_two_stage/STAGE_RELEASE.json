@@ -1,0 +1,272 @@
+{
+  "repository": "https://github.com/Da1suKE66/MedicalNER-Qwen3",
+  "commit": "eb12f74d38fcba2acef075d6d6b88201590b272d",
+  "training_entry": "implementation/agent/semantic/train.py",
+  "contract": "semantic-text-v1",
+  "schema_version": "medical-kg-extraction-schema1115",
+  "schema_source_sha256": "dddd85deaecec3b45847cd71aab26072ce983d9238dd10a5549765456e1df4ff",
+  "ontology_sha256": "496a2208a235563d8f5346d182a15212d54df05010950f68904c9d4af4d6200f",
+  "stages": {
+    "entities": {
+      "file": "data/train_entities.jsonl",
+      "sha256": "6d1efcc68e7a9bb10efa52334fd7d779268c9c0d324a4f0376cc7a2d7db46603",
+      "rows": 2670,
+      "who": 1335,
+      "articles": 1335,
+      "completion_columns": [
+        "label",
+        "mention",
+        "name"
+      ],
+      "positive_annotation_records_per_pass": 27798,
+      "max_tokens": 4735,
+      "max_target_tokens": 1846,
+      "smoke_file": "data/smoke_entities.jsonl",
+      "smoke_sha256": "8aa7ea59784941615578cea9c8c7da3a58d3a8a2b25b487e11a7711ddcd908bc",
+      "source_sha256": "59f758354cbdd57dfcc0f1be29eba55f6de5234cfb3db0ac1dabcdc7177464b9",
+      "relation_migrations": {}
+    },
+    "relations": {
+      "file": "data/train_relations.jsonl",
+      "sha256": "3660de0f6a165b52f83fef18b92209f87945b079c644c72ebb6bfbbcf8db1ff5",
+      "rows": 1664,
+      "who": 832,
+      "articles": 832,
+      "completion_columns": [
+        "source_type",
+        "source_name",
+        "relation_label",
+        "target_type",
+        "target_name",
+        "evidence_text"
+      ],
+      "positive_annotation_records_per_pass": 12354,
+      "max_tokens": 6251,
+      "max_target_tokens": 3870,
+      "smoke_file": "data/smoke_relations.jsonl",
+      "smoke_sha256": "e2742ba0f2f1aafa409ad0e0af4859baf815a7cabacf866b4d1fd4f26b916c02",
+      "source_sha256": "b9ed5277ae097b706ddbccf949ad9c2e809f7b887af4afdd6a827f2b31904342",
+      "relation_migrations": {
+        "reversed_combined_with": 9,
+        "renamed_poor_prognosis": 5
+      }
+    }
+  },
+  "source_pool": {
+    "train": {
+      "sha256": "71bfb3ca88fc316652e8a233c6a38a6b32c4505f475f4b265e92ad7939f2a1f8",
+      "samples": 6524,
+      "groups": 5723,
+      "source_counts": {
+        "research_article": 5179,
+        "who_icd11": 1345
+      },
+      "coverage_samples": 6511,
+      "manual20_matches_by_group": {
+        "article:article-group-105": {
+          "article:105": [
+            "doi",
+            "title",
+            "abstract_sha256"
+          ]
+        },
+        "article:article-group-11844": {
+          "article:17526": [
+            "trial:NCT04738123"
+          ],
+          "article:12211": [
+            "trial:NCT04738123"
+          ],
+          "article:11844": [
+            "trial:NCT04738123"
+          ]
+        },
+        "article:article-group-705": {
+          "article:705": [
+            "doi",
+            "title",
+            "abstract_sha256"
+          ]
+        },
+        "article:article-group-4782": {
+          "article:11846": [
+            "trial:NCT02783729"
+          ],
+          "article:4782": [
+            "trial:NCT02783729"
+          ],
+          "article:16694": [
+            "trial:NCT02783729"
+          ],
+          "article:11847": [
+            "trial:NCT02783729"
+          ]
+        },
+        "article:article-group-579": {
+          "article:579": [
+            "doi",
+            "title"
+          ]
+        },
+        "article:article-group-30": {
+          "article:30": [
+            "doi",
+            "title"
+          ]
+        }
+      },
+      "manual20_excluded_from_train_coverage": [
+        {
+          "sample_id": "article:105",
+          "group_id": "article:article-group-105",
+          "matches": [
+            "doi",
+            "title",
+            "abstract_sha256"
+          ]
+        },
+        {
+          "sample_id": "article:17526",
+          "group_id": "article:article-group-11844",
+          "matches": [
+            "trial:NCT04738123"
+          ]
+        },
+        {
+          "sample_id": "article:705",
+          "group_id": "article:article-group-705",
+          "matches": [
+            "doi",
+            "title",
+            "abstract_sha256"
+          ]
+        },
+        {
+          "sample_id": "article:15110",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "shared_source_group"
+          ]
+        },
+        {
+          "sample_id": "article:11846",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "trial:NCT02783729"
+          ]
+        },
+        {
+          "sample_id": "article:579",
+          "group_id": "article:article-group-579",
+          "matches": [
+            "doi",
+            "title"
+          ]
+        },
+        {
+          "sample_id": "article:4782",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "trial:NCT02783729"
+          ]
+        },
+        {
+          "sample_id": "article:12211",
+          "group_id": "article:article-group-11844",
+          "matches": [
+            "trial:NCT04738123"
+          ]
+        },
+        {
+          "sample_id": "article:10277",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "shared_source_group"
+          ]
+        },
+        {
+          "sample_id": "article:16694",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "trial:NCT02783729"
+          ]
+        },
+        {
+          "sample_id": "article:11844",
+          "group_id": "article:article-group-11844",
+          "matches": [
+            "trial:NCT04738123"
+          ]
+        },
+        {
+          "sample_id": "article:11847",
+          "group_id": "article:article-group-4782",
+          "matches": [
+            "trial:NCT02783729"
+          ]
+        },
+        {
+          "sample_id": "article:30",
+          "group_id": "article:article-group-30",
+          "matches": [
+            "doi",
+            "title"
+          ]
+        }
+      ]
+    },
+    "dev": {
+      "sha256": "794f9624c4325e4460100acb70d186121513e7ea36e6274d2fc2bb28531fae21",
+      "samples": 723,
+      "groups": 638,
+      "source_counts": {
+        "research_article": 575,
+        "who_icd11": 148
+      },
+      "coverage_samples": 723,
+      "manual20_matches_by_group": {
+        "article:article-group-292": {
+          "article:292": [
+            "doi",
+            "title"
+          ]
+        }
+      },
+      "manual20_excluded_from_train_coverage": []
+    }
+  },
+  "manual20_trial_ids": [
+    "NCT01717963",
+    "NCT02656342",
+    "NCT02783729",
+    "NCT02805998",
+    "NCT02818751",
+    "NCT03247075",
+    "NCT03247530",
+    "NCT04124614",
+    "NCT04599855",
+    "NCT04738123",
+    "NCT05193578"
+  ],
+  "token_length_audit_passed": true,
+  "cutoff_len": 8192,
+  "targets_truncated": 0,
+  "training_status": "prepared",
+  "coverage_sha256": "fb9e403cadd6f0976547c2ab9f15656c57a42c91e80a937e1a52f472cd29f968",
+  "coverage_counts": {
+    "entity": {
+      "P0_annotate": 2,
+      "covered": 16
+    },
+    "relation": {
+      "P0_annotate": 31,
+      "P1_add_sources": 5,
+      "P1_review_pool": 36,
+      "covered": 52
+    },
+    "property": {
+      "property_absent_in_pool": 17,
+      "property_outside_stage_contract": 92
+    }
+  }
+}

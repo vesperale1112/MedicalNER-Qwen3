@@ -1,0 +1,198 @@
+{
+  "primary_metrics": "sequence_eos_recovered/metrics.json",
+  "original_metrics": "metrics.json",
+  "inference": {
+    "shard": 0,
+    "cuda_visible_devices": "0",
+    "protocol": "semantic-text-v1",
+    "adapters": {
+      "entities": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_two_stage_20261109/entities",
+        "weights_sha256": "695403cec04875b56d8cc2e758488a64c367a8f742a542c39f91bb3d44848877"
+      },
+      "relations": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_two_stage_20261109/relations",
+        "weights_sha256": "0c3fb90696e4f6bf6219310196cbbca06c9455c7af561b17ccba94b4a4e34789"
+      }
+    },
+    "development_sha256": "0aa82b0aae95a9fb46e0248e9ca5cc492c8d475d8f5bb180244d0ffd8bb59e49",
+    "manual_reference_sha256": "44e6fcbbd2e99046872e3f1011260e9134929d97ec4a88d44d45005c5c4d966e",
+    "input_budget": 8192,
+    "max_new_tokens_per_stage": 4096,
+    "batch_size": 4,
+    "max_batch_seconds_both_stages": 240,
+    "gold_passed_to_runtime": false,
+    "relation_inputs": "actual predicted and source-grounded entity-stage table",
+    "weight_verification": {
+      "entities": {
+        "expected_sha256": "f28a32368ec4f35b80f4ed38c3f1f039139a8f0b187185705f4f40cd121271d3",
+        "loaded_sha256": "f28a32368ec4f35b80f4ed38c3f1f039139a8f0b187185705f4f40cd121271d3",
+        "load_attempts": 1,
+        "cuda_sha256": "f28a32368ec4f35b80f4ed38c3f1f039139a8f0b187185705f4f40cd121271d3"
+      },
+      "relations": {
+        "expected_sha256": "b842db09e56615af2ce3dbb4769b27cca4b95a105544546301fc858000f3de94",
+        "loaded_sha256": "b842db09e56615af2ce3dbb4769b27cca4b95a105544546301fc858000f3de94",
+        "load_attempts": 1,
+        "cuda_sha256": "b842db09e56615af2ce3dbb4769b27cca4b95a105544546301fc858000f3de94"
+      }
+    }
+  },
+  "strict_scoring": "All 314 denominators retained. Failed stage is empty plus invalid attempts counted as FP. Successful entity stage retained when relation stage fails. Exact normalized type/name and directed relation identity; no fuzzy synonyms.",
+  "reference_contract": {
+    "articles": 20,
+    "annotators": [
+      "DHY",
+      "标注员",
+      "尤雅"
+    ],
+    "source_files_sha256": {
+      "DHY": "271023bb97acbd920be9176a369136e2ac70bc3fdb68abbd67bb91c004fe965c",
+      "标注员": "7020b3d091088226bcb97b1f7e01f5a7eaeaf08951dc0b7ed1b67c7d05d24047",
+      "尤雅": "eb07f89c7b0b12bcbe51c2d6436b92e8bb236fe94e8a32bb418af63616fac312"
+    },
+    "reference_sha256": "44e6fcbbd2e99046872e3f1011260e9134929d97ec4a88d44d45005c5c4d966e",
+    "formulas": {
+      "intersection_all": "A ∩ B ∩ C",
+      "union_pairwise_intersections": "(A ∩ B) ∪ (A ∩ C) ∪ (B ∩ C), supported by at least two annotators",
+      "union_all": "A ∪ B ∪ C"
+    },
+    "entity_identity": "literal label plus NFKC/casefold/whitespace-normalized complete name; properties remain in original graphs and are outside entity-set consensus; no fuzzy clinical synonym merging",
+    "relation_identity": "directed semantic endpoint keys plus literal relation label; evidence wording is separate from edge consensus",
+    "aggregation": "compute sets independently within each of the same 20 papers, then micro aggregate",
+    "counts": {
+      "native": {
+        "intersection_all:entities": 96,
+        "intersection_all:relations": 33,
+        "intersection_all:outside_current_schema": 5,
+        "union_pairwise_intersections:entities": 155,
+        "union_pairwise_intersections:relations": 89,
+        "union_pairwise_intersections:outside_current_schema": 33,
+        "union_all:entities": 256,
+        "union_all:relations": 290,
+        "union_all:outside_current_schema": 132
+      },
+      "schema_aligned": {
+        "intersection_all:entities": 96,
+        "intersection_all:relations": 36,
+        "intersection_all:outside_current_schema": 4,
+        "union_pairwise_intersections:entities": 155,
+        "union_pairwise_intersections:relations": 92,
+        "union_pairwise_intersections:outside_current_schema": 22,
+        "union_all:entities": 256,
+        "union_all:relations": 284,
+        "union_all:outside_current_schema": 72
+      }
+    },
+    "schema_aligned_unmapped_signatures": [
+      {
+        "signature": [
+          "Assessment Scale",
+          "measures",
+          "Symptom"
+        ],
+        "count": 28
+      },
+      {
+        "signature": [
+          "Medication",
+          "recommended_for",
+          "Disease"
+        ],
+        "count": 24
+      },
+      {
+        "signature": [
+          "Assessment Scale",
+          "measures",
+          "Disease"
+        ],
+        "count": 7
+      },
+      {
+        "signature": [
+          "Treatment Plan",
+          "applicable_to",
+          "Disease"
+        ],
+        "count": 5
+      },
+      {
+        "signature": [
+          "Medication",
+          "first_line_for",
+          "Disease"
+        ],
+        "count": 3
+      },
+      {
+        "signature": [
+          "Symptom",
+          "part_of",
+          "Symptom"
+        ],
+        "count": 2
+      },
+      {
+        "signature": [
+          "Treatment",
+          "supported_by_evidence",
+          "Evidence"
+        ],
+        "count": 1
+      },
+      {
+        "signature": [
+          "Examination",
+          "confirms",
+          "Disease"
+        ],
+        "count": 1
+      },
+      {
+        "signature": [
+          "Disease",
+          "recommended_treatment_plan",
+          "Treatment Plan"
+        ],
+        "count": 1
+      }
+    ],
+    "reference_policy": "All three exports retained as explicitly requested, including the export marked in_progress. Native and conservative alias-aligned reference sets both saved; unmapped edges remain in full denominators. No clinical direction or indication is guessed.",
+    "old_schema_source": {
+      "source": "schemas/v3.0.0/final_schema.xlsx",
+      "interpretation": {
+        "relations": "按Target（最终推断）列区分关系和属性；有节点类型Target的条目可建关系。",
+        "sources": "采用Excel中明确填写的Source修正建议。",
+        "names": "保留Relation列原名，不自动采用重命名建议。",
+        "status": "保留原表的需复核、暂缓等标记，不据此自动删去有明确Target的关系。"
+      }
+    },
+    "current_schema_version": "medical-kg-extraction-v3.2.0"
+  },
+  "sequence_eos_recovery": {
+    "created_at": "2026-11-10T23:07:18.271675+08:00",
+    "counts": {
+      "documents": 314,
+      "affected_documents": 69,
+      "completed_sequences_misclassified_by_batch_deadline": 69,
+      "recovered_relations": 56,
+      "recovered_entities": 13,
+      "unavailable_original_budget_calls": 13
+    },
+    "new_model_calls": 0,
+    "new_external_api_calls": 0,
+    "original_predictions_unchanged": true,
+    "source_sha256": {
+      "predictions.shard0.jsonl": "e3c7b596becdb7fd7e7bb4c87a5aec97033f054170ee7bfc880cdce8b5a933b4",
+      "predictions.shard1.jsonl": "f68356173bd764d6e3144a53df97f4d922e5f72473bb1f7ba23b0c49e61eabd9"
+    },
+    "policy": "Correct only observed EOS with padding-only suffix after a shared batch deadline. Replay every document under the same parser. No failed missing-EOS sequence is promoted. A relation call absent from the original budget stays failed; no new generation.",
+    "tokenizer_eos_id": 151645,
+    "tokenizer_pad_id": 151643,
+    "runtime_sha256": "5e137cbd800beaa6fb592c61e3ee4939e68fc6ac3258a02f60b282edef37a362"
+  },
+  "program_json_is_not_model_json_accuracy": true,
+  "external_annotation_api_requests": 0,
+  "formal_old_adapter": "pending user-supplied weights"
+}
