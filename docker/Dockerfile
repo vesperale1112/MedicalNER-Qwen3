@@ -1,14 +1,16 @@
-# MedicalNER-Qwen3 推理/训练镜像（昇腾 NPU v2.0）
+# MedicalNER-Qwen3 训练/推理镜像（昇腾 NPU v3.0，适配 Qwen3.8-27B 4× 910B 分布式训练）
 #
 # 基于交大昇腾公共基础镜像（已内置 CANN 8.2rc1 / Python 3.10 / torch 2.6.0 / torch_npu 2.6.0 / MindSpeed）。
 # 原则：
-#   1. 不覆盖基础镜像里的 torch / torch_npu / apex / numpy 以及任何 Ascend 环境变量；
-#   2. 对齐两阶段 semantic LoRA（models/medicalner-lora）训练栈：transformers==4.56.2 + peft==0.17.1；
-#   3. 内置独立版 npu_flash_attn.py（不依赖 LLaMA-Factory，自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）；
-#   4. 全文不使用 BuildKit heredoc，兼容调试机 legacy docker builder。
+#   1. 不覆盖基础镜像里的 torch / torchvision / torchaudio / torch_npu / apex / numpy 及任何 Ascend 环境变量；
+#   2. 升级至 transformers>=5.3.0,<6.0.0 + peft>=0.22.0 + accelerate>=1.16.0 + deepspeed>=0.16.0，
+#      支持 Qwen3.8-27B（qwen3_5 混合 Gated DeltaNet + Gated Attention 架构）与 4 卡 ZeRO-3/FSDP 纯 BF16 LoRA；
+#   3. 禁用 DeepSpeed CUDA 扩展编译（DS_BUILD_OPS=0 等），纯 Python/NPU 模式安装，不引入任何 CUDA 专用依赖；
+#   4. 内置独立版 npu_flash_attn.py（自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）；
+#   5. 全文不使用 BuildKit heredoc，兼容调试机 legacy docker builder。
 #
 # 构建方式（在交大调试机 szaic-hpc-debug-0003 仓库根目录执行）：
-#   IMAGE_TAG=v2.0 bash scripts/build_medicalner_qwen3_npu_image.sh --push
+#   IMAGE_TAG=v3.0 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 FROM hub.szaic.com/sjtu-base/sjtu_base-pytorch-for-ascend:cann8.2rc1-torch2.6.0-py3.10
 
 SHELL ["/bin/bash", "-c"]
@@ -37,7 +39,8 @@ RUN python3 -c "import importlib.metadata as md, pathlib; \
     print('[docker] base constraints:\n' + '\n'.join(lines))"
 
 COPY requirements-npu.txt /tmp/requirements-npu.txt
-RUN pip install -c /tmp/base-constraints.txt -r /tmp/requirements-npu.txt \
+RUN DS_BUILD_OPS=0 DS_BUILD_AIO=0 DS_BUILD_EVOFORMER_ATTN=0 DS_BUILD_SPARSE_ATTN=0 \
+    pip install -c /tmp/base-constraints.txt -r /tmp/requirements-npu.txt \
     && rm -f /tmp/requirements-npu.txt /tmp/base-constraints.txt
 
 # 安装独立版昇腾 SDPA/FlashAttention 兼容模块到 site-packages（普通用户只读可用，不依赖 LLaMA-Factory）
@@ -48,6 +51,10 @@ RUN python3 -c "import importlib.metadata as md, pathlib, py_compile, shutil, sy
     dst.chmod(0o644); \
     py_compile.compile(str(dst), doraise=True); \
     print('[docker] installed:', dst); \
-    print('\n'.join('[docker] ' + p + ' == ' + md.version(p) for p in ('torch', 'transformers', 'peft', 'accelerate', 'safetensors', 'tokenizers')))"
+    from transformers import AutoModelForCausalLM, Qwen3_5ForCausalLM; \
+    print('[docker] verified AutoModelForCausalLM & Qwen3_5ForCausalLM:', Qwen3_5ForCausalLM.__name__); \
+    npu_ver = next((d.version for d in md.distributions() if (d.metadata['Name'] or '').lower() in ('torch-npu', 'torch_npu')), 'not-found'); \
+    print('[docker] torch_npu == ' + npu_ver); \
+    print('\n'.join('[docker] ' + p + ' == ' + md.version(p) for p in ('torch', 'transformers', 'peft', 'accelerate', 'deepspeed', 'safetensors', 'tokenizers')))"
 
 WORKDIR /workspace

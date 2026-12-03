@@ -7,9 +7,9 @@
 #   - 本脚本直接使用仓库内已修复的 docker/npu_flash_attn.py，不再用公共目录的旧 patch 覆盖它。
 #
 # 用法：
-#   bash scripts/build_medicalner_qwen3_npu_image.sh              # 构建本地镜像（默认 v2.0）
+#   bash scripts/build_medicalner_qwen3_npu_image.sh              # 构建本地镜像（默认 v3.0）
 #   bash scripts/build_medicalner_qwen3_npu_image.sh --push       # 构建并 push 到 hub.szaic.com
-#   IMAGE_TAG=v2.1 bash scripts/build_medicalner_qwen3_npu_image.sh --push
+#   IMAGE_TAG=v3.1 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +17,7 @@ cd "${ROOT_DIR}"
 
 TEAM="${TEAM:-wumengyue}"
 IMAGE_NAME="${IMAGE_NAME:-xiranwang-medicalner-qwen3}"
-IMAGE_TAG="${IMAGE_TAG:-v2.0}"
+IMAGE_TAG="${IMAGE_TAG:-v3.0}"
 IMAGE_FULL="hub.szaic.com/sjtu/sjtu_${TEAM}-${IMAGE_NAME}:${IMAGE_TAG}"
 
 FA_PATCH_FILE="${ROOT_DIR}/docker/npu_flash_attn.py"
