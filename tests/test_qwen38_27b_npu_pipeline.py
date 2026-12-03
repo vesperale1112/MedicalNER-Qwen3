@@ -363,6 +363,7 @@ class ShellAndDryRunTest(unittest.TestCase):
     def test_python_scripts_compile(self) -> None:
         py_compile.compile(str(SCRIPTS_DIR / "train_qwen38_npu.py"), doraise=True)
         py_compile.compile(str(SCRIPTS_DIR / "preflight_qwen38_npu.py"), doraise=True)
+        py_compile.compile(str(SCRIPTS_DIR / "npu_gated_delta_rule.py"), doraise=True)
 
     def test_bash_syntax_checks(self) -> None:
         for script in (

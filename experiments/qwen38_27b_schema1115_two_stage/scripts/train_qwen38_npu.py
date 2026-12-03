@@ -42,6 +42,8 @@ CONFIGS_DIR = EXPERIMENT_DIR / "configs"
 
 if str(AGENT_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_DIR))
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from kg_agent.choice_backend import adapter_files_digest, base_input_digest
 from kg_agent.contracts import ONTOLOGY
@@ -830,6 +832,15 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     selected_attn, sdpa_report = _setup_npu_sdpa(
         device_type, local_device, args.attn_implementation, torch, verbose=main_proc
     )
+    delta_rule_report: dict[str, Any] | None = None
+    if device_type == "npu" and args.npu_fast_delta_rule:
+        from npu_gated_delta_rule import patch_qwen3_5_gated_delta_rule
+
+        delta_rule_report = patch_qwen3_5_gated_delta_rule(
+            device=local_device,
+            run_self_test=main_proc,
+            verbose=main_proc,
+        )
     set_seed(args.seed)
 
     # 3. Inspect base config & tokenize dataset BEFORE loading 27B weights
@@ -970,6 +981,13 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     model = AutoModelForCausalLM.from_pretrained(args.base_model, **load_kwargs)
     log0(f"[qwen38-npu] loaded {type(model).__name__} in {time.time() - t_load:.1f}s")
 
+    if device_type == "npu" and args.npu_fast_delta_rule:
+        from npu_gated_delta_rule import bind_model_gated_delta_rule
+
+        bound_layers = bind_model_gated_delta_rule(model, verbose=main_proc)
+        if delta_rule_report is not None:
+            delta_rule_report["bound_layer_instances"] = bound_layers
+
     model.config.use_cache = False
     if hasattr(model.config, "text_config") and hasattr(model.config.text_config, "use_cache"):
         model.config.text_config.use_cache = False
@@ -1045,6 +1063,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             "device_info": device_info,
             "attn_implementation": selected_attn,
             "sdpa_verification": sdpa_report,
+            "npu_gated_delta_rule": delta_rule_report,
             "loss_chunk_size": args.loss_chunk_size,
         },
         "lora": {
@@ -1402,6 +1421,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="Optional pure-PyTorch chunked CE token block size (0 = standard HF loss; e.g. 512 to lower HBM)",
+    )
+    parser.add_argument(
+        "--npu-fast-delta-rule",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="On Ascend NPU, replace CPU-fallback solve_triangular in Qwen3.5/3.8 Gated DeltaNet with exact block-recursive NPU matmuls (default: True)",
     )
     return parser
 
