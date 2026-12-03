@@ -1,0 +1,93 @@
+{
+  "repository": "https://github.com/Da1suKE66/MedicalNER-Qwen3",
+  "commit": "eb12f74d38fcba2acef075d6d6b88201590b272d",
+  "training_entry": "implementation/agent/semantic/train.py",
+  "contract": "semantic-text-v1",
+  "schema_version": "medical-kg-extraction-v3.2.0",
+  "schema_source_sha256": "6227f580e4e3a208256f495591e3a67ab4db4b0d01453e17c1950a7f0e745e03",
+  "source_files_sha256": {
+    "train": "559db6403c29d7a5d1fb09faf5d679e2544b25bcb724c91f1e7a6aa472f5be8a",
+    "dev": "628754c273d157b7db3798917d312600cfd0747080993d3b2f8ea8dfbb8aba45"
+  },
+  "source_sample_ratio": "WHO:articles=1:1 independently for each stage",
+  "manual20_trial_ids": [
+    "NCT01717963",
+    "NCT02656342",
+    "NCT02783729",
+    "NCT02805998",
+    "NCT02818751",
+    "NCT03247075",
+    "NCT03247530",
+    "NCT04124614",
+    "NCT04599855",
+    "NCT04738123",
+    "NCT05193578"
+  ],
+  "manual20_trial_family_training_exclusions": [
+    {
+      "sample_id": "article:4782",
+      "group_id": "article:article-group-4782",
+      "shared_manual20_trial_ids": [
+        "NCT02783729"
+      ]
+    }
+  ],
+  "stages": {
+    "entities": {
+      "file": "data/train_entities.jsonl",
+      "sha256": "59f758354cbdd57dfcc0f1be29eba55f6de5234cfb3db0ac1dabcdc7177464b9",
+      "rows": 2670,
+      "who": 1335,
+      "articles": 1335,
+      "eligible_by_origin": {
+        "who_icd11": 1341,
+        "research_article": 1335
+      },
+      "completion_columns": [
+        "label",
+        "mention",
+        "name"
+      ],
+      "positive_annotation_records_per_pass": 27798,
+      "pre_length_sha256": "ef422089906d9aa1eeb740f8bc0a160cb1b534b21b2d8c29739d1ec047bf8806",
+      "max_tokens": 4739,
+      "tokens_one_pass": 3515311,
+      "max_target_tokens": 1846,
+      "smoke_file": "data/smoke_entities.jsonl",
+      "smoke_sha256": "444e1090b0df7c25698dfacd3b577d47262a6ad26c87aa573662175c01c4ddc5"
+    },
+    "relations": {
+      "file": "data/train_relations.jsonl",
+      "sha256": "b9ed5277ae097b706ddbccf949ad9c2e809f7b887af4afdd6a827f2b31904342",
+      "rows": 1664,
+      "who": 832,
+      "articles": 832,
+      "eligible_by_origin": {
+        "who_icd11": 832,
+        "research_article": 1295
+      },
+      "completion_columns": [
+        "source_type",
+        "source_name",
+        "relation_label",
+        "target_type",
+        "target_name",
+        "evidence_text"
+      ],
+      "positive_annotation_records_per_pass": 12354,
+      "pre_length_sha256": "8be5017b1f5e8e5608faad9b3eadc3e62fe1319f2f3e75f75e7e27d69d30ba7e",
+      "max_tokens": 6230,
+      "tokens_one_pass": 3420153,
+      "max_target_tokens": 3870,
+      "smoke_file": "data/smoke_relations.jsonl",
+      "smoke_sha256": "59e8e425fd6f05c07f6a88d5724a476826f95fc12c05b988098e284c0a938530"
+    }
+  },
+  "evaluation_cases": 294,
+  "external_api_requests": 0,
+  "evaluation_file_sha256": "0aa82b0aae95a9fb46e0248e9ca5cc492c8d475d8f5bb180244d0ffd8bb59e49",
+  "token_length_audit_passed": true,
+  "cutoff_len": 8192,
+  "targets_truncated": 0,
+  "overlength_rows_quarantined": 0
+}

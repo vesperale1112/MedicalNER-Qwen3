@@ -132,13 +132,16 @@ RELATION_SIGNATURES: dict[tuple[str, str], tuple[str, ...]] = {
 
 ONTOLOGY = json.loads(Path(__file__).with_name("ontology.json").read_text(encoding="utf-8"))
 SCHEMA_LABELS = tuple(ONTOLOGY["node_labels"])
-LABEL_PREFIXES.update({"Patient": "PT", "Treatment Plan": "TP", "Communication Strategy": "CS", "Guideline": "G", "Evidence": "EV"})
+LABEL_PREFIXES.update({"Assessment Dimension": "AD", "Patient": "PT", "Treatment Plan": "TP",
+                       "Communication Strategy": "CS", "Guideline": "G", "Evidence": "EV",
+                       "Predisposing Factor": "PRED", "Prognosis": "PROG"})
 LABEL_PREFIXES = {label: LABEL_PREFIXES[label] for label in SCHEMA_LABELS}
 LABEL_ALIASES = {alias: label for alias, label in LABEL_ALIASES.items() if label in SCHEMA_LABELS}
 LABEL_ALIASES.update({label.casefold(): label for label in SCHEMA_LABELS})
-# The original ontology constrains source modules, not target types.
+# The 1115 workbook specifies both endpoints of each directed relation.
 RELATION_SIGNATURES = {
-    (source, target): tuple(dict.fromkeys(r["relation"] for r in ONTOLOGY["source_relations"] if r["source_label"] == source))
+    (source, target): tuple(r["relation"] for r in ONTOLOGY["source_relations"]
+                            if r["source_label"] == source and target in r["target_labels"])
     for source in SCHEMA_LABELS for target in SCHEMA_LABELS
 }
 

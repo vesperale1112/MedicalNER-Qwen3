@@ -1,0 +1,1071 @@
+{
+  "admitted": {
+    "article:11027": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "09730d53e18887d086c5ffa3": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16483": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:10273": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "f00bff5d25b6d13426495e0f": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:13379": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:12162": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 4
+      }
+    },
+    "article:13938": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 5
+      }
+    },
+    "article:1041": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 4
+      }
+    },
+    "article:4586": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 6
+      }
+    },
+    "article:4849": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:6743": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:4056": {
+      "entities": {
+        "new_1115_entities": 3
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:18070": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6820": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14155": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:17257": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:590": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:17038": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:9874": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:6735": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:16631": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:3672": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:2352": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:13385": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:6998": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:9588": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:9222": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:5859": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 6
+      }
+    },
+    "article:14509": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:2701": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:18398": {
+      "entities": {
+        "new_1115_entities": 4
+      }
+    },
+    "article:4006": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:17318": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16784": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:3989": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:17689": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:10144": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "8d1a2db1d0b7a9dc39c5b245": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:9024": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:36": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:3376": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 8
+      }
+    },
+    "article:6762": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:12045": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:15478": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:18382": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "1ec9fd044d30a710622359e2": {
+      "entities": {
+        "new_1115_entities": 3
+      }
+    },
+    "article:6982": {
+      "entities": {
+        "new_1115_entities": 4
+      },
+      "relations": {
+        "new_1115_relations": 4,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16383": {
+      "entities": {
+        "new_1115_entities": 1
+      }
+    },
+    "article:3031": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6655": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 9
+      }
+    },
+    "article:50": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:5353": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:15949": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:8724": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16170": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:12748": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:12234": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "59662badc0c7e29e945871ef": {
+      "entities": {
+        "new_1115_entities": 3
+      }
+    },
+    "article:515": {
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:1748": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:521": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:5037": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:4623": {
+      "entities": {
+        "new_1115_entities": 4
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:8192": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:8339": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:16299": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:4465": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:7229": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6852": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:17227": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:18766": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "673db1708ba6afd05d70cffa": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "593d6216059f9a27a6b62400": {
+      "entities": {
+        "new_1115_entities": 3
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:12246": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6918": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:2670": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14532": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:5330": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:5538": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:8062": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:5190": {
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:15847": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "4ccb41478e592f2443287db1": {
+      "entities": {
+        "new_1115_entities": 4
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:5396": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:538": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14885": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:4738": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:7165": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "c3e9e1b7e36f012317169045": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14964": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16439": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "ef35cdb0519ba3d0368c9b89": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:15167": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:12025": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:18584": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:10779": {
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:13573": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:6654": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 5
+      }
+    },
+    "article:18066": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6227": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "813c39df227b824a86ae2900": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:4549": {
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:9237": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:17596": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:8232": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "ccf4598009b3d5df819b9fd7": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:1106": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "0433bbfdfb2a0743967eeeae": {
+      "entities": {
+        "new_1115_entities": 3
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:16527": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 2
+      }
+    },
+    "article:4215": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:15688": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:8164": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:18271": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:8504": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:9328": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:9611": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:18167": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 3
+      }
+    },
+    "article:14657": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6176": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14608": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:13514": {
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:13223": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:9401": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:6418": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:10434": {
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:12574": {
+      "entities": {
+        "new_1115_entities": 3
+      },
+      "relations": {
+        "new_1115_relations": 3,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:1321": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:12825": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:7837": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "article:14901": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 2,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "article:14076": {
+      "relations": {
+        "new_1115_relations": 0,
+        "reused_long_tail_relations": 1
+      }
+    },
+    "nice:ng222-update": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:cg178-update": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:ng116-update": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:ng212-update": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:ng87-update": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:cg142-communication": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:cg155-therapy": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:ng216-communication": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "nice:ng116-evidence": {
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "pubmed:40859818": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "pubmed:17680913": {
+      "entities": {
+        "new_1115_entities": 1
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    },
+    "pubmed:28351403": {
+      "entities": {
+        "new_1115_entities": 2
+      },
+      "relations": {
+        "new_1115_relations": 1,
+        "reused_long_tail_relations": 0
+      }
+    }
+  },
+  "quarantine": {
+    "article:14849:relations": "Invalid Qwen target or token length for article:14849:relations",
+    "article:7554:relations": "Invalid Qwen target or token length for article:7554:relations",
+    "article:9727:relations": "Invalid Qwen target or token length for article:9727:relations"
+  },
+  "dropped_common_samples": {
+    "entities": [
+      "article:8546",
+      "article:13527",
+      "article:14365",
+      "article:15842",
+      "article:18859",
+      "article:8879",
+      "article:9307",
+      "article:1467",
+      "article:1775"
+    ],
+    "relations": [
+      "article:10048",
+      "article:12019",
+      "article:12129",
+      "article:12562",
+      "article:14014",
+      "article:16904",
+      "article:17695",
+      "article:1879",
+      "article:4125",
+      "article:7090",
+      "article:9294",
+      "article:11295",
+      "article:13166",
+      "article:13577",
+      "article:17340",
+      "article:18534",
+      "article:18535",
+      "article:2",
+      "article:4544",
+      "article:8087",
+      "article:9414",
+      "article:10729",
+      "article:14899",
+      "article:2613",
+      "article:5640",
+      "article:9307",
+      "article:13540",
+      "article:14029",
+      "article:15257",
+      "article:15576",
+      "article:17954",
+      "article:2871",
+      "article:3895",
+      "article:5333",
+      "article:5515",
+      "article:5554",
+      "article:7774",
+      "article:7876",
+      "article:13527",
+      "article:14568",
+      "article:2431",
+      "article:3820",
+      "article:7311",
+      "article:7888",
+      "article:13419",
+      "article:15979",
+      "article:9416",
+      "article:16214",
+      "article:18168",
+      "article:9881",
+      "article:7932",
+      "article:11047",
+      "article:18190",
+      "article:12677",
+      "article:12899",
+      "article:18345",
+      "article:18526",
+      "article:2423",
+      "article:257",
+      "article:5913",
+      "article:5920",
+      "article:686",
+      "article:6925",
+      "article:11393",
+      "article:1068",
+      "article:1301",
+      "article:13447",
+      "article:14320",
+      "article:1467",
+      "article:15180",
+      "article:16812",
+      "article:1912",
+      "article:2018",
+      "article:2055",
+      "article:2236",
+      "article:2400",
+      "article:2470",
+      "article:3490",
+      "article:4765",
+      "article:4830",
+      "article:909",
+      "article:4218",
+      "article:6660",
+      "article:14482",
+      "article:8140",
+      "article:11001",
+      "article:16715",
+      "article:18233",
+      "article:3170",
+      "article:14451",
+      "article:17076",
+      "article:13393",
+      "article:15115",
+      "article:5908",
+      "article:7327",
+      "article:943",
+      "article:21",
+      "article:2123",
+      "article:8154",
+      "article:15709",
+      "article:18622",
+      "article:14064",
+      "article:5737",
+      "article:619",
+      "article:14854",
+      "article:15434"
+    ]
+  }
+}

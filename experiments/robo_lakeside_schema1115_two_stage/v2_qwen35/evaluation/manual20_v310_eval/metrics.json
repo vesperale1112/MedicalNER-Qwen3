@@ -1,0 +1,813 @@
+{
+  "articles": [
+    105,
+    705,
+    28746,
+    29034,
+    29427,
+    130371,
+    130406,
+    130875,
+    131562,
+    131569,
+    131651,
+    131697,
+    131814,
+    131836,
+    131854,
+    131863,
+    154547,
+    160437,
+    214128,
+    249019
+  ],
+  "annotator_files": {
+    "DHY": "/home/lakeside/Downloads/MedicalNER_DHY_40articles_v3.1.0_2026-11-05.json",
+    "标注员": "/home/lakeside/Downloads/MedicalNER_标注员_40articles_v3.1.0_2026-11-10.json",
+    "尤雅": "/home/lakeside/Downloads/MedicalNER_尤雅_40articles_v3.1.0_2026-11-11.json"
+  },
+  "iaa": {
+    "DHY vs 标注员": {
+      "ent_f1": 0.7439353099730458,
+      "rel_f1": 0.5863013698630137
+    },
+    "DHY vs 尤雅": {
+      "ent_f1": 0.6432160804020101,
+      "rel_f1": 0.37362637362637363
+    },
+    "标注员 vs 尤雅": {
+      "ent_f1": 0.6324786324786325,
+      "rel_f1": 0.32653061224489793
+    }
+  },
+  "results": {
+    "Qwen3-8B `1019` (旧归档 BF16)": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 41,
+          "fp": 103,
+          "fn": 63,
+          "precision": 0.2847222222222222,
+          "recall": 0.3942307692307692,
+          "f1": 0.33064516129032256
+        },
+        "relation": {
+          "tp": 8,
+          "fp": 59,
+          "fn": 40,
+          "precision": 0.11940298507462686,
+          "recall": 0.16666666666666666,
+          "f1": 0.1391304347826087
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 55,
+          "fp": 89,
+          "fn": 114,
+          "precision": 0.3819444444444444,
+          "recall": 0.3254437869822485,
+          "f1": 0.3514376996805112
+        },
+        "relation": {
+          "tp": 10,
+          "fp": 57,
+          "fn": 125,
+          "precision": 0.14925373134328357,
+          "recall": 0.07407407407407407,
+          "f1": 0.09900990099009901
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 66,
+          "fp": 78,
+          "fn": 221,
+          "precision": 0.4583333333333333,
+          "recall": 0.22996515679442509,
+          "f1": 0.3062645011600928
+        },
+        "relation": {
+          "tp": 12,
+          "fp": 55,
+          "fn": 341,
+          "precision": 0.1791044776119403,
+          "recall": 0.0339943342776204,
+          "f1": 0.05714285714285714
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 63,
+          "fp": 81,
+          "fn": 146,
+          "precision": 0.4375,
+          "recall": 0.3014354066985646,
+          "f1": 0.35694050991501414
+        },
+        "relation": {
+          "tp": 11,
+          "fp": 56,
+          "fn": 182,
+          "precision": 0.16417910447761194,
+          "recall": 0.05699481865284974,
+          "f1": 0.08461538461538462
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 51,
+          "fp": 93,
+          "fn": 111,
+          "precision": 0.3541666666666667,
+          "recall": 0.3148148148148148,
+          "f1": 0.3333333333333333
+        },
+        "relation": {
+          "tp": 11,
+          "fp": 56,
+          "fn": 161,
+          "precision": 0.16417910447761194,
+          "recall": 0.06395348837209303,
+          "f1": 0.09205020920502092
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 48,
+          "fp": 96,
+          "fn": 141,
+          "precision": 0.3333333333333333,
+          "recall": 0.25396825396825395,
+          "f1": 0.2882882882882883
+        },
+        "relation": {
+          "tp": 8,
+          "fp": 59,
+          "fn": 163,
+          "precision": 0.11940298507462686,
+          "recall": 0.04678362573099415,
+          "f1": 0.06722689075630252
+        },
+        "entity_complete": 19,
+        "relation_complete": 12
+      }
+    },
+    "Qwen3-8B `1026` (4-bit 全文)": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 70,
+          "fp": 147,
+          "fn": 34,
+          "precision": 0.3225806451612903,
+          "recall": 0.6730769230769231,
+          "f1": 0.43613707165109034
+        },
+        "relation": {
+          "tp": 11,
+          "fp": 114,
+          "fn": 37,
+          "precision": 0.088,
+          "recall": 0.22916666666666666,
+          "f1": 0.12716763005780346
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 104,
+          "fp": 113,
+          "fn": 65,
+          "precision": 0.4792626728110599,
+          "recall": 0.6153846153846154,
+          "f1": 0.538860103626943
+        },
+        "relation": {
+          "tp": 20,
+          "fp": 105,
+          "fn": 115,
+          "precision": 0.16,
+          "recall": 0.14814814814814814,
+          "f1": 0.15384615384615385
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 131,
+          "fp": 86,
+          "fn": 156,
+          "precision": 0.6036866359447005,
+          "recall": 0.4564459930313589,
+          "f1": 0.5198412698412699
+        },
+        "relation": {
+          "tp": 33,
+          "fp": 92,
+          "fn": 320,
+          "precision": 0.264,
+          "recall": 0.09348441926345609,
+          "f1": 0.13807531380753138
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 118,
+          "fp": 99,
+          "fn": 91,
+          "precision": 0.543778801843318,
+          "recall": 0.5645933014354066,
+          "f1": 0.5539906103286385
+        },
+        "relation": {
+          "tp": 25,
+          "fp": 100,
+          "fn": 168,
+          "precision": 0.2,
+          "recall": 0.12953367875647667,
+          "f1": 0.15723270440251572
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 93,
+          "fp": 124,
+          "fn": 69,
+          "precision": 0.42857142857142855,
+          "recall": 0.5740740740740741,
+          "f1": 0.49076517150395776
+        },
+        "relation": {
+          "tp": 22,
+          "fp": 103,
+          "fn": 150,
+          "precision": 0.176,
+          "recall": 0.12790697674418605,
+          "f1": 0.14814814814814814
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 94,
+          "fp": 123,
+          "fn": 95,
+          "precision": 0.43317972350230416,
+          "recall": 0.4973544973544973,
+          "f1": 0.4630541871921182
+        },
+        "relation": {
+          "tp": 17,
+          "fp": 108,
+          "fn": 154,
+          "precision": 0.136,
+          "recall": 0.09941520467836257,
+          "f1": 0.11486486486486487
+        },
+        "entity_complete": 18,
+        "relation_complete": 16
+      }
+    },
+    "Qwen3-8B `1115 v1` (4-bit 长尾)": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 62,
+          "fp": 166,
+          "fn": 42,
+          "precision": 0.2719298245614035,
+          "recall": 0.5961538461538461,
+          "f1": 0.37349397590361444
+        },
+        "relation": {
+          "tp": 5,
+          "fp": 95,
+          "fn": 43,
+          "precision": 0.05,
+          "recall": 0.10416666666666667,
+          "f1": 0.06756756756756757
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 100,
+          "fp": 128,
+          "fn": 69,
+          "precision": 0.43859649122807015,
+          "recall": 0.591715976331361,
+          "f1": 0.5037783375314862
+        },
+        "relation": {
+          "tp": 18,
+          "fp": 82,
+          "fn": 117,
+          "precision": 0.18,
+          "recall": 0.13333333333333333,
+          "f1": 0.15319148936170213
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 134,
+          "fp": 94,
+          "fn": 153,
+          "precision": 0.5877192982456141,
+          "recall": 0.46689895470383275,
+          "f1": 0.5203883495145631
+        },
+        "relation": {
+          "tp": 32,
+          "fp": 68,
+          "fn": 321,
+          "precision": 0.32,
+          "recall": 0.0906515580736544,
+          "f1": 0.141280353200883
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 117,
+          "fp": 111,
+          "fn": 92,
+          "precision": 0.5131578947368421,
+          "recall": 0.5598086124401914,
+          "f1": 0.5354691075514875
+        },
+        "relation": {
+          "tp": 24,
+          "fp": 76,
+          "fn": 169,
+          "precision": 0.24,
+          "recall": 0.12435233160621761,
+          "f1": 0.16382252559726962
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 88,
+          "fp": 140,
+          "fn": 74,
+          "precision": 0.38596491228070173,
+          "recall": 0.5432098765432098,
+          "f1": 0.4512820512820513
+        },
+        "relation": {
+          "tp": 16,
+          "fp": 84,
+          "fn": 156,
+          "precision": 0.16,
+          "recall": 0.09302325581395349,
+          "f1": 0.11764705882352941
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 91,
+          "fp": 137,
+          "fn": 98,
+          "precision": 0.3991228070175439,
+          "recall": 0.48148148148148145,
+          "f1": 0.4364508393285372
+        },
+        "relation": {
+          "tp": 15,
+          "fp": 85,
+          "fn": 156,
+          "precision": 0.15,
+          "recall": 0.08771929824561403,
+          "f1": 0.11070110701107011
+        },
+        "entity_complete": 18,
+        "relation_complete": 15
+      }
+    },
+    "Qwen3-8B `v2_fixed` (ep1 BF16)": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 75,
+          "fp": 220,
+          "fn": 29,
+          "precision": 0.2542372881355932,
+          "recall": 0.7211538461538461,
+          "f1": 0.37593984962406013
+        },
+        "relation": {
+          "tp": 17,
+          "fp": 147,
+          "fn": 31,
+          "precision": 0.10365853658536585,
+          "recall": 0.3541666666666667,
+          "f1": 0.16037735849056603
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 115,
+          "fp": 180,
+          "fn": 54,
+          "precision": 0.3898305084745763,
+          "recall": 0.6804733727810651,
+          "f1": 0.4956896551724138
+        },
+        "relation": {
+          "tp": 33,
+          "fp": 131,
+          "fn": 102,
+          "precision": 0.20121951219512196,
+          "recall": 0.24444444444444444,
+          "f1": 0.22073578595317725
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 158,
+          "fp": 137,
+          "fn": 129,
+          "precision": 0.535593220338983,
+          "recall": 0.5505226480836237,
+          "f1": 0.5429553264604811
+        },
+        "relation": {
+          "tp": 57,
+          "fp": 107,
+          "fn": 296,
+          "precision": 0.3475609756097561,
+          "recall": 0.16147308781869688,
+          "f1": 0.2205029013539652
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 143,
+          "fp": 152,
+          "fn": 66,
+          "precision": 0.4847457627118644,
+          "recall": 0.6842105263157895,
+          "f1": 0.5674603174603174
+        },
+        "relation": {
+          "tp": 46,
+          "fp": 118,
+          "fn": 147,
+          "precision": 0.2804878048780488,
+          "recall": 0.23834196891191708,
+          "f1": 0.25770308123249297
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 104,
+          "fp": 191,
+          "fn": 58,
+          "precision": 0.3525423728813559,
+          "recall": 0.6419753086419753,
+          "f1": 0.4551422319474836
+        },
+        "relation": {
+          "tp": 33,
+          "fp": 131,
+          "fn": 139,
+          "precision": 0.20121951219512196,
+          "recall": 0.19186046511627908,
+          "f1": 0.19642857142857142
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 101,
+          "fp": 194,
+          "fn": 88,
+          "precision": 0.3423728813559322,
+          "recall": 0.5343915343915344,
+          "f1": 0.41735537190082644
+        },
+        "relation": {
+          "tp": 28,
+          "fp": 136,
+          "fn": 143,
+          "precision": 0.17073170731707318,
+          "recall": 0.16374269005847952,
+          "f1": 0.16716417910447762
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      }
+    },
+    "Qwen3-8B `v2_fixed` (ep2 BF16)": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 74,
+          "fp": 206,
+          "fn": 30,
+          "precision": 0.2642857142857143,
+          "recall": 0.7115384615384616,
+          "f1": 0.3854166666666667
+        },
+        "relation": {
+          "tp": 19,
+          "fp": 126,
+          "fn": 29,
+          "precision": 0.1310344827586207,
+          "recall": 0.3958333333333333,
+          "f1": 0.19689119170984457
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 112,
+          "fp": 168,
+          "fn": 57,
+          "precision": 0.4,
+          "recall": 0.6627218934911243,
+          "f1": 0.49888641425389757
+        },
+        "relation": {
+          "tp": 37,
+          "fp": 108,
+          "fn": 98,
+          "precision": 0.25517241379310346,
+          "recall": 0.2740740740740741,
+          "f1": 0.2642857142857143
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 146,
+          "fp": 134,
+          "fn": 141,
+          "precision": 0.5214285714285715,
+          "recall": 0.5087108013937283,
+          "f1": 0.5149911816578483
+        },
+        "relation": {
+          "tp": 51,
+          "fp": 94,
+          "fn": 302,
+          "precision": 0.35172413793103446,
+          "recall": 0.14447592067988668,
+          "f1": 0.20481927710843373
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 130,
+          "fp": 150,
+          "fn": 79,
+          "precision": 0.4642857142857143,
+          "recall": 0.6220095693779905,
+          "f1": 0.5316973415132924
+        },
+        "relation": {
+          "tp": 42,
+          "fp": 103,
+          "fn": 151,
+          "precision": 0.2896551724137931,
+          "recall": 0.21761658031088082,
+          "f1": 0.2485207100591716
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 100,
+          "fp": 180,
+          "fn": 62,
+          "precision": 0.35714285714285715,
+          "recall": 0.6172839506172839,
+          "f1": 0.45248868778280543
+        },
+        "relation": {
+          "tp": 36,
+          "fp": 109,
+          "fn": 136,
+          "precision": 0.2482758620689655,
+          "recall": 0.20930232558139536,
+          "f1": 0.22712933753943218
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 102,
+          "fp": 178,
+          "fn": 87,
+          "precision": 0.36428571428571427,
+          "recall": 0.5396825396825397,
+          "f1": 0.4349680170575693
+        },
+        "relation": {
+          "tp": 29,
+          "fp": 116,
+          "fn": 142,
+          "precision": 0.2,
+          "recall": 0.1695906432748538,
+          "f1": 0.18354430379746836
+        },
+        "entity_complete": 20,
+        "relation_complete": 20
+      }
+    },
+    "**Qwen3.5-9B `v2_qwen35` (ep1 BF16)**": {
+      "intersection_all": {
+        "n": 20,
+        "entity": {
+          "tp": 79,
+          "fp": 217,
+          "fn": 25,
+          "precision": 0.2668918918918919,
+          "recall": 0.7596153846153846,
+          "f1": 0.395
+        },
+        "relation": {
+          "tp": 18,
+          "fp": 162,
+          "fn": 30,
+          "precision": 0.1,
+          "recall": 0.375,
+          "f1": 0.15789473684210525
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      },
+      "union_pairwise_intersections": {
+        "n": 20,
+        "entity": {
+          "tp": 121,
+          "fp": 175,
+          "fn": 48,
+          "precision": 0.40878378378378377,
+          "recall": 0.7159763313609467,
+          "f1": 0.5204301075268817
+        },
+        "relation": {
+          "tp": 39,
+          "fp": 141,
+          "fn": 96,
+          "precision": 0.21666666666666667,
+          "recall": 0.28888888888888886,
+          "f1": 0.24761904761904763
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      },
+      "union_all": {
+        "n": 20,
+        "entity": {
+          "tp": 164,
+          "fp": 132,
+          "fn": 123,
+          "precision": 0.5540540540540541,
+          "recall": 0.5714285714285714,
+          "f1": 0.5626072041166381
+        },
+        "relation": {
+          "tp": 68,
+          "fp": 112,
+          "fn": 285,
+          "precision": 0.37777777777777777,
+          "recall": 0.19263456090651557,
+          "f1": 0.2551594746716698
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      },
+      "DHY": {
+        "n": 20,
+        "entity": {
+          "tp": 144,
+          "fp": 152,
+          "fn": 65,
+          "precision": 0.4864864864864865,
+          "recall": 0.6889952153110048,
+          "f1": 0.5702970297029702
+        },
+        "relation": {
+          "tp": 54,
+          "fp": 126,
+          "fn": 139,
+          "precision": 0.3,
+          "recall": 0.27979274611398963,
+          "f1": 0.289544235924933
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      },
+      "标注员": {
+        "n": 20,
+        "entity": {
+          "tp": 109,
+          "fp": 187,
+          "fn": 53,
+          "precision": 0.36824324324324326,
+          "recall": 0.6728395061728395,
+          "f1": 0.4759825327510917
+        },
+        "relation": {
+          "tp": 39,
+          "fp": 141,
+          "fn": 133,
+          "precision": 0.21666666666666667,
+          "recall": 0.22674418604651161,
+          "f1": 0.2215909090909091
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      },
+      "尤雅": {
+        "n": 20,
+        "entity": {
+          "tp": 111,
+          "fp": 185,
+          "fn": 78,
+          "precision": 0.375,
+          "recall": 0.5873015873015873,
+          "f1": 0.4577319587628866
+        },
+        "relation": {
+          "tp": 32,
+          "fp": 148,
+          "fn": 139,
+          "precision": 0.17777777777777778,
+          "recall": 0.1871345029239766,
+          "f1": 0.18233618233618235
+        },
+        "entity_complete": 20,
+        "relation_complete": 19
+      }
+    }
+  }
+}

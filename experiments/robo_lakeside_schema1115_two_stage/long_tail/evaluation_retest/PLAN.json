@@ -1,0 +1,189 @@
+{
+  "case_sha256": "16e91bf8ce907b5c5a72d3f3b68223e11e44732f915fc4b987513cc1c2589c9d",
+  "original_plan_sha256": "2426e18ad213c4f34fd1e84146333ee6fdcff30247aa5927b9ab70d377ebb94a",
+  "runtime_sha256": "5e137cbd800beaa6fb592c61e3ee4939e68fc6ac3258a02f60b282edef37a362",
+  "batches": [
+    [
+      "focus:nice-ng225",
+      "focus:nice-ng134",
+      "focus:nice-ng69",
+      "focus:nice-cg113"
+    ],
+    [
+      "focus:nice-ng197",
+      "focus:nice-cg138",
+      "focus:pmid40791051",
+      "focus:pmid27760701"
+    ],
+    [
+      "focus:pmid16710853",
+      "focus:pmid34308313",
+      "focus:pmid15121648",
+      "focus:pmid36753297"
+    ],
+    [
+      "manual:105",
+      "manual:705",
+      "manual:28746",
+      "manual:29034"
+    ],
+    [
+      "manual:29427",
+      "manual:130371",
+      "manual:130406",
+      "manual:130875"
+    ],
+    [
+      "manual:131562",
+      "manual:131569",
+      "manual:131651",
+      "manual:131697"
+    ],
+    [
+      "manual:131814",
+      "manual:131836",
+      "manual:131854",
+      "manual:131863"
+    ],
+    [
+      "manual:154547",
+      "manual:160437",
+      "manual:214128",
+      "manual:249019"
+    ],
+    [
+      "article:16838",
+      "article:14991",
+      "2a4bacd620a8ed5fc56a59b5",
+      "e72de1265b8c480bd3510907"
+    ],
+    [
+      "918525616ad4bf1a1842f0b2",
+      "5711ad603d9af28a54ca0eb4",
+      "article:14226",
+      "article:9827"
+    ],
+    [
+      "e7e23a9df2a7c676d14969fb",
+      "article:17883",
+      "ea9ca2780b6dc61f55994f7e",
+      "article:15856"
+    ],
+    [
+      "article:11740",
+      "article:9622",
+      "9542f01af994549340f9f9ee",
+      "c70cb2de87b9ca9943569146"
+    ],
+    [
+      "84759f24d6165d4ad2c05708",
+      "88156e071a7181e77bdae07a",
+      "article:5473",
+      "article:13079"
+    ],
+    [
+      "07c889459fd19b69e928dabc",
+      "article:6748",
+      "article:18858",
+      "6b9f7f2b1f3b2ba54023716b"
+    ],
+    [
+      "dfa2b7034e9761aee4445ecf",
+      "db7ca43fd806a9014c9c7846",
+      "article:5436",
+      "article:11634"
+    ],
+    [
+      "article:17787",
+      "e99605c77758476f9d01607d",
+      "9e0f431b6161a00b81a42aa2",
+      "article:16042"
+    ],
+    [
+      "article:17429",
+      "article:12187",
+      "07e7f9eb04d66a19261a2db3",
+      "9d71551fba82070adf554956"
+    ],
+    [
+      "article:10164",
+      "article:7304",
+      "716d970d3f8e68da7e510a56",
+      "c8363ab14b61aaeb32e7eabe"
+    ],
+    [
+      "afdb3250948a25bb8985def4",
+      "article:6984",
+      "article:17901",
+      "7c97b1039fc07c973f48bbec"
+    ],
+    [
+      "8118989d71b37fe833f16e21",
+      "article:4931",
+      "article:4860",
+      "456f29e1770650001178d412"
+    ],
+    [
+      "article:13702",
+      "article:667",
+      "505e36c5774cd8d92e94bcad",
+      "b4a09a07dcf3e351c00b83f7"
+    ],
+    [
+      "article:271",
+      "2e654c88484324ea39b1d97e",
+      "article:13229",
+      "89302aea766151c9233d2313"
+    ],
+    [
+      "article:435",
+      "c0ed637391d8756199e809d0",
+      "article:4643",
+      "29058ae3c11fa7b1a017003d"
+    ],
+    [
+      "d261ba783886e986bcf37578",
+      "article:18221",
+      "article:15053",
+      "4ffd959285c50bcca0293277"
+    ]
+  ],
+  "models": {
+    "1026": {
+      "entities": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_two_stage_20261109/entities",
+        "sha256": "695403cec04875b56d8cc2e758488a64c367a8f742a542c39f91bb3d44848877"
+      },
+      "relations": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_two_stage_20261109/relations",
+        "sha256": "0c3fb90696e4f6bf6219310196cbbca06c9455c7af561b17ccba94b4a4e34789"
+      }
+    },
+    "1115": {
+      "entities": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/entities",
+        "sha256": "16c1c5aca7ef2160928ced8e1b6f84b6967aee73a4962f1bebbb1901ce3a3843"
+      },
+      "relations": {
+        "path": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/relations",
+        "sha256": "3ba58e261ac97db57e40143f3975759c6113c5b0bb1c48265e5f9b9b2f48e8ca"
+      }
+    }
+  },
+  "batch_size": 4,
+  "max_input": 8192,
+  "max_output": 4096,
+  "deadline_seconds": null,
+  "gpu_order": [
+    [
+      "1026",
+      "1115"
+    ],
+    [
+      "1115",
+      "1026"
+    ]
+  ],
+  "decoding": "greedy",
+  "score": "original exact scorer with both graph views and fresh predictions for both model versions"
+}

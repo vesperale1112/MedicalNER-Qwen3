@@ -34,6 +34,10 @@ def check_adapter_contract(path, stage, *, base_model):
     if stage not in ("entities", "relations"):
         raise ValueError("Unknown semantic adapter stage")
     receipt = json.loads((Path(path) / "training_manifest.json").read_text())
+    from kg_agent.contracts import ONTOLOGY
+    ontology_path = Path(__file__).parents[1] / "kg_agent/ontology.json"
+    if receipt.get("ontology_sha256") != sha(ontology_path.read_bytes()) or receipt.get("schema_source_sha256") != ONTOLOGY["source_sha256"]:
+        raise ValueError("Schema1026 ontology differs from the training receipt")
     if receipt.get("contract") != p.CONTRACT or receipt.get("stage") != stage:
         raise ValueError("Wrong semantic output contract or adapter stage")
     if receipt.get("completed") is not True or receipt.get("smoke_only") is not False or receipt.get("failed") is True:
@@ -88,14 +92,19 @@ def decode_completion(tokenizer, token_ids, *, max_new_tokens, deadline_exhauste
              "budget_exhausted": not observed and len(ids) >= max_new_tokens,
              "deadline_exhausted": bool(deadline_exhausted), "completion_text": text,
              "complete": False, "error": None}
-    if deadline_exhausted:
+    # A batch deadline may be reached by another sequence after this one
+    # already emitted EOS. Preserve that batch event without rejecting a
+    # complete, padded sequence.
+    trace["batch_deadline_exhausted"] = bool(deadline_exhausted)
+    trace["deadline_exhausted"] = bool(deadline_exhausted and not observed)
+    if observed and any(token != tokenizer.pad_token_id for token in ids[end + 1:]):
+        trace["error"] = "tokens_after_eos"
+    elif observed:
+        trace["complete"] = True
+    elif deadline_exhausted:
         trace["error"] = "deadline_exhausted"
     elif not observed:
         trace["error"] = "missing_eos"
-    elif any(token != tokenizer.pad_token_id for token in ids[end + 1:]):
-        trace["error"] = "tokens_after_eos"
-    else:
-        trace["complete"] = True
     return {"completion_text": text, "trace": trace}
 
 
@@ -118,8 +127,17 @@ class SemanticGenerator:
         self.tokenizer.padding_side = "left"
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        model = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=torch.bfloat16,
-            attn_implementation="sdpa", local_files_only=True)
+        quantization = self.receipts["entities"]["parameters"].get("quantization_bit", 0)
+        if self.receipts["relations"]["parameters"].get("quantization_bit", 0) != quantization:
+            raise ValueError("Entity and relation compute/quantization settings differ")
+        load_options = {"device_map": {"": 0}}
+        if quantization == 4:
+            from transformers import BitsAndBytesConfig
+            load_options.update(quantization_config=BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=torch.bfloat16))
+        model = AutoModelForCausalLM.from_pretrained(base_model, dtype=torch.bfloat16,
+            attn_implementation="sdpa", local_files_only=True, **load_options)
         self.model = PeftModel.from_pretrained(model, entity_adapter, adapter_name="entities",
                                               is_trainable=False, local_files_only=True)
         self.weight_verification = {}
@@ -142,7 +160,7 @@ class SemanticGenerator:
         ensure_exact("relations", relation_adapter)
         if adapter_fingerprint(self.model, "entities") != self.receipts["entities"]["adapter_final_sha256"]:
             raise RuntimeError("Loading relation adapter changed the entity adapter")
-        self.model = self.model.to("cuda").eval()
+        self.model = self.model.eval() if quantization == 4 else self.model.to("cuda").eval()
         for stage in ("entities", "relations"):
             actual = adapter_fingerprint(self.model, stage)
             if actual != self.receipts[stage]["adapter_final_sha256"]:
@@ -170,6 +188,8 @@ class SemanticGenerator:
             raise ValueError("deadline must be a finite monotonic timestamp")
         outputs, prepared = [None] * len(prompts), []
         context_max = getattr(self.model.config, "max_position_embeddings", None)
+        if context_max is None and hasattr(self.model.config, "text_config"):
+            context_max = getattr(self.model.config.text_config, "max_position_embeddings", None)
         for index, prompt in enumerate(prompts):
             rendered = render_prompt(self.tokenizer, prompt)
             length = len(self.tokenizer.encode(rendered, add_special_tokens=False))
@@ -199,9 +219,10 @@ class SemanticGenerator:
                 inputs = self.tokenizer([row[2] for row in batch], add_special_tokens=False,
                     padding=True, truncation=False, return_tensors="pt").to(self.model.device)
                 width = inputs["input_ids"].shape[1]
+                gen_kwargs = dict(generation_config=config,
+                    stopping_criteria=StoppingCriteriaList([Deadline()]))
                 with self.torch.inference_mode():
-                    generated = self.model.generate(**inputs, generation_config=config,
-                        stopping_criteria=StoppingCriteriaList([Deadline()]), use_model_defaults=False)
+                    generated = self.model.generate(**inputs, **gen_kwargs)
                 suffixes = generated[:, width:].tolist()
                 if len(suffixes) != len(batch):
                     raise RuntimeError("Generation returned the wrong batch size")
@@ -292,7 +313,7 @@ def _empty_entity_result():
     return {"valid": False, "entities": [], "filtered_entities": []}
 
 
-def entity_strategy_contract(entity_variant, receipt=None, *, short_chars=2400):
+def entity_strategy_contract(entity_variant, receipt=None, *, short_chars=2400, overlap=None):
     """Require an explicitly matched entity adapter when a receipt is present."""
     if entity_variant not in ENTITY_VARIANTS:
         raise ValueError("Unknown entity inference variant")
@@ -300,6 +321,7 @@ def entity_strategy_contract(entity_variant, receipt=None, *, short_chars=2400):
     trained_view = ENTITY_TRAINING_INPUT_VIEWS.get(trained)
     if receipt is not None and trained_view != entity_variant:
         raise ValueError("Entity inference view differs from or cannot verify the entity adapter training variant")
+    eff_overlap = min(400, short_chars // 4) if overlap is None else overlap
     return {"entity_variant": entity_variant, "entity_prompt_variant": entity_variant,
             "entity_training_variant": trained, "entity_training_input_view": trained_view,
             "entity_prompt_matches_training_input_view": trained_view == entity_variant if receipt is not None else None,
@@ -308,7 +330,7 @@ def entity_strategy_contract(entity_variant, receipt=None, *, short_chars=2400):
             "entity_training_data_sha256": receipt.get("data_sha256") if receipt is not None else None,
             "entity_training_manifest_canonical_sha256": sha(receipt) if receipt is not None else None,
             "entity_window_char_budget": short_chars if entity_variant == "short_source" else None,
-            "entity_window_overlap_chars": min(400, short_chars // 4) if entity_variant == "short_source" else None,
+            "entity_window_overlap_chars": eff_overlap if entity_variant == "short_source" else None,
             "entity_window_boundaries_use_gold": False,
             "variant_match_scope": "Input view and source order only; it does not establish complete-window supervision. Exact supervision is identified by the training manifest and data SHA, including changed overlap/title exposure policies.",
             "entity_order": "source", "automatic_full_source_fallback": False}
@@ -393,7 +415,7 @@ def _graph(entities, relations):
 
 
 def run_documents(documents, generator, *, variant="full_source", entity_variant="full_source", mode="live", short_chars=2400,
-                  deadline=None, on_generation=None, on_document=None):
+                  overlap=None, deadline=None, on_generation=None, on_document=None):
     """Batch explicit full/short source entities, then all relation windows.
 
     documents contain text/metadata/id; oracle mode additionally requires an
@@ -402,7 +424,8 @@ def run_documents(documents, generator, *, variant="full_source", entity_variant
     if variant not in VARIANTS or mode not in ("live", "oracle"):
         raise ValueError("Unknown semantic evaluation variant or entity mode")
     receipt = getattr(generator, "receipts", {}).get("entities") if mode == "live" else None
-    entity_contract = entity_strategy_contract(entity_variant, receipt, short_chars=short_chars)
+    eff_overlap = min(400, short_chars // 4) if overlap is None else overlap
+    entity_contract = entity_strategy_contract(entity_variant, receipt, short_chars=short_chars, overlap=eff_overlap)
     order = "canonical" if variant == "short_canonical" else "source"
     jobs, states = [], []
     for index, document in enumerate(documents):
@@ -427,7 +450,7 @@ def run_documents(documents, generator, *, variant="full_source", entity_variant
         else:
             text, metadata = document["text"], document.get("metadata", {})
             windows = ([(0, len(text))] if entity_variant == "full_source"
-                       else source_windows(text, short_chars, min(400, short_chars // 4)))
+                       else source_windows(text, short_chars, eff_overlap))
             for window_index, (a, b) in enumerate(windows):
                 window = {"start": a, "end": b, "index": window_index}
                 local_metadata = (metadata if entity_variant == "full_source" else
@@ -450,10 +473,10 @@ def run_documents(documents, generator, *, variant="full_source", entity_variant
     for index, state in enumerate(states):
         document, entity_result = state["document"], state["entity"]
         table = entity_result["filtered_entities"]
-        if not entity_result["valid"] or not table:
+        if not entity_result["valid"] or len(table) < 2:
             continue
         text = document["text"]
-        windows = [(0, len(text))] if variant == "full_source" else source_windows(text, short_chars, min(400, short_chars // 4))
+        windows = [(0, len(text))] if variant == "full_source" else source_windows(text, short_chars, eff_overlap)
         for window_index, (a, b) in enumerate(windows):
             metadata = {**document.get("metadata", {}), "source_window": {"start": a, "end": b, "index": window_index},
                         "relation_entity_table_scope": "complete_source_entities"}

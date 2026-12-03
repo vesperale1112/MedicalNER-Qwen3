@@ -1,0 +1,267 @@
+{
+  "status": "complete",
+  "models": {
+    "1026": {
+      "development": {
+        "raw_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 302,
+            "fp": 3238,
+            "fn": 425,
+            "precision": 0.08531073446327683,
+            "recall": 0.4154057771664374,
+            "f1": 0.14155144129364894
+          },
+          "relation": {
+            "tp": 77,
+            "fp": 498,
+            "fn": 350,
+            "precision": 0.13391304347826086,
+            "recall": 0.18032786885245902,
+            "f1": 0.1536926147704591
+          },
+          "entity_complete": 52,
+          "relation_complete": 33
+        },
+        "filtered_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 302,
+            "fp": 199,
+            "fn": 425,
+            "precision": 0.6027944111776448,
+            "recall": 0.4154057771664374,
+            "f1": 0.49185667752442996
+          },
+          "relation": {
+            "tp": 75,
+            "fp": 114,
+            "fn": 352,
+            "precision": 0.3968253968253968,
+            "recall": 0.1756440281030445,
+            "f1": 0.2435064935064935
+          },
+          "entity_complete": 52,
+          "relation_complete": 33
+        },
+        "failed_generations": {
+          "entities": {
+            "invalid_semantic_records": 2,
+            "missing_eos": 10
+          },
+          "relations": {
+            "invalid_semantic_records": 15,
+            "missing_eos": 4
+          }
+        }
+      },
+      "manual20": {
+        "raw_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 100,
+            "fp": 483,
+            "fn": 55,
+            "precision": 0.17152658662092624,
+            "recall": 0.6451612903225806,
+            "f1": 0.27100271002710025
+          },
+          "relation": {
+            "tp": 14,
+            "fp": 129,
+            "fn": 78,
+            "precision": 0.0979020979020979,
+            "recall": 0.15217391304347827,
+            "f1": 0.11914893617021277
+          },
+          "entity_complete": 19,
+          "relation_complete": 18
+        },
+        "filtered_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 98,
+            "fp": 136,
+            "fn": 57,
+            "precision": 0.4188034188034188,
+            "recall": 0.632258064516129,
+            "f1": 0.5038560411311054
+          },
+          "relation": {
+            "tp": 14,
+            "fp": 106,
+            "fn": 78,
+            "precision": 0.11666666666666667,
+            "recall": 0.15217391304347827,
+            "f1": 0.1320754716981132
+          },
+          "entity_complete": 19,
+          "relation_complete": 18
+        },
+        "failed_generations": {
+          "entities": {
+            "missing_eos": 1
+          },
+          "relations": {
+            "invalid_semantic_records": 1
+          }
+        }
+      }
+    },
+    "1115": {
+      "development": {
+        "raw_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 3493,
+            "fn": 410,
+            "precision": 0.08320209973753281,
+            "recall": 0.4360385144429161,
+            "f1": 0.13973991624421425
+          },
+          "relation": {
+            "tp": 53,
+            "fp": 563,
+            "fn": 374,
+            "precision": 0.08603896103896104,
+            "recall": 0.12412177985948478,
+            "f1": 0.10162991371045062
+          },
+          "entity_complete": 53,
+          "relation_complete": 37
+        },
+        "filtered_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 211,
+            "fn": 410,
+            "precision": 0.6003787878787878,
+            "recall": 0.4360385144429161,
+            "f1": 0.5051792828685259
+          },
+          "relation": {
+            "tp": 52,
+            "fp": 162,
+            "fn": 375,
+            "precision": 0.24299065420560748,
+            "recall": 0.12177985948477751,
+            "f1": 0.1622464898595944
+          },
+          "entity_complete": 53,
+          "relation_complete": 37
+        },
+        "failed_generations": {
+          "entities": {
+            "missing_eos": 11
+          },
+          "relations": {
+            "invalid_semantic_records": 12,
+            "missing_eos": 4
+          }
+        }
+      },
+      "manual20": {
+        "raw_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 88,
+            "fp": 743,
+            "fn": 67,
+            "precision": 0.10589651022864019,
+            "recall": 0.567741935483871,
+            "f1": 0.17849898580121704
+          },
+          "relation": {
+            "tp": 9,
+            "fp": 180,
+            "fn": 83,
+            "precision": 0.047619047619047616,
+            "recall": 0.09782608695652174,
+            "f1": 0.06405693950177936
+          },
+          "entity_complete": 18,
+          "relation_complete": 15
+        },
+        "filtered_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 86,
+            "fp": 142,
+            "fn": 69,
+            "precision": 0.37719298245614036,
+            "recall": 0.5548387096774193,
+            "f1": 0.4490861618798956
+          },
+          "relation": {
+            "tp": 9,
+            "fp": 89,
+            "fn": 83,
+            "precision": 0.09183673469387756,
+            "recall": 0.09782608695652174,
+            "f1": 0.09473684210526316
+          },
+          "entity_complete": 18,
+          "relation_complete": 15
+        },
+        "failed_generations": {
+          "entities": {
+            "missing_eos": 2
+          },
+          "relations": {
+            "invalid_semantic_records": 2,
+            "missing_eos": 1
+          }
+        }
+      },
+      "focus1115": {
+        "live": {
+          "n": 12,
+          "entity": {
+            "tp": 18,
+            "fp": 2,
+            "fn": 10,
+            "precision": 0.9,
+            "recall": 0.6428571428571429,
+            "f1": 0.75
+          },
+          "relation": {
+            "tp": 5,
+            "fp": 3,
+            "fn": 10,
+            "precision": 0.625,
+            "recall": 0.3333333333333333,
+            "f1": 0.43478260869565216
+          },
+          "entity_complete": 12,
+          "relation_complete": 8
+        },
+        "oracle": {
+          "n": 12,
+          "entity": {
+            "tp": 28,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "relation": {
+            "tp": 14,
+            "fp": 2,
+            "fn": 1,
+            "precision": 0.875,
+            "recall": 0.9333333333333333,
+            "f1": 0.9032258064516129
+          },
+          "entity_complete": 12,
+          "relation_complete": 12
+        }
+      }
+    }
+  },
+  "case_sha256": "16e91bf8ce907b5c5a72d3f3b68223e11e44732f915fc4b987513cc1c2589c9d",
+  "evaluation_plan_sha256": "c2962e1ffdfb954536bffbbae82e5d4e38b80b5249e1b8cbc8e2da7b30a52e1f"
+}

@@ -1,0 +1,252 @@
+﻿kind,priority,source_type,label,target_type,description,workbook_row,stage_annotations,stage_source_groups,stage_who_annotations,stage_article_annotations,pool_train_annotations,pool_train_source_groups,pool_train_who_annotations,pool_train_article_annotations,pool_dev_annotations,pool_dev_source_groups,additional_pool_source_groups,additional_pool_sample_ids
+entity,P0_annotate,Predisposing Factor,,,家族史、童年不良经历、易感人格等,14,0,0,0,0,0,0,0,0,0,0,0,
+entity,P0_annotate,Prognosis,,,疾病的预后信息实体（预后类型、结局描述、随访等）,19,0,0,0,0,0,0,0,0,0,0,0,
+entity,covered,Communication Strategy,,,医患沟通,15,9,7,0,9,27,19,0,27,1,1,12,article:9203 | article:16031 | article:352 | article:16557 | article:2596
+entity,covered,Guideline,,,APA、NICE等,16,42,39,0,42,199,166,0,199,26,22,127,article:13938 | article:1625 | article:7795 | article:13385 | article:8392
+entity,covered,Treatment Plan,,,综合治疗策略,9,187,137,0,187,842,595,0,842,105,74,458,article:16029 | article:3105 | article:11842 | article:10273 | article:14466
+entity,covered,Etiology,,,遗传、感染等,12,378,192,54,324,1308,574,54,1254,137,56,382,article:3105 | article:7807 | article:11397 | article:11368 | article:11802
+entity,covered,Assessment,,,问诊及精神检查,5,453,220,1,452,1798,812,1,1797,184,82,592,article:6287 | article:12728 | article:4389 | article:15144 | article:10665
+entity,covered,Diagnostic Criterion,,,DSM/ICD诊断标准,4,754,228,714,40,844,289,719,125,77,31,61,article:11397 | article:11802 | article:18150 | article:5627 | article:11567
+entity,covered,Risk,,,自杀等,13,526,329,44,482,1990,1210,44,1946,244,133,881,article:15970 | article:6287 | article:11027 | article:3105 | article:12728
+entity,covered,Examination,,,MRI、EEG等,10,992,395,3,989,3699,1526,4,3695,416,185,1131,article:17756 | article:15970 | article:11027 | article:12728 | article:7807
+entity,covered,Patient,,,患者背景,6,671,459,0,671,2678,1839,0,2678,279,204,1380,article:16029 | article:15970 | article:6287 | article:3105 | article:12728
+entity,covered,Assessment Scale,,,PHQ-9等,11,1629,540,4,1625,6837,2099,4,6833,818,237,1559,article:17756 | article:6192 | article:3892 | article:12728 | article:7807
+entity,covered,Medication,,,药物,7,1434,607,2,1432,5743,2318,2,5741,621,263,1711,article:17756 | article:11027 | article:7807 | article:15144 | article:16483
+entity,covered,Evidence,,,RCT等,17,671,671,0,671,2593,2567,0,2593,284,284,1896,article:17756 | article:15970 | article:6192 | article:3892 | article:4389
+entity,covered,Assessment Dimension,,,与疾病相关的、量表所测量的抽象临床构念、复合表型，如躯体、精神生活质量等,18,2712,805,0,2712,11089,3100,0,11089,1217,338,2295,article:15970 | article:11027 | article:6192 | article:3105 | article:12728
+entity,covered,Treatment,,,心理治疗等,8,2258,862,0,2258,8578,3363,0,8578,1020,385,2501,article:16029 | article:15970 | article:6192 | article:3105 | article:3892
+entity,covered,Symptom,,,所有症状统一建模,3,7872,1438,3290,4582,20854,4562,3326,17528,2310,502,3124,article:17756 | article:16029 | article:11027 | article:6192 | article:3892
+entity,covered,Disease,,,疾病主体,2,7210,1917,4268,2942,15752,5609,4310,11442,1809,627,3692,article:17756 | article:16029 | article:15970 | article:6287 | article:11027
+property,property_absent_in_pool,Disease,Patient,,,2,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Medication,Pregnancy,,,7,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Medication,Lactation,,,7,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Treatment Plan,Recommendation Level,,,9,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Etiology,Patient,,,12,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Predisposing Factor,Predisposing Type,,,14,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Predisposing Factor,Description,,,14,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Predisposing Factor,Evidence,,,14,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Predisposing Factor,Source,,,14,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Predisposing Factor,Population,,,14,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Communication Strategy,Contraindication,,,15,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Communication Strategy,Stage,,,15,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Evidence,PMID,,,17,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Assessment Dimension,Associated Symptom Set,,,18,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Prognosis,Prognosis type,,,19,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Prognosis,Outcome description,,,19,,,,,0,0,0,0,0,0,,
+property,property_absent_in_pool,Prognosis,Time horizon,,,19,,,,,0,0,0,0,0,0,,
+property,property_outside_stage_contract,Medication,ATC Code,,,7,,,,,1,1,0,1,0,0,,
+property,property_outside_stage_contract,Treatment,Contraindication,,,8,,,,,1,1,0,1,1,1,,
+property,property_outside_stage_contract,Communication Strategy,Family Support,,,15,,,,,1,1,0,1,0,0,,
+property,property_outside_stage_contract,Evidence,Journal,,,17,,,,,1,1,0,1,1,1,,
+property,property_outside_stage_contract,Assessment Dimension,Reference,,,18,,,,,1,1,0,1,0,0,,
+property,property_outside_stage_contract,Patient,Trauma,,,6,,,,,2,2,0,2,0,0,,
+property,property_outside_stage_contract,Medication,Drug Interaction,,,7,,,,,2,2,0,2,0,0,,
+property,property_outside_stage_contract,Risk,Protective Factors,,,13,,,,,2,2,0,2,0,0,,
+property,property_outside_stage_contract,Assessment,Follow-up Question,,,5,,,,,3,3,0,3,0,0,,
+property,property_outside_stage_contract,Diagnostic Criterion,Criterion ID,,,4,,,,,14,4,1,13,6,2,,
+property,property_outside_stage_contract,Patient,Family History,,,6,,,,,5,4,0,5,0,0,,
+property,property_outside_stage_contract,Guideline,Version,,,16,,,,,4,4,0,4,0,0,,
+property,property_outside_stage_contract,Symptom,Risk Factor,,,3,,,,,6,5,0,6,0,0,,
+property,property_outside_stage_contract,Assessment,Trigger,,,5,,,,,6,5,0,6,0,0,,
+property,property_outside_stage_contract,Medication,Metabolism,,,7,,,,,5,5,0,5,0,0,,
+property,property_outside_stage_contract,Treatment Plan,Disease Stage,,,9,,,,,8,5,0,8,6,4,,
+property,property_outside_stage_contract,Etiology,Evidence,,,12,,,,,12,5,0,12,2,1,,
+property,property_outside_stage_contract,Diagnostic Criterion,Logic,,,4,,,,,18,6,14,4,0,0,,
+property,property_outside_stage_contract,Patient,Education,,,6,,,,,6,6,0,6,1,1,,
+property,property_outside_stage_contract,Patient,Marriage,,,6,,,,,6,6,0,6,1,1,,
+property,property_outside_stage_contract,Communication Strategy,Scenario,,,15,,,,,10,6,0,10,1,1,,
+property,property_outside_stage_contract,Disease,DSM-5 Mapping,,,2,,,,,8,7,0,8,2,2,,
+property,property_outside_stage_contract,Medication,Contraindication,,,7,,,,,8,7,0,8,1,1,,
+property,property_outside_stage_contract,Risk,Alert Trigger Condition,,,13,,,,,9,8,0,9,2,1,,
+property,property_outside_stage_contract,Evidence,GRADE,,,17,,,,,8,8,0,8,1,1,,
+property,property_outside_stage_contract,Communication Strategy,Target Population,,,15,,,,,9,9,0,9,0,0,,
+property,property_outside_stage_contract,Patient,Substance Use,,,6,,,,,11,10,0,11,1,1,,
+property,property_outside_stage_contract,Assessment Dimension,Measurable,,,18,,,,,16,11,0,16,8,3,,
+property,property_outside_stage_contract,Disease,Severity,,,2,,,,,30,13,26,4,40,5,,
+property,property_outside_stage_contract,Diagnostic Criterion,Threshold,,,4,,,,,15,13,3,12,6,3,,
+property,property_outside_stage_contract,Patient,Psychiatric History,,,6,,,,,14,14,0,14,1,1,,
+property,property_outside_stage_contract,Assessment,Question,,,5,,,,,21,16,0,21,2,2,,
+property,property_outside_stage_contract,Communication Strategy,Strategy,,,15,,,,,27,19,0,27,1,1,,
+property,property_outside_stage_contract,Treatment Plan,Evidence,,,9,,,,,23,20,0,23,3,3,,
+property,property_outside_stage_contract,Risk,Risk Level,,,13,,,,,25,22,3,22,6,3,,
+property,property_outside_stage_contract,Guideline,Publication Year,,,16,,,,,32,26,0,32,2,2,,
+property,property_outside_stage_contract,Evidence,Publication Year,,,17,,,,,26,26,0,26,2,2,,
+property,property_outside_stage_contract,Symptom,Severity,,,3,,,,,37,30,3,34,14,8,,
+property,property_outside_stage_contract,Examination,Interpretation,,,10,,,,,44,30,0,44,13,7,,
+property,property_outside_stage_contract,Symptom,Duration,,,3,,,,,38,32,8,30,4,4,,
+property,property_outside_stage_contract,Diagnostic Criterion,Required,,,4,,,,,129,35,123,6,13,5,,
+property,property_outside_stage_contract,Disease,Prognosis,,,2,,,,,37,37,4,33,2,2,,
+property,property_outside_stage_contract,Symptom,Frequency,,,3,,,,,68,38,3,65,6,3,,
+property,property_outside_stage_contract,Disease,Course,,,2,,,,,64,45,47,17,3,3,,
+property,property_outside_stage_contract,Disease,Specifier,,,2,,,,,81,49,78,3,39,6,,
+property,property_outside_stage_contract,Risk,Risk Increase Factors,,,13,,,,,58,50,0,58,5,5,,
+property,property_outside_stage_contract,Patient,Occupation,,,6,,,,,77,56,0,77,3,3,,
+property,property_outside_stage_contract,Diagnostic Criterion,Source,,,4,,,,,91,69,5,86,5,5,,
+property,property_outside_stage_contract,Guideline,Guideline Name,,,16,,,,,86,75,0,86,11,9,,
+property,property_outside_stage_contract,Assessment Dimension,Dimension Type,,,18,,,,,252,86,0,252,33,9,,
+property,property_outside_stage_contract,Guideline,Organization,,,16,,,,,123,99,0,123,16,14,,
+property,property_outside_stage_contract,Treatment,Indication,,,8,,,,,118,114,0,118,22,19,,
+property,property_outside_stage_contract,Treatment Plan,Target Population,,,9,,,,,131,114,0,131,11,11,,
+property,property_outside_stage_contract,Assessment Dimension,Definition,,,18,,,,,255,174,0,255,18,18,,
+property,property_outside_stage_contract,Patient,Sex,,,6,,,,,230,188,0,230,26,20,,
+property,property_outside_stage_contract,Treatment,Mechanism,,,8,,,,,217,199,0,217,22,19,,
+property,property_outside_stage_contract,Assessment Scale,Score Range,,,11,,,,,381,200,0,381,38,20,,
+property,property_outside_stage_contract,Assessment Scale,Cutoff,,,11,,,,,278,208,0,278,50,35,,
+property,property_outside_stage_contract,Symptom,Description,,,3,,,,,320,211,88,232,42,30,,
+property,property_outside_stage_contract,Medication,Evidence,,,7,,,,,287,227,0,287,25,19,,
+property,property_outside_stage_contract,Diagnostic Criterion,Description,,,4,,,,,763,253,660,103,69,28,,
+property,property_outside_stage_contract,Treatment,Evidence,,,8,,,,,319,253,0,319,46,30,,
+property,property_outside_stage_contract,Disease,Epidemiology,,,2,,,,,274,257,8,266,31,27,,
+property,property_outside_stage_contract,Evidence,DOI,,,17,,,,,289,289,0,289,34,34,,
+property,property_outside_stage_contract,Assessment Scale,Interpretation,,,11,,,,,604,291,0,604,70,32,,
+property,property_outside_stage_contract,Etiology,Description,,,12,,,,,651,361,14,637,80,41,,
+property,property_outside_stage_contract,Medication,Administration Route,,,7,,,,,526,366,0,526,81,56,,
+property,property_outside_stage_contract,Etiology,Etiology Type,,,12,,,,,969,430,1,968,103,44,,
+property,property_outside_stage_contract,Treatment Plan,Plan Name,,,9,,,,,639,444,0,639,86,61,,
+property,property_outside_stage_contract,Assessment,Purpose,,,5,,,,,866,498,0,866,71,48,,
+property,property_outside_stage_contract,Medication,Mechanism,,,7,,,,,709,534,0,709,96,65,,
+property,property_outside_stage_contract,Treatment Plan,Description,,,9,,,,,722,548,0,722,88,69,,
+property,property_outside_stage_contract,Examination,Description,,,10,,,,,1039,598,0,1039,119,81,,
+property,property_outside_stage_contract,Disease,ICD-11 Code,,,2,,,,,1844,608,1841,3,209,67,,
+property,property_outside_stage_contract,Examination,Purpose,,,10,,,,,1061,666,0,1061,114,85,,
+property,property_outside_stage_contract,Evidence,Study Type,,,17,,,,,674,668,0,674,76,76,,
+property,property_outside_stage_contract,Patient,Age,,,6,,,,,732,672,0,732,87,82,,
+property,property_outside_stage_contract,Assessment,Assessment Type,,,5,,,,,1464,696,0,1464,135,63,,
+property,property_outside_stage_contract,Risk,Description,,,13,,,,,991,699,11,980,126,76,,
+property,property_outside_stage_contract,Medication,Dose,,,7,,,,,1115,712,0,1115,132,82,,
+property,property_outside_stage_contract,Treatment,Duration,,,8,,,,,1043,782,0,1043,106,80,,
+property,property_outside_stage_contract,Treatment,Frequency,,,8,,,,,1153,880,0,1153,127,99,,
+property,property_outside_stage_contract,Risk,Risk Type,,,13,,,,,1747,1101,12,1735,211,120,,
+property,property_outside_stage_contract,Examination,Test Type,,,10,,,,,3104,1363,2,3102,335,164,,
+property,property_outside_stage_contract,Patient,Special Population,,,6,,,,,2026,1507,0,2026,214,165,,
+property,property_outside_stage_contract,Medication,Generic Name,,,7,,,,,4977,2003,2,4975,521,223,,
+property,property_outside_stage_contract,Assessment Scale,Scale Name,,,11,,,,,6647,2035,4,6643,786,228,,
+property,property_outside_stage_contract,Disease,Definition,,,2,,,,,2594,2298,290,2304,272,233,,
+property,property_outside_stage_contract,Treatment,Description,,,8,,,,,4817,2618,0,4817,620,312,,
+property,property_outside_stage_contract,Treatment,Treatment Type,,,8,,,,,6546,2971,0,6546,779,346,,
+property,property_outside_stage_contract,Assessment Dimension,Name,,,18,,,,,10618,2986,0,10618,1189,328,,
+property,property_outside_stage_contract,Symptom,Name,,,3,,,,,19153,4116,3142,16011,2149,454,,
+relation,P0_annotate,Disease,relapses_to,Disease,复发为,7,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Disease,associated_with_prognosis,Symptom,预后,8,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Disease,associated_with_prognosis,Prognosis,预后,8,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Disease,has_clinical_guideline,Guideline,有相关指南,11,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Symptom,relieved_by,Treatment Plan,缓解,19,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Symptom,associated_with_prognosis,Prognosis,预后,21,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Patient,contraindicated_for,Treatment,治疗禁忌,31,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Patient,contraindicated_for,Treatment Plan,治疗禁忌,31,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Patient,diagnosed_with,Disease,被诊断为,32,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Medication,combined_with,Medication,联合治疗,39,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Medication,combined_with,Treatment Plan,联合治疗,39,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Medication,associated_with_prognosis,Prognosis,预后,40,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Treatment,combined_with,Treatment Plan,联合治疗,41,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Treatment,associated_with_prognosis,Prognosis,预后,47,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Treatment Plan,contraindicated_in,Patient,禁忌,52,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Treatment Plan,combined_with,Treatment Plan,联合治疗,55,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Treatment Plan,associated_with_prognosis,Prognosis,预后,56,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Etiology,associated_with_prognosis,Prognosis,预后,62,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Communication Strategy,avoid_with,Disease,避免用于,65,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Communication Strategy,avoid_with,Patient,避免用于,65,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Guideline,recommends,Communication Strategy,推荐,66,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Guideline,updated_from,Guideline,更新自,68,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Evidence,recommended_by,Guideline,被指南引用,69,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Assessment Dimension,improved_by,Treatment Plan,被治疗改善,71,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Assessment Dimension,improved_by,Treatment,被治疗改善,71,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Assessment Dimension,improved_by,Medication,被治疗改善,71,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Predisposing Factor,increases_probability_of,Disease,提高发生概率,72,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Predisposing Factor,increases_probability_of,Risk,提高发生概率,72,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Predisposing Factor,increases_probability_of,Symptom,提高发生概率,72,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Predisposing Factor,associated_with_prognosis,Prognosis,与预后相关,73,0,0,0,0,0,0,0,0,0,0,0,
+relation,P0_annotate,Predisposing Factor,affects_patient,Patient,作用于患者,74,0,0,0,0,0,0,0,0,0,0,0,
+relation,P1_add_sources,Medication,contraindicated_in,Symptom,禁忌,35,1,1,0,1,1,1,0,1,0,0,0,
+relation,P1_add_sources,Treatment Plan,contraindicated_in,Disease,禁忌,52,5,1,0,5,5,1,0,5,0,0,0,
+relation,P1_add_sources,Treatment Plan,contraindicated_in,Symptom,禁忌,52,1,1,0,1,1,1,0,1,0,0,0,
+relation,P1_add_sources,Treatment Plan,causes_side_effect,Disease,导致副作用,53,1,1,0,1,1,1,0,1,0,0,0,
+relation,P1_add_sources,Risk,requires_action,Medication,需要处理,63,1,1,0,1,1,1,0,1,0,0,0,
+relation,P1_review_pool,Patient,contraindicated_for,Medication,治疗禁忌,31,1,1,0,1,3,2,0,3,0,0,1,article:1106
+relation,P1_review_pool,Medication,contraindicated_in,Patient,禁忌,35,1,1,0,1,3,2,0,3,0,0,1,article:16299
+relation,P1_review_pool,Treatment,contraindicated_in,Patient,禁忌,44,3,1,0,3,4,2,0,4,0,0,1,article:10144
+relation,P1_review_pool,Treatment Plan,causes_side_effect,Symptom,导致副作用,53,7,1,0,7,8,2,0,8,0,0,1,article:14076
+relation,P1_review_pool,Communication Strategy,recommended_for,Patient,推荐用于,64,1,1,0,1,2,2,0,2,0,0,1,article:6418
+relation,P1_review_pool,Guideline,based_on,Evidence,基于证据,67,1,1,0,1,2,2,0,2,0,0,1,article:6655
+relation,P1_review_pool,Risk,requires_action,Treatment Plan,需要处理,63,1,1,0,1,5,3,0,5,0,0,2,article:5859 | article:14532
+relation,P1_review_pool,Patient,recommended,Treatment Plan,推荐治疗,30,4,1,0,4,9,4,0,9,2,2,3,article:4849 | article:2352 | article:9727
+relation,P1_review_pool,Guideline,recommends,Treatment Plan,推荐,66,6,1,0,6,9,4,0,9,0,0,3,article:17689 | article:15847 | article:13223
+relation,P1_review_pool,Guideline,recommends,Examination,推荐,66,1,1,0,1,10,4,0,10,1,1,3,article:6654 | article:9611 | article:18167
+relation,P1_review_pool,Treatment Plan,requires_monitoring_of,Risk,治疗需监测,54,1,1,0,1,10,7,0,10,0,0,6,article:5859 | article:15167 | article:16527 | article:15688 | article:9223
+relation,P1_review_pool,Medication,interacts_with,Medication,药物相互作用,36,2,1,0,2,19,9,0,19,1,1,8,article:11027 | article:36 | article:17227 | article:13573 | article:8681
+relation,P1_review_pool,Symptom,follows,Symptom,继发于,18,2,2,0,2,3,3,0,3,1,1,1,article:1748
+relation,P1_review_pool,Treatment,contraindicated_in,Symptom,禁忌,44,3,2,0,3,5,3,0,5,3,2,1,article:16170
+relation,P1_review_pool,Treatment,causes_side_effect,Disease,导致副作用,45,2,2,0,2,3,3,0,3,0,0,1,article:16439
+relation,P1_review_pool,Communication Strategy,recommended_for,Disease,推荐用于,64,2,2,0,2,5,3,0,5,2,1,1,article:8164
+relation,P1_review_pool,Risk,requires_action,Treatment,需要处理,63,2,2,0,2,4,4,0,4,0,0,2,article:18584 | article:7837
+relation,P1_review_pool,Treatment Plan,requires_monitoring_of,Symptom,治疗需监测,54,7,2,0,7,16,5,0,16,0,0,3,article:10273 | article:7554 | article:15688
+relation,P1_review_pool,Symptom,relieved_by,Medication,缓解,19,3,2,0,3,12,7,0,12,7,3,5,article:16631 | article:7554 | article:5190 | article:7165 | article:16582
+relation,P1_review_pool,Symptom,relieved_by,Treatment,缓解,19,2,2,0,2,11,7,0,11,1,1,5,article:9874 | article:7554 | article:6918 | article:6141 | article:9094
+relation,P1_review_pool,Assessment,triggers_follow_up_question,Assessment,触发追问,24,3,2,0,3,10,8,0,10,1,1,6,article:14509 | article:5353 | article:12748 | article:15659 | article:8584
+relation,P1_review_pool,Medication,contraindicated_in,Disease,禁忌,35,2,2,0,2,17,9,0,17,1,1,7,article:16483 | article:14849 | article:5037 | article:11110 | article:5476
+relation,P1_review_pool,Treatment,requires_monitoring_of,Symptom,治疗需监测,46,2,2,0,2,15,10,0,15,15,8,8,article:12045 | article:5538 | article:8062 | article:1400 | article:16004
+relation,P1_review_pool,Examination,differentiates,Disease,鉴别,58,5,2,0,5,24,11,0,24,0,0,9,article:13938 | article:4586 | article:9222 | article:18312 | article:4525
+relation,P1_review_pool,Guideline,recommends,Medication,推荐,66,3,2,0,3,30,15,0,30,2,2,13,article:6655 | article:7554 | article:521 | article:8339 | article:1571
+relation,P1_review_pool,Disease,associated_with_prognosis,Disease,预后,8,5,2,0,5,22,17,0,22,2,2,15,article:6998 | article:4006 | article:8192 | article:15007 | article:220
+relation,P1_review_pool,Assessment,asks_about,Symptom,询问症状,23,4,2,0,4,62,19,0,62,7,2,17,article:17038 | article:16784 | article:3376 | article:7914 | article:1418
+relation,P1_review_pool,Treatment,causes_side_effect,Symptom,导致副作用,45,7,2,0,7,143,55,0,143,22,7,53,article:12162 | article:1041 | article:590 | article:6735 | article:13528
+relation,P1_review_pool,Treatment,contraindicated_in,Disease,禁忌,44,7,3,0,7,9,4,0,9,1,1,1,article:5330
+relation,P1_review_pool,Assessment,informed_by_patient,Patient,依据患者主诉,27,3,3,0,3,6,6,0,6,1,1,3,article:3989 | article:8504 | article:14505
+relation,P1_review_pool,Guideline,recommends,Assessment Scale,推荐,66,6,3,0,6,9,6,0,9,0,0,3,article:8339 | article:5396 | article:16810
+relation,P1_review_pool,Guideline,recommends,Assessment,推荐,66,3,3,0,3,14,12,0,14,1,1,9,article:13385 | article:6762 | article:8339 | article:15277 | article:5195
+relation,P1_review_pool,Patient,recommended,Medication,推荐治疗,30,5,3,0,5,24,17,0,24,8,5,14,article:16631 | article:36 | article:4686 | article:12015 | article:351
+relation,P1_review_pool,Assessment,triggers_examination,Examination,触发检查,26,5,3,0,5,61,32,0,61,2,2,29,article:4586 | article:4849 | article:15233 | article:17353 | article:16614
+relation,P1_review_pool,Symptom,precedes,Symptom,先于,17,8,4,0,8,55,35,0,55,8,2,31,article:13379 | article:5350 | article:516 | article:11470 | article:11308
+relation,P1_review_pool,Medication,combined_with,Treatment,联合治疗,39,9,4,0,9,50,37,0,50,13,4,33,article:6735 | article:14640 | article:17834 | article:5244 | article:11922
+relation,covered,Treatment,requires_monitoring_of,Risk,治疗需监测,46,10,5,0,10,40,25,0,40,7,5,20,article:5859 | article:2678 | article:331 | article:4974 | article:2584
+relation,covered,Medication,causes_side_effect,Disease,导致副作用,37,6,5,0,6,84,47,0,84,4,3,42,article:7807 | article:13379 | article:4612 | article:16631 | article:10206
+relation,covered,Treatment Plan,requires_monitoring_of,Examination,治疗需监测,54,22,6,0,22,55,19,0,55,6,2,13,article:11699 | article:8660 | article:13443 | article:17072 | article:7554
+relation,covered,Medication,requires_monitoring_of,Symptom,用药需监测,38,18,6,0,18,54,30,0,54,4,3,24,article:1535 | article:16197 | article:16967 | article:8700 | article:3933
+relation,covered,Patient,recommended,Treatment,推荐治疗,30,7,6,0,7,40,34,0,40,6,3,28,article:5894 | article:3080 | article:18025 | article:7795 | article:14717
+relation,covered,Treatment Plan,therapeutically_indicated_for,Symptom,临床治疗适用于,50,14,7,0,14,51,30,0,51,4,3,23,article:14849 | article:8425 | article:15516 | article:9529 | article:5545
+relation,covered,Etiology,contributes_to,Risk,导致,61,13,7,0,13,67,34,0,67,0,0,27,article:17257 | article:18018 | article:2907 | article:9780 | article:11626
+relation,covered,Guideline,recommends,Treatment,推荐,66,10,7,0,10,111,63,0,111,11,9,56,article:1625 | article:13385 | article:8392 | article:17312 | article:18398
+relation,covered,Treatment,requires_monitoring_of,Examination,治疗需监测,46,30,8,0,30,82,33,0,82,9,4,25,article:16936 | article:6828 | article:15766 | article:5485 | article:12050
+relation,covered,Etiology,contributes_to,Symptom,导致,61,18,9,0,18,193,89,0,193,37,12,80,article:11397 | article:1864 | article:10180 | article:18025 | article:12707
+relation,covered,Assessment,assesses_for,Risk,用于评估,22,13,11,0,13,70,55,0,70,5,5,44,article:6287 | article:10665 | article:16688 | article:5800 | article:5614
+relation,covered,Treatment Plan,therapeutically_indicated_for,Disease,临床治疗适用于,50,17,11,0,17,107,82,0,107,18,16,71,article:10273 | article:6410 | article:16645 | article:2907 | article:3672
+relation,covered,Medication,requires_monitoring_of,Examination,用药需监测,38,28,12,0,28,207,92,0,207,35,14,80,article:16688 | article:1535 | article:12279 | article:9033 | article:16197
+relation,covered,Symptom,argues_against,Disease,排除,16,26,13,25,1,27,14,25,2,2,1,1,article:8646
+relation,covered,Medication,requires_monitoring_of,Risk,用药需监测,38,16,13,0,16,80,54,0,80,17,11,41,article:16688 | article:12279 | article:238 | article:9032 | article:18480
+relation,covered,Disease,commonly_affects,Patient,易感于,10,27,20,0,27,190,150,0,190,20,15,130,article:16029 | article:9241 | article:4586 | article:17213 | article:4056
+relation,covered,Patient,has_risk,Risk,存在风险,29,25,21,0,25,204,157,0,204,22,12,136,article:3105 | article:15144 | article:13379 | article:9963 | article:4586
+relation,covered,Disease,predisposes_to,Disease,增加...的易感性,5,50,23,0,50,209,120,0,209,29,15,97,article:1724 | article:5894 | article:4369 | article:14547 | article:10501
+relation,covered,Treatment Plan,investigational_treatment_for,Symptom,试验性用于,51,34,24,0,34,179,117,0,179,28,16,93,article:10273 | article:11460 | article:17401 | article:9425 | article:15881
+relation,covered,Disease,progresses_to,Disease,进展为,6,37,28,24,13,158,115,24,134,21,16,87,article:12744 | article:13938 | article:15217 | article:3080 | article:7694
+relation,covered,Assessment,triggers_scale,Assessment Scale,触发量表,25,74,28,0,74,351,140,0,351,27,13,112,article:10665 | article:11368 | article:4478 | article:4586 | article:15233
+relation,covered,Treatment Plan,consists_of_medication,Medication,包含药物,48,50,29,0,50,269,135,0,269,34,21,106,article:11842 | article:10273 | article:11699 | article:6410 | article:17401
+relation,covered,Examination,supports_diagnosis_of,Disease,支持诊断,57,47,31,3,44,246,154,4,242,31,19,123,article:17756 | article:7807 | article:5604 | article:13938 | article:7130
+relation,covered,Treatment,combined_with,Treatment,联合治疗,41,80,35,0,80,387,166,0,387,46,24,131,article:16558 | article:7795 | article:15881 | article:4848 | article:11351
+relation,covered,Assessment,assesses_for,Symptom,用于评估,22,70,39,0,70,387,219,0,387,21,13,180,article:12728 | article:10665 | article:11368 | article:5785 | article:18105
+relation,covered,Symptom,supports_Diagnostic Criterion_of,Diagnostic Criterion,支持诊断标准,14,206,43,191,15,279,58,191,88,23,8,15,article:6329 | article:9819 | article:18452 | article:9313 | article:12120
+relation,covered,Medication,therapeutically_indicated_for,Symptom,临床治疗适用于,33,67,43,0,67,596,306,0,596,54,30,263,article:16483 | article:10273 | article:13379 | article:5760 | article:17128
+relation,covered,Symptom,suggests,Disease,提示,15,211,44,195,16,303,84,195,108,45,8,40,article:4369 | article:5350 | article:724 | article:5785 | article:18050
+relation,covered,Medication,causes_side_effect,Symptom,导致副作用,37,169,47,0,169,1392,391,0,1392,160,38,344,article:11027 | article:338 | article:15241 | article:13379 | article:4612
+relation,covered,Treatment Plan,investigational_treatment_for,Disease,试验性用于,51,59,49,0,59,389,286,0,389,49,38,237,article:11842 | article:10273 | article:14466 | article:10781 | article:9587
+relation,covered,Symptom,has_subsymptom,Symptom,表现为,20,125,49,5,120,858,287,5,853,85,29,238,article:7807 | article:11293 | article:338 | article:688 | article:11201
+relation,covered,Medication,investigational_treatment_for,Symptom,试验性用于,34,89,58,0,89,614,366,0,614,68,38,308,article:11027 | article:16568 | article:13941 | article:11602 | article:1535
+relation,covered,Assessment,assesses_for,Disease,用于评估,22,83,60,1,82,583,381,1,582,82,44,321,article:12728 | article:4389 | article:8811 | article:10735 | article:18503
+relation,covered,Treatment Plan,consists_of_treatment,Treatment,包含非药物,49,155,68,0,155,842,376,0,842,109,47,308,article:3105 | article:11842 | article:10273 | article:10781 | article:9587
+relation,covered,Disease,co_occurs_with,Disease,共病,4,133,74,0,133,714,416,0,714,70,46,342,article:11027 | article:6192 | article:8336 | article:11802 | article:17745
+relation,covered,Patient,presents_with,Symptom,出现症状,28,133,74,0,133,797,462,0,797,107,61,388,article:12728 | article:7807 | article:15914 | article:16568 | article:4874
+relation,covered,Treatment,therapeutically_indicated_for,Symptom,临床治疗适用于,42,164,77,0,164,880,464,0,880,105,52,387,article:3892 | article:8048 | article:15914 | article:4874 | article:14466
+relation,covered,Disease,associated_with_risk,Risk,相关风险,9,194,111,35,159,939,557,35,904,104,59,446,article:432 | article:3105 | article:15144 | article:338 | article:1724
+relation,covered,Medication,therapeutically_indicated_for,Disease,临床治疗适用于,33,187,113,0,187,1222,696,0,1222,143,76,583,article:11293 | article:9241 | article:10273 | article:15241 | article:13941
+relation,covered,Etiology,contributes_to,Disease,导致,61,202,114,72,130,933,449,72,861,97,42,335,article:3105 | article:7807 | article:11368 | article:11802 | article:4369
+relation,covered,Treatment,therapeutically_indicated_for,Disease,临床治疗适用于,42,193,122,0,193,1407,829,0,1407,156,100,707,article:3892 | article:7807 | article:8811 | article:5714 | article:10402
+relation,covered,Medication,investigational_treatment_for,Disease,试验性用于,34,207,138,0,207,1271,840,0,1271,126,86,702,article:17756 | article:432 | article:5604 | article:10273 | article:15102
+relation,covered,Assessment Scale,measures,Assessment Dimension,测量某维度/指标,60,347,147,0,347,2531,930,0,2531,312,117,783,article:12728 | article:15144 | article:16483 | article:12536 | article:11293
+relation,covered,Treatment,investigational_treatment_for,Symptom,试验性用于,43,281,155,0,281,1536,863,0,1536,186,110,708,article:16036 | article:12728 | article:15144 | article:12277 | article:1724
+relation,covered,Assessment Scale,evaluates,Symptom,评估疾病/症状,59,323,160,0,323,1828,898,0,1828,212,105,738,article:3892 | article:16483 | article:12536 | article:5604 | article:4399
+relation,covered,Assessment Scale,evaluates,Disease,评估疾病/症状,59,252,162,4,248,1627,939,4,1623,186,107,777,article:17756 | article:3892 | article:4399 | article:8811 | article:9963
+relation,covered,Assessment Dimension,associated_with,Disease,是疾病的相关特征,70,416,166,0,416,2617,1017,0,2617,292,112,851,article:15970 | article:6192 | article:15144 | article:16483 | article:11293
+relation,covered,Diagnostic Criterion,required_for,Disease,诊断标准,12,743,220,715,28,823,275,715,108,73,30,55,article:11397 | article:11802 | article:18150 | article:5627 | article:11567
+relation,covered,Disease,subtype_of,Disease,亚型,2,829,242,697,132,1499,636,697,802,184,68,394,article:17756 | article:7807 | article:11397 | article:11802 | article:4275
+relation,covered,Treatment,investigational_treatment_for,Disease,试验性用于,43,367,249,0,367,2278,1483,0,2278,274,179,1234,article:16029 | article:432 | article:4389 | article:11293 | article:11842
+relation,covered,Disease,differentiates_from,Disease,鉴别诊断,3,1519,290,1514,5,1560,308,1535,25,181,28,18,article:16631 | article:5703 | article:7281 | article:3839 | article:13902
+relation,covered,Symptom,is_symptom_of,Disease,症状,13,3820,716,2653,1167,10123,2903,2689,7434,1030,332,2187,article:17756 | article:11027 | article:432 | article:16036 | article:3892

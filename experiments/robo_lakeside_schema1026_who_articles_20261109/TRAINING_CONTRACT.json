@@ -1,0 +1,36 @@
+{
+  "host": "robo-lakeside",
+  "remote_run": "/home/lakeside/Documents/Qwen/MedicalNER-Qwen3/experiments/robo_lakeside_schema1026_who_articles_20261109",
+  "environment": "/home/lakeside/Documents/Qwen/.venv",
+  "model": "/home/lakeside/Documents/Qwen/models/Qwen3-8B",
+  "outputs": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_who_articles_20261109",
+  "train_file": "data/train_balanced_8k.json",
+  "train_sha256": "559db6403c29d7a5d1fb09faf5d679e2544b25bcb724c91f1e7a6aa472f5be8a",
+  "dev_file": "data/dev_balanced_8k.json",
+  "dev_sha256": "628754c273d157b7db3798917d312600cfd0747080993d3b2f8ea8dfbb8aba45",
+  "smoke_file": "data/smoke_longest_8k.json",
+  "smoke_sha256": "e85d25755c654921f75d512f4963742e667ea16fc3d0767e125e40e7029f5250",
+  "train_counts": {
+    "who": 1344,
+    "articles": 1344,
+    "total": 2688,
+    "who_target_tokens": 748281,
+    "article_target_tokens": 1163074
+  },
+  "dev_counts": {
+    "who": 147,
+    "articles": 147,
+    "total": 294,
+    "who_target_tokens": 80908,
+    "article_target_tokens": 136339
+  },
+  "schema": "medical-kg-extraction-v3.2.0",
+  "cutoff_len": 8192,
+  "epochs": 3,
+  "effective_global_batch": 16,
+  "cuda_visible_devices": "0,1",
+  "config_sha256": {
+    "train_balanced_8k.yaml": "ec6fe0bf552fa0d29e45ff3ba085c465f4c2705f286a5b9fb64a3bfc2fcfa072",
+    "smoke_longest_8k.yaml": "08beb48ee8d493b675d10ecdc646169417fb6f320812ec75f08e8e372704a80c"
+  }
+}

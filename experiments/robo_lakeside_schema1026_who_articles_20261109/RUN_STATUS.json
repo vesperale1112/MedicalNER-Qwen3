@@ -1,0 +1,115 @@
+{
+  "observed_at": "2026-11-09T19:12:36.851050+08:00",
+  "status": "training_resumed",
+  "train_pid": 3996774,
+  "latest_training_log": {
+    "current_steps": 253,
+    "total_steps": 504,
+    "loss": 0.045,
+    "lr": 2.713342218697598e-05,
+    "epoch": 1.505952380952381,
+    "percentage": 50.2,
+    "elapsed_time": "0:01:04",
+    "remaining_time": "0:01:03",
+    "throughput": 244173.8,
+    "total_tokens": 15722632
+  },
+  "contract": {
+    "host": "robo-lakeside",
+    "remote_run": "/home/lakeside/Documents/Qwen/MedicalNER-Qwen3/experiments/robo_lakeside_schema1026_who_articles_20261109",
+    "environment": "/home/lakeside/Documents/Qwen/.venv",
+    "model": "/home/lakeside/Documents/Qwen/models/Qwen3-8B",
+    "outputs": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_who_articles_20261109",
+    "train_file": "data/train_balanced_8k.json",
+    "train_sha256": "559db6403c29d7a5d1fb09faf5d679e2544b25bcb724c91f1e7a6aa472f5be8a",
+    "dev_file": "data/dev_balanced_8k.json",
+    "dev_sha256": "628754c273d157b7db3798917d312600cfd0747080993d3b2f8ea8dfbb8aba45",
+    "smoke_file": "data/smoke_longest_8k.json",
+    "smoke_sha256": "e85d25755c654921f75d512f4963742e667ea16fc3d0767e125e40e7029f5250",
+    "train_counts": {
+      "who": 1344,
+      "articles": 1344,
+      "total": 2688,
+      "who_target_tokens": 748281,
+      "article_target_tokens": 1163074
+    },
+    "dev_counts": {
+      "who": 147,
+      "articles": 147,
+      "total": 294,
+      "who_target_tokens": 80908,
+      "article_target_tokens": 136339
+    },
+    "schema": "medical-kg-extraction-v3.2.0",
+    "cutoff_len": 8192,
+    "epochs": 3,
+    "effective_global_batch": 16,
+    "cuda_visible_devices": "0,1",
+    "config_sha256": {
+      "train_balanced_8k.yaml": "ec6fe0bf552fa0d29e45ff3ba085c465f4c2705f286a5b9fb64a3bfc2fcfa072",
+      "smoke_longest_8k.yaml": "08beb48ee8d493b675d10ecdc646169417fb6f320812ec75f08e8e372704a80c"
+    }
+  },
+  "smoke_check": {
+    "kind": "smoke",
+    "samples": 4,
+    "max_input_tokens": 8163,
+    "all_cached_graph_targets_match_frozen_data": true,
+    "truncated_json_targets": 0
+  },
+  "formal_target_check": {
+    "kind": "train",
+    "samples": 2688,
+    "max_input_tokens": 8025,
+    "all_cached_graph_targets_match_frozen_data": true,
+    "truncated_json_targets": 0
+  },
+  "config_files": {
+    "configs/smoke_longest_8k.yaml": "08beb48ee8d493b675d10ecdc646169417fb6f320812ec75f08e8e372704a80c",
+    "configs/train_balanced_8k.yaml": "ec6fe0bf552fa0d29e45ff3ba085c465f4c2705f286a5b9fb64a3bfc2fcfa072"
+  },
+  "script_files": {
+    "scripts/audit_alignment.py": "93854203c3038b005499ef25c65e791a88a530ce2dd51248971b5f025ccbae9b",
+    "scripts/balance_and_audit.py": "ecedb57e69644aec0ee23f4ba4dd7303969bfd08b295f65333b7268dbe66a253",
+    "scripts/build_combined.py": "4aa37108e9af6a3e33a0268c8f6f8e0dba8be3193e907f79a75414877236d98e",
+    "scripts/comparison_common.py": "afdad1f2a2a207f84fca80974aa20453627a14d829502ba49ab796b91aa32523",
+    "scripts/finish_pipeline.sh": "2de77966a3b5457997aa63ba4e45e839fbf24e3c509eb891c5fc671ecebabac6",
+    "scripts/finish_training_and_evaluate.py": "50fe27e186fa8d0357946c5116d9f1701328150160d2e1d8ecc4918c88c69f47",
+    "scripts/halfway_controller.py": "59b598d98eb74b78bf1f9a607612eb744b0251e79795f92797285b87392a8202",
+    "scripts/infer_comparison.py": "703a539a4c4034ca66340c5501d6556842aee1ef3fa16a132cf5cef41fe126c4",
+    "scripts/infer_final.py": "a3014e95a2dee254a8e61ce8f6be356c8e01e13529f65ef1aaecfea1c91ef27d",
+    "scripts/make_training_configs.py": "0941f90faa397b198d9d7b837ab662cc49c176f5ccd4f94afcc9a5e94083669b",
+    "scripts/post_train_sanity.py": "63e07b8a7e8a6eadccca9e734a6f1028ef20eef0b457228041363e4e62b402aa",
+    "scripts/prepare_comparison.py": "78d4b2e5ee856c17ae5db990f5a8d2fdad04427f9cd5ea2dd6cd15eff960b0db",
+    "scripts/prepare_final_evaluation.py": "7331490a8e321130f2b9ebcc79544deeebe19780a050f9f234e61be6668ad646",
+    "scripts/resume_after_halfway.sh": "f5dec4316e4c8d185d5adde0a8bfc260e96db6e3c42bf7989b227094f4b50d0f",
+    "scripts/run_comparison.py": "07c5a4be1d5282503b23b36b51d5b21b803dbe906b221152af5548e2e925248b",
+    "scripts/run_final_evaluation.py": "2a1825d95e707189e9ea6d4ab7b4794feca5609960a9f6987d566aacd7116fe0",
+    "scripts/run_length_audit.sh": "cb41adcdb606cd07bc76e10209b4484236cc27cef2565de443c8dc8c8abee1c3",
+    "scripts/run_training.sh": "1bc09101a946cd36b776d850de76222ac48f47ad687e01f702637a2e735b8667",
+    "scripts/score_comparison.py": "905a7071d1bbca0f8d67753dfe97ab0387ace0b4f4ecdcc72396f58130b03126",
+    "scripts/score_final.py": "2b2a69888e22573d2dcc21a17df41cc1e269daaa511ea3c81898dc9a7abd44ec",
+    "scripts/test_combined.py": "4528557a7e8d7963c5c77cade3fb9b67d84956286765456bcdb7db66daad5d92",
+    "scripts/test_comparison.py": "f83cad0279e5c43d7454b05bd26da231e66179a4fe5b8e43bfd227157faa84cb",
+    "scripts/verify_tokenized_targets.py": "7253d9cab5ecf5f584c9125cd1011a75e8111f04b328f2a16c19f340933c35ba",
+    "scripts/watch_halfway.sh": "cf108f1888ee1f1b43262a7b336ad6e760d05b57a825c3861a59939ff7da1e41"
+  },
+  "training_log": "/home/lakeside/Documents/Qwen/MedicalNER-Qwen3/experiments/robo_lakeside_schema1026_who_articles_20261109/logs/resume_train.log",
+  "trainer_log": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1026_who_articles_20261109/qlora_balanced_8k/trainer_log.jsonl",
+  "post_train_check_scheduled": true,
+  "training_status": "running_resumed",
+  "initial_train_pid": 3763574,
+  "workflow": {
+    "status": "training_resumed",
+    "updated_at": "2026-11-09T19:11:47.400023+08:00",
+    "training_pid": 3996774,
+    "resumed_from_step": 250,
+    "target_steps": 504,
+    "latest_training_log": "{\"current_steps\": 250, \"total_steps\": 504, \"eval_loss\": 0.060726385563611984, \"epoch\": 1.4880952380952381, \"percentage\": 49.6, \"elapsed_time\": \"1:37:40\", \"remaining_time\": \"1:39:14\", \"throughput\": 2651.16, \"total_tokens\": 15536912}"
+  },
+  "workflow_controller_pid": 3978557,
+  "report_deadline": "2026-11-10 evening Asia/Taipei",
+  "requested_finish_training_today": true,
+  "final_inference_cases": 294,
+  "post_train_check_scope": "all 294 balanced development examples plus matched 48-case three-model comparison"
+}

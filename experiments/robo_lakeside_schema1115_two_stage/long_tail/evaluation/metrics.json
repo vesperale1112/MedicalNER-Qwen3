@@ -1,0 +1,240 @@
+{
+  "status": "complete",
+  "cases": 96,
+  "case_sha256": "16e91bf8ce907b5c5a72d3f3b68223e11e44732f915fc4b987513cc1c2589c9d",
+  "weights_sha256": {
+    "relations": "3ba58e261ac97db57e40143f3975759c6113c5b0bb1c48265e5f9b9b2f48e8ca",
+    "entities": "16c1c5aca7ef2160928ced8e1b6f84b6967aee73a4962f1bebbb1901ce3a3843"
+  },
+  "benchmark": {
+    "1026": {
+      "development": {
+        "raw_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 302,
+            "fp": 3238,
+            "fn": 425,
+            "precision": 0.08531073446327683,
+            "recall": 0.4154057771664374,
+            "f1": 0.14155144129364894
+          },
+          "relation": {
+            "tp": 43,
+            "fp": 263,
+            "fn": 384,
+            "precision": 0.14052287581699346,
+            "recall": 0.10070257611241218,
+            "f1": 0.11732605729877217
+          },
+          "entity_complete": 52,
+          "relation_complete": 27
+        },
+        "filtered_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 302,
+            "fp": 199,
+            "fn": 425,
+            "precision": 0.6027944111776448,
+            "recall": 0.4154057771664374,
+            "f1": 0.49185667752442996
+          },
+          "relation": {
+            "tp": 41,
+            "fp": 70,
+            "fn": 386,
+            "precision": 0.36936936936936937,
+            "recall": 0.09601873536299765,
+            "f1": 0.1524163568773234
+          },
+          "entity_complete": 52,
+          "relation_complete": 27
+        }
+      },
+      "manual20": {
+        "raw_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 100,
+            "fp": 483,
+            "fn": 55,
+            "precision": 0.17152658662092624,
+            "recall": 0.6451612903225806,
+            "f1": 0.27100271002710025
+          },
+          "relation": {
+            "tp": 11,
+            "fp": 122,
+            "fn": 81,
+            "precision": 0.08270676691729323,
+            "recall": 0.11956521739130435,
+            "f1": 0.09777777777777778
+          },
+          "entity_complete": 19,
+          "relation_complete": 16
+        },
+        "filtered_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 98,
+            "fp": 136,
+            "fn": 57,
+            "precision": 0.4188034188034188,
+            "recall": 0.632258064516129,
+            "f1": 0.5038560411311054
+          },
+          "relation": {
+            "tp": 11,
+            "fp": 86,
+            "fn": 81,
+            "precision": 0.1134020618556701,
+            "recall": 0.11956521739130435,
+            "f1": 0.1164021164021164
+          },
+          "entity_complete": 19,
+          "relation_complete": 16
+        }
+      }
+    },
+    "1115": {
+      "development": {
+        "raw_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 3492,
+            "fn": 410,
+            "precision": 0.08322394329220267,
+            "recall": 0.4360385144429161,
+            "f1": 0.13977072310405644
+          },
+          "relation": {
+            "tp": 34,
+            "fp": 350,
+            "fn": 393,
+            "precision": 0.08854166666666667,
+            "recall": 0.07962529274004684,
+            "f1": 0.08384710234278668
+          },
+          "entity_complete": 53,
+          "relation_complete": 26
+        },
+        "filtered_graph": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 211,
+            "fn": 410,
+            "precision": 0.6003787878787878,
+            "recall": 0.4360385144429161,
+            "f1": 0.5051792828685259
+          },
+          "relation": {
+            "tp": 33,
+            "fp": 76,
+            "fn": 394,
+            "precision": 0.30275229357798167,
+            "recall": 0.07728337236533958,
+            "f1": 0.12313432835820895
+          },
+          "entity_complete": 53,
+          "relation_complete": 26
+        }
+      },
+      "manual20": {
+        "raw_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 88,
+            "fp": 743,
+            "fn": 67,
+            "precision": 0.10589651022864019,
+            "recall": 0.567741935483871,
+            "f1": 0.17849898580121704
+          },
+          "relation": {
+            "tp": 5,
+            "fp": 155,
+            "fn": 87,
+            "precision": 0.03125,
+            "recall": 0.05434782608695652,
+            "f1": 0.03968253968253968
+          },
+          "entity_complete": 18,
+          "relation_complete": 10
+        },
+        "filtered_graph": {
+          "n": 20,
+          "entity": {
+            "tp": 86,
+            "fp": 142,
+            "fn": 69,
+            "precision": 0.37719298245614036,
+            "recall": 0.5548387096774193,
+            "f1": 0.4490861618798956
+          },
+          "relation": {
+            "tp": 5,
+            "fp": 48,
+            "fn": 87,
+            "precision": 0.09433962264150944,
+            "recall": 0.05434782608695652,
+            "f1": 0.06896551724137931
+          },
+          "entity_complete": 18,
+          "relation_complete": 10
+        }
+      }
+    }
+  },
+  "focus1115": {
+    "live": {
+      "n": 12,
+      "entity": {
+        "tp": 18,
+        "fp": 2,
+        "fn": 10,
+        "precision": 0.9,
+        "recall": 0.6428571428571429,
+        "f1": 0.75
+      },
+      "relation": {
+        "tp": 5,
+        "fp": 3,
+        "fn": 10,
+        "precision": 0.625,
+        "recall": 0.3333333333333333,
+        "f1": 0.43478260869565216
+      },
+      "entity_complete": 12,
+      "relation_complete": 8,
+      "signatures_found": 3,
+      "signatures_expected": 9
+    },
+    "oracle": {
+      "n": 12,
+      "entity": {
+        "tp": 28,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "relation": {
+        "tp": 14,
+        "fp": 2,
+        "fn": 1,
+        "precision": 0.875,
+        "recall": 0.9333333333333333,
+        "f1": 0.9032258064516129
+      },
+      "entity_complete": 12,
+      "relation_complete": 12,
+      "signatures_found": 8,
+      "signatures_expected": 9
+    }
+  },
+  "external_api_requests": 0
+}

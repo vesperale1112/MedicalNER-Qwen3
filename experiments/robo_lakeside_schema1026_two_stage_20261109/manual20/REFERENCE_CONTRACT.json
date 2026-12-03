@@ -1,0 +1,131 @@
+{
+  "articles": 20,
+  "annotators": [
+    "DHY",
+    "标注员",
+    "尤雅"
+  ],
+  "source_files_sha256": {
+    "DHY": "271023bb97acbd920be9176a369136e2ac70bc3fdb68abbd67bb91c004fe965c",
+    "标注员": "7020b3d091088226bcb97b1f7e01f5a7eaeaf08951dc0b7ed1b67c7d05d24047",
+    "尤雅": "eb07f89c7b0b12bcbe51c2d6436b92e8bb236fe94e8a32bb418af63616fac312"
+  },
+  "reference_sha256": "44e6fcbbd2e99046872e3f1011260e9134929d97ec4a88d44d45005c5c4d966e",
+  "formulas": {
+    "intersection_all": "A ∩ B ∩ C",
+    "union_pairwise_intersections": "(A ∩ B) ∪ (A ∩ C) ∪ (B ∩ C), supported by at least two annotators",
+    "union_all": "A ∪ B ∪ C"
+  },
+  "entity_identity": "literal label plus NFKC/casefold/whitespace-normalized complete name; properties remain in original graphs and are outside entity-set consensus; no fuzzy clinical synonym merging",
+  "relation_identity": "directed semantic endpoint keys plus literal relation label; evidence wording is separate from edge consensus",
+  "aggregation": "compute sets independently within each of the same 20 papers, then micro aggregate",
+  "counts": {
+    "native": {
+      "intersection_all:entities": 96,
+      "intersection_all:relations": 33,
+      "intersection_all:outside_current_schema": 5,
+      "union_pairwise_intersections:entities": 155,
+      "union_pairwise_intersections:relations": 89,
+      "union_pairwise_intersections:outside_current_schema": 33,
+      "union_all:entities": 256,
+      "union_all:relations": 290,
+      "union_all:outside_current_schema": 132
+    },
+    "schema_aligned": {
+      "intersection_all:entities": 96,
+      "intersection_all:relations": 36,
+      "intersection_all:outside_current_schema": 4,
+      "union_pairwise_intersections:entities": 155,
+      "union_pairwise_intersections:relations": 92,
+      "union_pairwise_intersections:outside_current_schema": 22,
+      "union_all:entities": 256,
+      "union_all:relations": 284,
+      "union_all:outside_current_schema": 72
+    }
+  },
+  "schema_aligned_unmapped_signatures": [
+    {
+      "signature": [
+        "Assessment Scale",
+        "measures",
+        "Symptom"
+      ],
+      "count": 28
+    },
+    {
+      "signature": [
+        "Medication",
+        "recommended_for",
+        "Disease"
+      ],
+      "count": 24
+    },
+    {
+      "signature": [
+        "Assessment Scale",
+        "measures",
+        "Disease"
+      ],
+      "count": 7
+    },
+    {
+      "signature": [
+        "Treatment Plan",
+        "applicable_to",
+        "Disease"
+      ],
+      "count": 5
+    },
+    {
+      "signature": [
+        "Medication",
+        "first_line_for",
+        "Disease"
+      ],
+      "count": 3
+    },
+    {
+      "signature": [
+        "Symptom",
+        "part_of",
+        "Symptom"
+      ],
+      "count": 2
+    },
+    {
+      "signature": [
+        "Treatment",
+        "supported_by_evidence",
+        "Evidence"
+      ],
+      "count": 1
+    },
+    {
+      "signature": [
+        "Examination",
+        "confirms",
+        "Disease"
+      ],
+      "count": 1
+    },
+    {
+      "signature": [
+        "Disease",
+        "recommended_treatment_plan",
+        "Treatment Plan"
+      ],
+      "count": 1
+    }
+  ],
+  "reference_policy": "All three exports retained as explicitly requested, including the export marked in_progress. Native and conservative alias-aligned reference sets both saved; unmapped edges remain in full denominators. No clinical direction or indication is guessed.",
+  "old_schema_source": {
+    "source": "schemas/v3.0.0/final_schema.xlsx",
+    "interpretation": {
+      "relations": "按Target（最终推断）列区分关系和属性；有节点类型Target的条目可建关系。",
+      "sources": "采用Excel中明确填写的Source修正建议。",
+      "names": "保留Relation列原名，不自动采用重命名建议。",
+      "status": "保留原表的需复核、暂缓等标记，不据此自动删去有明确Target的关系。"
+    }
+  },
+  "current_schema_version": "medical-kg-extraction-v3.2.0"
+}

@@ -1,0 +1,21 @@
+# Isolated environment requirements for Qwen3.5-9B (Python 3.11 + PyTorch 2.9.1+cu128)
+transformers>=5.2.0
+accelerate>=1.5.0
+peft>=0.18.0
+safetensors>=0.7.0
+datasets>=3.0.0
+sentencepiece>=0.2.0
+protobuf>=5.0.0
+tiktoken>=0.9.0
+einops>=0.8.0
+bitsandbytes>=0.49.0
+liger-kernel>=0.5.10
+flash-linear-attention>=0.4.2
+huggingface-hub>=1.0.0
+modelscope>=1.25.0
+requests>=2.32.0
+tqdm>=4.67.0
+scipy>=1.14.0
+numpy>=1.26.0
+pillow>=11.0.0
+pytest>=8.0.0

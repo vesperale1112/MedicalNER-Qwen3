@@ -1,0 +1,60 @@
+{
+  "status": "complete",
+  "smoke": {
+    "relations": {
+      "output": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/smoke_relations",
+      "receipt": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/smoke_relations/training_manifest.json",
+      "weights_sha256": "b589e3c4cf86c16e49f5e92a0c5f1e913ba8e119ccacfe6133dc775e60084f7e",
+      "global_step": 2,
+      "metrics": {
+        "epoch": 1.0,
+        "train_loss": 0.17700004391372204,
+        "train_runtime": 8.9138,
+        "train_samples_per_second": 0.224,
+        "train_steps_per_second": 0.224
+      }
+    },
+    "entities": {
+      "output": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/smoke_entities",
+      "receipt": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/smoke_entities/training_manifest.json",
+      "weights_sha256": "ff5ec4c4a663ddcf949c7acc3c8f1a784391b720f6497b8e88aabcc338f256a8",
+      "global_step": 2,
+      "metrics": {
+        "epoch": 1.0,
+        "train_loss": 0.43544427305459976,
+        "train_runtime": 6.881,
+        "train_samples_per_second": 0.291,
+        "train_steps_per_second": 0.291
+      }
+    }
+  },
+  "stages": {
+    "relations": {
+      "output": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/relations",
+      "receipt": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/relations/training_manifest.json",
+      "weights_sha256": "3ba58e261ac97db57e40143f3975759c6113c5b0bb1c48265e5f9b9b2f48e8ca",
+      "global_step": 315,
+      "metrics": {
+        "epoch": 3.0,
+        "train_loss": 0.05854637017325749,
+        "train_runtime": 7635.4877,
+        "train_samples_per_second": 0.659,
+        "train_steps_per_second": 0.041
+      }
+    },
+    "entities": {
+      "output": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/entities",
+      "receipt": "/home/lakeside/Documents/Qwen/outputs/robo_lakeside_schema1115_two_stage_long_tail/entities/training_manifest.json",
+      "weights_sha256": "16c1c5aca7ef2160928ced8e1b6f84b6967aee73a4962f1bebbb1901ce3a3843",
+      "global_step": 504,
+      "metrics": {
+        "epoch": 3.0,
+        "train_loss": 0.10701780445090243,
+        "train_runtime": 8831.2995,
+        "train_samples_per_second": 0.908,
+        "train_steps_per_second": 0.057
+      }
+    }
+  },
+  "updated_unix": 1795367385.2601407
+}

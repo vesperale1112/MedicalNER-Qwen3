@@ -1,0 +1,307 @@
+{
+  "status": "complete",
+  "inference_schema": "1115",
+  "cases": 96,
+  "models": {
+    "1026": {
+      "development": {
+        "schema1115": {
+          "n": 64,
+          "entity": {
+            "tp": 306,
+            "fp": 211,
+            "fn": 421,
+            "precision": 0.5918762088974855,
+            "recall": 0.42090784044016505,
+            "f1": 0.4919614147909968
+          },
+          "relation": {
+            "tp": 67,
+            "fp": 104,
+            "fn": 360,
+            "precision": 0.391812865497076,
+            "recall": 0.15690866510538642,
+            "f1": 0.22408026755852842
+          },
+          "entity_complete": 51,
+          "relation_complete": 31
+        },
+        "shared_reference": {
+          "n": 64,
+          "entity": {
+            "tp": 306,
+            "fp": 202,
+            "fn": 421,
+            "precision": 0.6023622047244095,
+            "recall": 0.42090784044016505,
+            "f1": 0.49554655870445347
+          },
+          "relation": {
+            "tp": 67,
+            "fp": 95,
+            "fn": 360,
+            "precision": 0.41358024691358025,
+            "recall": 0.15690866510538642,
+            "f1": 0.22750424448217318
+          },
+          "entity_complete": 51,
+          "relation_complete": 31
+        },
+        "failed_generations": {
+          "relations:invalid_semantic_records": 15,
+          "relations:missing_eos": 5,
+          "entities:missing_eos": 11,
+          "entities:invalid_semantic_records": 2
+        }
+      },
+      "manual20": {
+        "schema1115": {
+          "n": 20,
+          "entity": {
+            "tp": 92,
+            "fp": 125,
+            "fn": 63,
+            "precision": 0.423963133640553,
+            "recall": 0.5935483870967742,
+            "f1": 0.4946236559139785
+          },
+          "relation": {
+            "tp": 15,
+            "fp": 110,
+            "fn": 55,
+            "precision": 0.12,
+            "recall": 0.21428571428571427,
+            "f1": 0.15384615384615385
+          },
+          "entity_complete": 18,
+          "relation_complete": 16
+        },
+        "shared_reference": {
+          "n": 20,
+          "entity": {
+            "tp": 92,
+            "fp": 125,
+            "fn": 63,
+            "precision": 0.423963133640553,
+            "recall": 0.5935483870967742,
+            "f1": 0.4946236559139785
+          },
+          "relation": {
+            "tp": 15,
+            "fp": 108,
+            "fn": 77,
+            "precision": 0.12195121951219512,
+            "recall": 0.16304347826086957,
+            "f1": 0.13953488372093023
+          },
+          "entity_complete": 18,
+          "relation_complete": 16
+        },
+        "failed_generations": {
+          "entities:missing_eos": 2,
+          "relations:invalid_semantic_records": 1,
+          "relations:missing_eos": 1
+        }
+      },
+      "focus1115": {
+        "live": {
+          "n": 12,
+          "entity": {
+            "tp": 6,
+            "fp": 3,
+            "fn": 22,
+            "precision": 0.6666666666666666,
+            "recall": 0.21428571428571427,
+            "f1": 0.32432432432432434
+          },
+          "relation": {
+            "tp": 0,
+            "fp": 4,
+            "fn": 15,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "entity_complete": 10,
+          "relation_complete": 4
+        },
+        "oracle": {
+          "n": 12,
+          "entity": {
+            "tp": 28,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "relation": {
+            "tp": 11,
+            "fp": 2,
+            "fn": 4,
+            "precision": 0.8461538461538461,
+            "recall": 0.7333333333333333,
+            "f1": 0.7857142857142857
+          },
+          "entity_complete": 12,
+          "relation_complete": 11
+        }
+      }
+    },
+    "1115": {
+      "development": {
+        "schema1115": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 212,
+            "fn": 410,
+            "precision": 0.5992438563327032,
+            "recall": 0.4360385144429161,
+            "f1": 0.5047770700636943
+          },
+          "relation": {
+            "tp": 52,
+            "fp": 162,
+            "fn": 375,
+            "precision": 0.24299065420560748,
+            "recall": 0.12177985948477751,
+            "f1": 0.1622464898595944
+          },
+          "entity_complete": 53,
+          "relation_complete": 37
+        },
+        "shared_reference": {
+          "n": 64,
+          "entity": {
+            "tp": 317,
+            "fp": 211,
+            "fn": 410,
+            "precision": 0.6003787878787878,
+            "recall": 0.4360385144429161,
+            "f1": 0.5051792828685259
+          },
+          "relation": {
+            "tp": 52,
+            "fp": 162,
+            "fn": 375,
+            "precision": 0.24299065420560748,
+            "recall": 0.12177985948477751,
+            "f1": 0.1622464898595944
+          },
+          "entity_complete": 53,
+          "relation_complete": 37
+        },
+        "failed_generations": {
+          "relations:invalid_semantic_records": 12,
+          "relations:missing_eos": 4,
+          "entities:missing_eos": 11
+        }
+      },
+      "manual20": {
+        "schema1115": {
+          "n": 20,
+          "entity": {
+            "tp": 86,
+            "fp": 142,
+            "fn": 69,
+            "precision": 0.37719298245614036,
+            "recall": 0.5548387096774193,
+            "f1": 0.4490861618798956
+          },
+          "relation": {
+            "tp": 9,
+            "fp": 91,
+            "fn": 61,
+            "precision": 0.09,
+            "recall": 0.12857142857142856,
+            "f1": 0.10588235294117647
+          },
+          "entity_complete": 18,
+          "relation_complete": 15
+        },
+        "shared_reference": {
+          "n": 20,
+          "entity": {
+            "tp": 86,
+            "fp": 142,
+            "fn": 69,
+            "precision": 0.37719298245614036,
+            "recall": 0.5548387096774193,
+            "f1": 0.4490861618798956
+          },
+          "relation": {
+            "tp": 9,
+            "fp": 89,
+            "fn": 83,
+            "precision": 0.09183673469387756,
+            "recall": 0.09782608695652174,
+            "f1": 0.09473684210526316
+          },
+          "entity_complete": 18,
+          "relation_complete": 15
+        },
+        "failed_generations": {
+          "entities:missing_eos": 2,
+          "relations:invalid_semantic_records": 2,
+          "relations:missing_eos": 1
+        }
+      },
+      "focus1115": {
+        "live": {
+          "n": 12,
+          "entity": {
+            "tp": 18,
+            "fp": 2,
+            "fn": 10,
+            "precision": 0.9,
+            "recall": 0.6428571428571429,
+            "f1": 0.75
+          },
+          "relation": {
+            "tp": 5,
+            "fp": 3,
+            "fn": 10,
+            "precision": 0.625,
+            "recall": 0.3333333333333333,
+            "f1": 0.43478260869565216
+          },
+          "entity_complete": 12,
+          "relation_complete": 8
+        },
+        "oracle": {
+          "n": 12,
+          "entity": {
+            "tp": 28,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "relation": {
+            "tp": 14,
+            "fp": 2,
+            "fn": 1,
+            "precision": 0.875,
+            "recall": 0.9333333333333333,
+            "f1": 0.9032258064516129
+          },
+          "entity_complete": 12,
+          "relation_complete": 12
+        }
+      }
+    }
+  },
+  "historical_references": {
+    "development": {
+      "entities_outside_1115": 0,
+      "relations_outside_1115": 0
+    },
+    "manual20": {
+      "entities_outside_1115": 0,
+      "relations_outside_1115": 22
+    }
+  },
+  "plan_sha256": "918708ecc4191fc81ece5ae8b10391daf9e54e8770a26fe8e49aa3a554a5ae8d"
+}
