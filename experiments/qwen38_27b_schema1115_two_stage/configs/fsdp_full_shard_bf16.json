@@ -1,0 +1,9 @@
+{
+  "backward_prefetch": "backward_pre",
+  "forward_prefetch": false,
+  "limit_all_gathers": true,
+  "use_orig_params": true,
+  "activation_checkpointing": true,
+  "sync_module_states": true,
+  "cpu_ram_efficient_loading": true
+}
