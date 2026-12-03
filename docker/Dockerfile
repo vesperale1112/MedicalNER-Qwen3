@@ -4,7 +4,7 @@
 # 原则：
 #   1. 不覆盖基础镜像里的 torch / torchvision / torchaudio / torch_npu / apex / numpy 及任何 Ascend 环境变量；
 #   2. 升级至 Python 3.10 兼容的 transformers>=5.3.0,<6.0.0（5.20.x）+ peft>=0.18.0,<0.22.0（0.21.x）
-#      + accelerate>=1.5.0,<1.16.0（1.15.x）+ deepspeed>=0.16.0，
+#      + accelerate>=1.10.0,<1.16.0（1.15.x）+ deepspeed>=0.16.0，
 #      支持 Qwen3.8-27B（qwen3_5 混合 Gated DeltaNet + Gated Attention 架构）与 4 卡 ZeRO-3/FSDP 纯 BF16 LoRA；
 #   3. 禁用 DeepSpeed CUDA 扩展编译（DS_BUILD_OPS=0 等），纯 Python/NPU 模式安装，不引入任何 CUDA 专用依赖；
 #   4. 内置独立版 npu_flash_attn.py（自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）；
@@ -45,14 +45,19 @@ RUN DS_BUILD_OPS=0 DS_BUILD_AIO=0 DS_BUILD_EVOFORMER_ATTN=0 DS_BUILD_SPARSE_ATTN
     && rm -f /tmp/requirements-npu.txt /tmp/base-constraints.txt
 
 # 安装独立版昇腾 SDPA/FlashAttention 兼容模块到 site-packages（普通用户只读可用，不依赖 LLaMA-Factory）
+# 构建阶段调试机未挂载宿主机 Ascend 驱动库（libascend_hal.so），需设 TORCH_DEVICE_BACKEND_AUTOLOAD=0 仅做静态导入自检，不影响运行时自动加载 torch_npu
 COPY npu_flash_attn.py /opt/ascend_patch/npu_flash_attn.py
-RUN python3 -c "import importlib.metadata as md, pathlib, py_compile, shutil, sysconfig; \
+RUN TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 -c "import importlib.metadata as md, importlib.util, pathlib, py_compile, shutil, sysconfig; \
     dst = pathlib.Path(sysconfig.get_paths()['purelib']) / 'npu_flash_attn.py'; \
     shutil.copy2('/opt/ascend_patch/npu_flash_attn.py', dst); \
     dst.chmod(0o644); \
     py_compile.compile(str(dst), doraise=True); \
     print('[docker] installed:', dst); \
-    from transformers import AutoModelForCausalLM, Qwen3_5ForCausalLM; \
+    from transformers import AutoModelForCausalLM, Qwen3_5ForCausalLM, Trainer, TrainingArguments; \
+    from transformers.utils import is_accelerate_available; \
+    assert is_accelerate_available(), 'accelerate version incompatible with transformers'; \
+    import peft, accelerate; \
+    assert importlib.util.find_spec('deepspeed') is not None, 'deepspeed not installed'; \
     print('[docker] verified AutoModelForCausalLM & Qwen3_5ForCausalLM:', Qwen3_5ForCausalLM.__name__); \
     npu_ver = next((d.version for d in md.distributions() if (d.metadata['Name'] or '').lower() in ('torch-npu', 'torch_npu')), 'not-found'); \
     print('[docker] torch_npu == ' + npu_ver); \

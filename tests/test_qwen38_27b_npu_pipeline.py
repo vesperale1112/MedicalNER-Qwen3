@@ -108,7 +108,7 @@ class DockerAndConfigsTest(unittest.TestCase):
             "tokenizers>=0.22.0",
             "huggingface-hub>=1.0.0",
             "peft>=0.18.0,<0.22.0",
-            "accelerate>=1.5.0,<1.16.0",
+            "accelerate>=1.10.0,<1.16.0",
             "safetensors>=0.7.0",
             "deepspeed>=0.16.0",
             "datasets>=2.16.0,<4.0.0",
