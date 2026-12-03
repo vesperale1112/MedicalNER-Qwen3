@@ -890,9 +890,9 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         logging_first_step=True,
         logging_nan_inf_filter=False,
         report_to=[],
-        save_strategy="epoch",
-        save_total_limit=args.save_total_limit,
-        save_only_model=False,
+        save_strategy=("no" if args.smoke_only else "epoch"),
+        save_total_limit=(1 if args.save_optimizer_state else args.save_total_limit),
+        save_only_model=(not args.save_optimizer_state),
         dataloader_num_workers=0,
         dataloader_drop_last=False,
         remove_unused_columns=False,
@@ -1370,6 +1370,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--logging-steps", type=int, default=10)
     parser.add_argument("--save-total-limit", type=int, default=4)
+    parser.add_argument(
+        "--save-optimizer-state",
+        action="store_true",
+        help="Also save full DeepSpeed/FSDP optimizer shards in epoch checkpoints (~55 GB/ckpt for 27B ZeRO-3; default saves lightweight ~350 MB LoRA adapters only)",
+    )
     parser.add_argument("--max-steps", type=int, default=-1)
     parser.add_argument("--smoke-only", action="store_true")
     parser.add_argument("--resume-from-checkpoint", default=None)

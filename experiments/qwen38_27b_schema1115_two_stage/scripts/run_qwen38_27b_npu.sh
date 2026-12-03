@@ -70,7 +70,7 @@ SKIP_PREFLIGHT="${SKIP_PREFLIGHT:-0}"
 RESUME="${RESUME:-0}"
 STRATEGY="${STRATEGY:-deepspeed}"
 DS_OFFLOAD="${DS_OFFLOAD:-0}"
-NPU_COUNT="${NPU_COUNT:-4}"
+NPU_COUNT="${NPU_COUNT:-${GPU_PER_TASK:-4}}"
 LR="${LR:-5e-5}"
 EPOCHS="${EPOCHS:-2}"
 BATCH_SIZE="${BATCH_SIZE:-1}"
@@ -85,7 +85,8 @@ BASE_MODEL="${BASE_MODEL:-/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3.8-
 DATA_DIR="${DATA_DIR:-data/schema1115_two_stage/merged_with_gpt62_1000}"
 RUN_SUFFIX="${RUN_SUFFIX:-}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-}"
-MASTER_PORT="${MASTER_PORT:-}"
+# 不读取调度器 vc submit 注入的 MASTER_PORT，单机多卡默认走 torchrun --standalone 避免地址/端口冲突
+TORCHRUN_MASTER_PORT="${TORCHRUN_MASTER_PORT:-}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -178,7 +179,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --master-port)
-            MASTER_PORT="${2:?missing value for $1}"
+            TORCHRUN_MASTER_PORT="${2:?missing value for $1}"
             shift 2
             ;;
         -h|--help)
@@ -372,8 +373,8 @@ launch_stage() {
     fi
 
     local torchrun_cmd=(torchrun)
-    if [[ -n "${MASTER_PORT}" ]]; then
-        torchrun_cmd+=(--nnodes=1 --nproc_per_node="${NPU_COUNT}" --master_port="${MASTER_PORT}")
+    if [[ -n "${TORCHRUN_MASTER_PORT}" ]]; then
+        torchrun_cmd+=(--nnodes=1 --nproc_per_node="${NPU_COUNT}" --master_addr=127.0.0.1 --master_port="${TORCHRUN_MASTER_PORT}")
     else
         torchrun_cmd+=(--standalone --nproc_per_node="${NPU_COUNT}")
     fi
