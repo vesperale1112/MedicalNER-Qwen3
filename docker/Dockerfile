@@ -45,20 +45,20 @@ RUN DS_BUILD_OPS=0 DS_BUILD_AIO=0 DS_BUILD_EVOFORMER_ATTN=0 DS_BUILD_SPARSE_ATTN
     && rm -f /tmp/requirements-npu.txt /tmp/base-constraints.txt
 
 # 安装独立版昇腾 SDPA/FlashAttention 兼容模块到 site-packages（普通用户只读可用，不依赖 LLaMA-Factory）
-# 构建阶段调试机未挂载宿主机 Ascend 驱动库（libascend_hal.so），需设 TORCH_DEVICE_BACKEND_AUTOLOAD=0 仅做静态导入自检，不影响运行时自动加载 torch_npu
+# 构建阶段调试机未挂载宿主机 Ascend 驱动库（libascend_hal.so），因此仅通过 importlib.metadata / find_spec 静态校验，
+# 不在 build 阶段导入 torch/torch_npu（实际运行时由计算节点挂载驱动后通过 --preflight-only 完整验卡）
 COPY npu_flash_attn.py /opt/ascend_patch/npu_flash_attn.py
-RUN TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 -c "import importlib.metadata as md, importlib.util, pathlib, py_compile, shutil, sysconfig; \
-    dst = pathlib.Path(sysconfig.get_paths()['purelib']) / 'npu_flash_attn.py'; \
+RUN python3 -c "import importlib.metadata as md, pathlib, py_compile, shutil, sysconfig; \
+    purelib = pathlib.Path(sysconfig.get_paths()['purelib']); \
+    dst = purelib / 'npu_flash_attn.py'; \
     shutil.copy2('/opt/ascend_patch/npu_flash_attn.py', dst); \
     dst.chmod(0o644); \
     py_compile.compile(str(dst), doraise=True); \
     print('[docker] installed:', dst); \
-    from transformers import AutoModelForCausalLM, Qwen3_5ForCausalLM, Trainer, TrainingArguments; \
-    from transformers.utils import is_accelerate_available; \
-    assert is_accelerate_available(), 'accelerate version incompatible with transformers'; \
-    import peft, accelerate; \
-    assert importlib.util.find_spec('deepspeed') is not None, 'deepspeed not installed'; \
-    print('[docker] verified AutoModelForCausalLM & Qwen3_5ForCausalLM:', Qwen3_5ForCausalLM.__name__); \
+    q35_py = purelib / 'transformers/models/qwen3_5/modeling_qwen3_5.py'; \
+    assert q35_py.is_file(), f'missing {q35_py}'; \
+    assert 'class Qwen3_5ForCausalLM' in q35_py.read_text(encoding='utf-8'), 'Qwen3_5ForCausalLM missing'; \
+    print('[docker] verified Qwen3_5ForCausalLM in:', q35_py); \
     npu_ver = next((d.version for d in md.distributions() if (d.metadata['Name'] or '').lower() in ('torch-npu', 'torch_npu')), 'not-found'); \
     print('[docker] torch_npu == ' + npu_ver); \
     print('\n'.join('[docker] ' + p + ' == ' + md.version(p) for p in ('torch', 'transformers', 'peft', 'accelerate', 'deepspeed', 'safetensors', 'tokenizers')))"
