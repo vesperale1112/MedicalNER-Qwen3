@@ -1,0 +1,98 @@
+{
+  "schema_version": "medical-kg-extraction-schema1115",
+  "schema_source_sha256": "dddd85deaecec3b45847cd71aab26072ce983d9238dd10a5549765456e1df4ff",
+  "ontology_sha256": "496a2208a235563d8f5346d182a15212d54df05010950f68904c9d4af4d6200f",
+  "window_short_chars": 3200,
+  "window_overlap": 600,
+  "cutoff_len": 5600,
+  "token_length_audit_passed": true,
+  "targets_truncated": 0,
+  "entity_types_covered": 18,
+  "relation_signatures_covered": 118,
+  "distractors_injected_rows": 3675,
+  "entity_mix": {
+    "base:research_article": 10057,
+    "base:who_icd11": 1904,
+    "upsample:who_icd11": 1904,
+    "upsample:long_tail_ent": 156,
+    "base:public_guideline": 9,
+    "base:public_article_excerpt": 3
+  },
+  "relation_mix": {
+    "base:research_article": 8105,
+    "base:who_icd11": 1242,
+    "upsample:who_icd11": 1242,
+    "upsample:rare_sig": 790,
+    "aug:epdrop_partial": 871,
+    "aug:epdrop_empty": 252,
+    "base:public_guideline": 9,
+    "upsample:public_long_tail": 36,
+    "base:public_article_excerpt": 3,
+    "empty_window:who_icd11": 200,
+    "empty_window:research_article": 250
+  },
+  "compile_stats": {
+    "ent_windows:research_article": 10057,
+    "rel_windows:research_article": 8105,
+    "rel_empty_candidates:research_article": 1944,
+    "ent_windows:who_icd11": 1904,
+    "rel_windows:who_icd11": 1242,
+    "rel_single_entity_doc:who_icd11": 469,
+    "rel_empty_candidates:who_icd11": 213,
+    "ent_empty_window_skipped:research_article": 160,
+    "entity_grounding_quarantine:research_article": 44,
+    "ent_empty_window_skipped:who_icd11": 41,
+    "ent_windows:public_guideline": 9,
+    "rel_windows:public_guideline": 9,
+    "ent_windows:public_article_excerpt": 3,
+    "rel_windows:public_article_excerpt": 3,
+    "entity_grounding_quarantine:who_icd11": 3,
+    "ent_empty_window_skipped:public_article_excerpt": 1,
+    "rel_single_entity_doc:public_article_excerpt": 1,
+    "rel_cross_boundary_fallback:who_icd11": 1
+  },
+  "stages": {
+    "entities": {
+      "file": "train_entities.jsonl",
+      "sha256": "1911d4bd09bf5533cbe4b8338f2555b99e34ac998a8611dfea777e3bf6ea2da6",
+      "smoke_file": "smoke_entities.jsonl",
+      "smoke_sha256": "2d87a6b74707fb2a7f2db9aa8ac95965a18564e98c74dd20d39a43e22c4373c8",
+      "rows": 14033,
+      "empty_rows": 0,
+      "positive_annotations": 126826,
+      "source_groups": 5687,
+      "sources": {
+        "research_article": 10129,
+        "who_icd11": 3856,
+        "public_guideline": 36,
+        "public_article_excerpt": 12
+      },
+      "longest_tokens": 2444,
+      "median_tokens": 1049,
+      "max_target_tokens": 1223,
+      "total_tokens_one_pass": 14337589,
+      "dropped_over_budget": 0
+    },
+    "relations": {
+      "file": "train_relations.jsonl",
+      "sha256": "0b49323f44cd71f71ce2536af2df96cee9e9feb235685fecfc4d09a4944897ea",
+      "smoke_file": "smoke_relations.jsonl",
+      "smoke_sha256": "a418da547a85cdc41f2b2d7ab28e817988d63743ffca7fffa1706b380ac4b318",
+      "rows": 12997,
+      "empty_rows": 702,
+      "positive_annotations": 65925,
+      "source_groups": 5438,
+      "sources": {
+        "research_article": 10039,
+        "who_icd11": 2910,
+        "public_guideline": 36,
+        "public_article_excerpt": 12
+      },
+      "longest_tokens": 5369,
+      "median_tokens": 1741,
+      "max_target_tokens": 3870,
+      "total_tokens_one_pass": 23019377,
+      "dropped_over_budget": 3
+    }
+  }
+}

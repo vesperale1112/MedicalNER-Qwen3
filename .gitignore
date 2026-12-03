@@ -109,3 +109,10 @@ experiments/robo_lakeside_schema1026_two_stage_20261109/*.json
 !experiments/robo_lakeside_schema1026_two_stage_20261109/TRAINING_RESULTS.json
 !experiments/robo_lakeside_schema1026_two_stage_20261109/WORKFLOW_STATUS.json
 
+# Schema 1115 two-stage archive, JSONL datasets, and large raw GPT-6.2 JSON corpora (keep STAGE_RELEASE.json, manifests, and README.md)
+data/MedicalNER_Training_and_DeepSeek_Data_20261130.zip
+data/schema1115_two_stage/**/*.jsonl
+data/schema1115_two_stage/gpt62_1000/annotated_1000.json
+data/schema1115_two_stage/gpt62_1000/selected_candidates.json
+data/schema1115_two_stage/gpt62_1000/pilot_annotated.json
+

@@ -1,0 +1,116 @@
+{
+  "created_at": "2026-12-03T11:53:38.360417+00:00",
+  "schema_version": "medical-kg-extraction-schema1115",
+  "schema_source_sha256": "dddd85deaecec3b45847cd71aab26072ce983d9238dd10a5549765456e1df4ff",
+  "ontology_sha256": "496a2208a235563d8f5346d182a15212d54df05010950f68904c9d4af4d6200f",
+  "base_release_ontology_sha256": "496a2208a235563d8f5346d182a15212d54df05010950f68904c9d4af4d6200f",
+  "seed": 20261203,
+  "window_short_chars": 3200,
+  "window_overlap": 600,
+  "cutoff_len": 5600,
+  "token_length_audit_mode": "exact_qwen3_bpe:base-model-reference",
+  "token_length_audit_passed": true,
+  "targets_truncated": 0,
+  "entity_types_covered": 18,
+  "entity_types_total": 18,
+  "relation_signatures_covered": 120,
+  "relation_signatures_total": 124,
+  "new_articles_entity_types_covered": 18,
+  "new_articles_relation_signatures_covered": 99,
+  "gpt62_distractors_injected_rows": 440,
+  "gpt62_entity_mix": {
+    "base:gpt62_research_article": 1133,
+    "upsample:gpt62_research_article": 1133
+  },
+  "gpt62_relation_mix": {
+    "base:gpt62_research_article": 1084,
+    "upsample:gpt62_research_article": 1084,
+    "aug:gpt62_epdrop_partial": 121,
+    "aug:gpt62_epdrop_empty": 13,
+    "empty_window:gpt62_research_article": 33
+  },
+  "gpt62_compile_stats": {
+    "articles_compiled": 1000,
+    "ent_windows": 1133,
+    "rel_windows": 1084,
+    "rel_empty_candidates": 36,
+    "ent_empty_window_skipped": 2
+  },
+  "strict_checks": {
+    "ent_dup_ids": 0,
+    "rel_dup_ids": 0,
+    "ent_unsorted": 0,
+    "rel_unsorted": 0
+  },
+  "stages": {
+    "entities": {
+      "file": "train_entities.jsonl",
+      "sha256": "089bf43a298267b56305571c34fe07b6328ce0af7f8e4bfa5e0888a776a43c3d",
+      "smoke_file": "smoke_entities.jsonl",
+      "smoke_sha256": "24e46584359ab5cccce773826848fbf71677a993412727b926908c4f789f8ff3",
+      "rows": 16299,
+      "base_rows": 14033,
+      "gpt62_added_rows": 2266,
+      "empty_rows": 0,
+      "positive_annotations": 154488,
+      "source_groups": 6687,
+      "sources": {
+        "research_article": 12395,
+        "who_icd11": 3856,
+        "public_guideline": 36,
+        "public_article_excerpt": 12
+      },
+      "longest_tokens": 2444,
+      "median_tokens": 1051,
+      "max_target_tokens": 1223,
+      "total_tokens_one_pass": 16786573,
+      "dropped_over_budget": 0,
+      "dropped_over_budget_rows": []
+    },
+    "relations": {
+      "file": "train_relations.jsonl",
+      "sha256": "0ca2ab1f31b2597a6329e31059fd2256536d5c66aa8564c9408de2b964765a36",
+      "smoke_file": "smoke_relations.jsonl",
+      "smoke_sha256": "938b2e721385850f14bb74eca9d3802c3fc2b7ba636e99fbd1c06af96789f381",
+      "rows": 15328,
+      "base_rows": 12997,
+      "gpt62_added_rows": 2331,
+      "empty_rows": 748,
+      "positive_annotations": 85032,
+      "source_groups": 6424,
+      "sources": {
+        "research_article": 12370,
+        "public_article_excerpt": 12,
+        "who_icd11": 2910,
+        "public_guideline": 36
+      },
+      "longest_tokens": 5369,
+      "median_tokens": 1757,
+      "max_target_tokens": 3870,
+      "total_tokens_one_pass": 27713999,
+      "dropped_over_budget": 4,
+      "dropped_over_budget_rows": [
+        {
+          "id": "gpt62_article:101470:relations:w0",
+          "reason": "over_bf16_budget",
+          "tokens": 6670
+        },
+        {
+          "id": "gpt62_article:101470:relations:w0:gpt62_up1",
+          "reason": "over_bf16_budget",
+          "tokens": 6645
+        },
+        {
+          "id": "gpt62_article:226385:relations:w0",
+          "reason": "over_bf16_budget",
+          "tokens": 5765
+        },
+        {
+          "id": "gpt62_article:226385:relations:w0:gpt62_up1",
+          "reason": "over_bf16_budget",
+          "tokens": 5765
+        }
+      ]
+    }
+  }
+}
