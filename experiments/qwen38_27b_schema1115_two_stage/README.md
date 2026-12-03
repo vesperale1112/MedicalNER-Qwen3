@@ -50,7 +50,7 @@ IMAGE_TAG=v3.0 bash scripts/build_medicalner_qwen3_npu_image.sh --push
 
 构建过程会自动：
 - 锁定基础镜像自带的 `torch` / `torch_npu` / `apex` / `numpy` 版本；
-- 以纯 Python/NPU 模式（`DS_BUILD_OPS=0`）安装 `transformers>=5.3.0,<6.0.0`、`peft>=0.22.0`、`accelerate>=1.16.0`、`deepspeed>=0.16.0`；
+- 以纯 Python/NPU 模式（`DS_BUILD_OPS=0`）安装 Python 3.10 兼容的 `transformers>=5.3.0,<6.0.0`（5.20.x）、`peft>=0.18.0,<0.22.0`（0.21.x）、`accelerate>=1.5.0,<1.16.0`（1.15.x）、`deepspeed>=0.16.0`；
 - 在 `docker build` 阶段直接验证 `from transformers import AutoModelForCausalLM, Qwen3_5ForCausalLM` 与 `npu_flash_attn.py`。
 
 ### 2. 下载 `Qwen3.8-27B` 权重到共享存储

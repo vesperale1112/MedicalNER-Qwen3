@@ -3,7 +3,8 @@
 # 基于交大昇腾公共基础镜像（已内置 CANN 8.2rc1 / Python 3.10 / torch 2.6.0 / torch_npu 2.6.0 / MindSpeed）。
 # 原则：
 #   1. 不覆盖基础镜像里的 torch / torchvision / torchaudio / torch_npu / apex / numpy 及任何 Ascend 环境变量；
-#   2. 升级至 transformers>=5.3.0,<6.0.0 + peft>=0.22.0 + accelerate>=1.16.0 + deepspeed>=0.16.0，
+#   2. 升级至 Python 3.10 兼容的 transformers>=5.3.0,<6.0.0（5.20.x）+ peft>=0.18.0,<0.22.0（0.21.x）
+#      + accelerate>=1.5.0,<1.16.0（1.15.x）+ deepspeed>=0.16.0，
 #      支持 Qwen3.8-27B（qwen3_5 混合 Gated DeltaNet + Gated Attention 架构）与 4 卡 ZeRO-3/FSDP 纯 BF16 LoRA；
 #   3. 禁用 DeepSpeed CUDA 扩展编译（DS_BUILD_OPS=0 等），纯 Python/NPU 模式安装，不引入任何 CUDA 专用依赖；
 #   4. 内置独立版 npu_flash_attn.py（自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）；

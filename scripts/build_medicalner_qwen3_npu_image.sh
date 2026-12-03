@@ -63,6 +63,11 @@ echo
 echo "===== docker images ====="
 docker images "${IMAGE_FULL}" || true
 
+if [[ -z "$(docker images -q "${IMAGE_FULL}")" ]]; then
+    echo "ERROR: docker build did not produce ${IMAGE_FULL}; aborting." >&2
+    exit 1
+fi
+
 if [[ "${PUSH}" -eq 1 ]]; then
     echo
     echo "===== docker push ====="

@@ -7,11 +7,13 @@
 #   （DeepSpeed ZeRO-3 / PyTorch FSDP）；
 #   旧版 Qwen3-8B semantic LoRA（transformers==4.56.2）可继续使用已推送的 v2.0 镜像，
 #   旧版 LLaMA-Factory 路线可继续使用已推送的 v1.0-fix 镜像。
+# - 注意：基础镜像为 Python 3.10，而 transformers>=5.21 / peft>=0.22 / accelerate>=1.16
+#   要求 Python>=3.11，因此这里显式约束到 Python 3.10 兼容的最高 5.x/0.21.x/1.15.x 系列。
 transformers>=5.3.0,<6.0.0
 tokenizers>=0.22.0
 huggingface-hub>=1.0.0
-peft>=0.22.0
-accelerate>=1.16.0
+peft>=0.18.0,<0.22.0
+accelerate>=1.5.0,<1.16.0
 safetensors>=0.7.0
 deepspeed>=0.16.0
 datasets>=2.16.0,<4.0.0
