@@ -22,6 +22,14 @@
 #   # 6. 显存兜底选项（ZeRO-3 CPU optimizer offload / chunked CE / FSDP）
 #   bash experiments/qwen38_27b_schema1115_two_stage/scripts/submit_qwen38_27b_npu.sh --ds-offload --loss-chunk-size 512
 #   bash experiments/qwen38_27b_schema1115_two_stage/scripts/submit_qwen38_27b_npu.sh --strategy fsdp
+#
+#   # 7. 长序列稳定训练（推荐 relations 等含 >2048 token 样本的阶段加上 --attn-impl eager）
+#   #    原因：CANN 8.2rc1 的 FlashAttentionScoreGrad (head_dim=256, GQA, sparse_mode=2) 在 >2048
+#   #    非对齐长序列 + expandable_segments:True 下可能触发 AICore MTE 地址越界（0x800000 / 507015）。
+#   #    Qwen3.8-27B 仅 16/64 层是 Full Attention（其余 48 层为 Gated DeltaNet 不受影响），
+#   #    切 --attn-impl eager 数学完全等价、额外开销很小，配合 --loss-chunk-size 512 显存也更稳：
+#   bash experiments/qwen38_27b_schema1115_two_stage/scripts/submit_qwen38_27b_npu.sh \
+#       --stage relations --skip-preflight --skip-smoke --attn-impl eager --loss-chunk-size 512
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,6 +58,7 @@ BATCH_SIZE="${BATCH_SIZE:-1}"
 GRAD_ACCUM="${GRAD_ACCUM:-}"
 MAX_LENGTH="${MAX_LENGTH:-5600}"
 LOSS_CHUNK_SIZE="${LOSS_CHUNK_SIZE:-0}"
+# 注意：含 >2048 token 长样本（如 relations）建议传 --attn-impl eager 避开 CANN 8.2rc1 FlashAttentionScoreGrad 0x800000 越界
 ATTN_IMPL="${ATTN_IMPL:-auto}"
 SMOKE_ONLY="${SMOKE_ONLY:-0}"
 SKIP_SMOKE="${SKIP_SMOKE:-0}"
@@ -151,7 +160,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,25p' "${BASH_SOURCE[0]}"
+            sed -n '2,32p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
