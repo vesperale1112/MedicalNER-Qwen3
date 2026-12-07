@@ -446,6 +446,48 @@ def chunked_causal_lm_loss(
     return loss_sum / local_valid.to(dtype=torch.float32).clamp_min(1.0)
 
 
+def make_chunked_compute_loss_func(chunk_size: int):
+    """Build a HuggingFace Trainer ``compute_loss_func`` using ``chunked_causal_lm_loss``.
+
+    Passing this via ``Trainer(..., compute_loss_func=...)`` lets HuggingFace ``Trainer.compute_loss``
+    pop ``labels`` before ``model(**inputs)`` (avoiding full FP32 CE allocation) while keeping
+    native ``average_tokens_across_devices`` / multi-process loss scaling intact.
+    """
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
+
+    def _compute_loss(outputs: Any, labels: Any, num_items_in_batch: Any = None) -> Any:
+        logits = outputs["logits"] if isinstance(outputs, dict) else outputs.logits
+        return chunked_causal_lm_loss(
+            logits,
+            labels,
+            chunk_size,
+            num_items_in_batch=num_items_in_batch,
+        )
+
+    return _compute_loss
+
+
+def distributed_loss_scale(trainer: Any, num_items_in_batch: Any) -> int:
+    """Mirror HuggingFace Trainer's ``average_tokens_across_devices`` scaling factor.
+
+    Used only when falling back to an overridden ``compute_loss`` on legacy ``transformers``
+    releases whose ``Trainer.__init__`` does not accept ``compute_loss_func``.
+    """
+    if num_items_in_batch is None:
+        return 1
+    args_ = getattr(trainer, "args", None)
+    if not getattr(args_, "average_tokens_across_devices", False):
+        return 1
+    accelerator = getattr(trainer, "accelerator", None)
+    num_processes = int(getattr(accelerator, "num_processes", 1))
+    get_tp_size = getattr(trainer, "get_tp_size", None)
+    tp_size = max(1, int(get_tp_size())) if callable(get_tp_size) else 1
+    loss_scale = max(1, num_processes // tp_size)
+    n_gpu = int(getattr(args_, "n_gpu", 1))
+    return loss_scale if n_gpu <= 1 else n_gpu
+
+
 def _safe_base_input_digest(base_model: str | Path) -> str:
     try:
         return base_input_digest(base_model)
@@ -1103,10 +1145,14 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
 
     ts_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.training_step).parameters
     cl_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.compute_loss).parameters
+    trainer_accepts_compute_loss_func = (
+        "compute_loss_func" in inspect.signature(Trainer.__init__).parameters
+    )
+    use_native_compute_loss_func = args.loss_chunk_size > 0 and trainer_accepts_compute_loss_func
 
     class ObservedDistributedTrainer(Trainer):
         def compute_loss(self, model_, inputs, return_outputs=False, num_items_in_batch=None):
-            if args.loss_chunk_size > 0 and "labels" in inputs:
+            if args.loss_chunk_size > 0 and not use_native_compute_loss_func and "labels" in inputs:
                 fwd_inputs = {k: v for k, v in inputs.items() if k != "labels"}
                 labels = inputs["labels"]
                 outputs = model_(**fwd_inputs)
@@ -1116,6 +1162,9 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                     args.loss_chunk_size,
                     num_items_in_batch=num_items_in_batch,
                 )
+                loss_scale = distributed_loss_scale(self, num_items_in_batch)
+                if loss_scale > 1:
+                    loss = loss * loss_scale
                 return (loss, outputs) if return_outputs else loss
             if cl_accepts_num_items:
                 return super().compute_loss(
@@ -1198,13 +1247,17 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             }
             write_json(ckpt / "training_manifest.json", ckpt_receipt, rank=rank)
 
-    trainer = ObservedDistributedTrainer(
+    trainer_kwargs: dict[str, Any] = dict(
         model=model,
         args=training_args,
         train_dataset=SemanticDataset(),
         data_collator=tracked_collator,
         callbacks=[DistributedReceiptCallback()],
     )
+    if use_native_compute_loss_func:
+        trainer_kwargs["compute_loss_func"] = make_chunked_compute_loss_func(args.loss_chunk_size)
+
+    trainer = ObservedDistributedTrainer(**trainer_kwargs)
 
     try:
         result = trainer.train(

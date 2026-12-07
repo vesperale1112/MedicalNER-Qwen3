@@ -358,6 +358,49 @@ class TrainerLogicTest(unittest.TestCase):
         self.assertEqual(trainable, 32)
         self.assertEqual(total, 1032)
 
+    def test_chunked_loss_distributed_scale_and_factory(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        # 4-NPU torchrun (n_gpu=1 per process, num_processes=4, TP=1) with average_tokens_across_devices=True
+        trainer_4npu = SimpleNamespace(
+            args=SimpleNamespace(average_tokens_across_devices=True, n_gpu=1),
+            accelerator=SimpleNamespace(num_processes=4),
+            get_tp_size=lambda: 1,
+        )
+        self.assertEqual(trainer_mod.distributed_loss_scale(trainer_4npu, num_items_in_batch=512), 4)
+        self.assertEqual(trainer_mod.distributed_loss_scale(trainer_4npu, num_items_in_batch=None), 1)
+
+        # Disabled average_tokens_across_devices -> no extra scaling
+        trainer_no_avg = SimpleNamespace(
+            args=SimpleNamespace(average_tokens_across_devices=False, n_gpu=1),
+            accelerator=SimpleNamespace(num_processes=4),
+        )
+        self.assertEqual(trainer_mod.distributed_loss_scale(trainer_no_avg, num_items_in_batch=512), 1)
+
+        # Tensor parallel TP=2 over 4 processes -> DP scale = 2
+        trainer_tp2 = SimpleNamespace(
+            args=SimpleNamespace(average_tokens_across_devices=True, n_gpu=1),
+            accelerator=SimpleNamespace(num_processes=4),
+            get_tp_size=lambda: 2,
+        )
+        self.assertEqual(trainer_mod.distributed_loss_scale(trainer_tp2, num_items_in_batch=512), 2)
+
+        # make_chunked_compute_loss_func extracts logits from both object and dict outputs
+        with self.assertRaises(ValueError):
+            trainer_mod.make_chunked_compute_loss_func(0)
+        loss_fn = trainer_mod.make_chunked_compute_loss_func(512)
+        calls: list[tuple[object, object, int, object]] = []
+
+        def _fake_chunked(logits, labels, chunk_size, *, num_items_in_batch=None):
+            calls.append((logits, labels, chunk_size, num_items_in_batch))
+            return 0.25
+
+        with patch.object(trainer_mod, "chunked_causal_lm_loss", side_effect=_fake_chunked):
+            self.assertEqual(loss_fn(SimpleNamespace(logits="L1"), "Y1", num_items_in_batch=100), 0.25)
+            self.assertEqual(loss_fn({"logits": "L2"}, "Y2", num_items_in_batch=200), 0.25)
+        self.assertEqual(calls, [("L1", "Y1", 512, 100), ("L2", "Y2", 512, 200)])
+
 
 class ShellAndDryRunTest(unittest.TestCase):
     def test_python_scripts_compile(self) -> None:
