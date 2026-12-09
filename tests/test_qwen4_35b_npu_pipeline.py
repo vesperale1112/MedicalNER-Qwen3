@@ -569,6 +569,58 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
             )
         )
 
+    def test_ple_cpu_offload_wrapper_exposes_weight_outside_parameters(self) -> None:
+        try:
+            import torch
+            import torch.nn as nn
+        except ImportError:
+            self.skipTest("torch not installed on this host")
+
+        class _FakePLEEmbedding(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.ngram_embedding = nn.Embedding(16, 8)
+
+            def forward(self, ids: torch.Tensor) -> torch.Tensor:
+                # Mirrors modeling_qwen4_moe.py:906
+                emb_dev = (
+                    self.ngram_embedding.weight.device
+                    if self.ngram_embedding.weight.device.type != "meta"
+                    else None
+                )
+                assert emb_dev is not None and emb_dev.type == "cpu"
+                return self.ngram_embedding(ids.to(emb_dev))
+
+        class _FakeModel(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.ple_embedding = _FakePLEEmbedding()
+                self.linear = nn.Linear(8, 8)
+
+        m = _FakeModel()
+        idx = torch.tensor([[1, 3, 5]], dtype=torch.long)
+        ref_out = m.ple_embedding(idx).clone()
+
+        report = trainer_mod.offload_ple_embedding_to_cpu(m, verbose=False)
+        self.assertTrue(report["offloaded"])
+        self.assertEqual(report["module_count"], 1)
+        self.assertEqual(report["offloaded_params"], 16 * 8)
+
+        # Wrapper must expose .weight (on cpu) while registering ZERO parameters/buffers (invisible to FSDP2!)
+        emb = m.ple_embedding.ngram_embedding
+        self.assertEqual(list(emb.parameters()), [])
+        self.assertEqual(list(emb.buffers()), [])
+        self.assertEqual(emb.weight.device.type, "cpu")
+        self.assertEqual(tuple(emb.weight.shape), (16, 8))
+        # Parent model parameters contain ONLY linear, never ngram_embedding
+        self.assertEqual(
+            [n for n, _ in m.named_parameters()],
+            ["linear.weight", "linear.bias"],
+        )
+        # Forward (including modeling_qwen4_moe.py:906 .weight.device check) matches reference bit-for-bit
+        out = m.ple_embedding(idx)
+        self.assertTrue(torch.equal(out, ref_out))
+
     def test_safetensors_index_summary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

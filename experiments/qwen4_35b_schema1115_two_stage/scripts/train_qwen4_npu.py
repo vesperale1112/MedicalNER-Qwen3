@@ -499,23 +499,74 @@ def _load_safetensors_weight_to_cpu(
     return None
 
 
+def _make_cpu_offloaded_embedding_module(cpu_weight: Any, orig_embedding: Any) -> Any:
+    """Create a lightweight ``nn.Module`` wrapping a frozen CPU PLE weight outside ``_parameters``.
+
+    Why a thin subclass with ``@property def weight``:
+      - ``modeling_qwen4_moe.py`` checks ``self.ngram_embedding.weight.device`` during forward
+        to dispatch n-gram index lookups to the embedding's device (CPU).
+      - Storing the plain ``torch.Tensor`` (not ``nn.Parameter``, not buffer) on
+        ``self._ple_cpu_weight`` keeps it 100% invisible to FSDP2 ``fully_shard`` and
+        ``.to(device)`` so the 38.15 GiB table stays pinned in host CPU RAM, while
+        ``self.weight`` still returns the real CPU tensor (``.device == cpu``, ``.dtype == bf16``).
+    """
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    plain_weight = cpu_weight.data if isinstance(cpu_weight, nn.Parameter) else cpu_weight
+
+    class _CpuOffloadedEmbedding(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self._ple_cpu_weight = plain_weight
+            self.num_embeddings = int(getattr(orig_embedding, "num_embeddings", plain_weight.shape[0]))
+            self.embedding_dim = int(getattr(orig_embedding, "embedding_dim", plain_weight.shape[1]))
+            self.padding_idx = getattr(orig_embedding, "padding_idx", None)
+            self.max_norm = getattr(orig_embedding, "max_norm", None)
+            self.norm_type = float(getattr(orig_embedding, "norm_type", 2.0))
+            self.scale_grad_by_freq = bool(getattr(orig_embedding, "scale_grad_by_freq", False))
+            self.sparse = bool(getattr(orig_embedding, "sparse", False))
+
+        @property
+        def weight(self) -> Any:
+            return self._ple_cpu_weight
+
+        def forward(self, input_ids: Any) -> Any:
+            orig_device = input_ids.device
+            cpu_ids = input_ids if orig_device.type == "cpu" else input_ids.to("cpu", non_blocking=False)
+            out = F.embedding(
+                cpu_ids,
+                self._ple_cpu_weight,
+                padding_idx=self.padding_idx,
+                max_norm=self.max_norm,
+                norm_type=self.norm_type,
+                scale_grad_by_freq=self.scale_grad_by_freq,
+                sparse=self.sparse,
+            )
+            return out if orig_device.type == "cpu" else out.to(device=orig_device, non_blocking=False)
+
+        def extra_repr(self) -> str:
+            return (
+                f"num_embeddings={self.num_embeddings}, embedding_dim={self.embedding_dim}, "
+                f"offloaded_device={self._ple_cpu_weight.device}, dtype={self._ple_cpu_weight.dtype}"
+            )
+
+    return _CpuOffloadedEmbedding()
+
+
 def offload_ple_embedding_to_cpu(
     model: Any,
     *,
     base_model_dir: str | Path | None = None,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Detach frozen Layer-2 PLE N-gram embedding table(s) to CPU RAM outside nn.Parameter.
+    """Detach frozen PLE N-gram embedding table(s) to CPU RAM outside nn.Parameter.
 
-    Because the lookup weight is moved out of ``module._parameters`` into a plain CPU attribute
-    and ``forward`` runs ``F.embedding`` on CPU (returning only the small looked-up activations
-    back to the input device), FSDP and Accelerate never shard or copy the ~32-41 GB table into
-    Ascend 910B HBM. On non-rank-0 FSDP workers initialized with ``cpu_ram_efficient_loading``,
-    any ``meta`` PLE tensors are reloaded directly from ``base_model_dir`` safetensors to CPU.
+    Replaces each matched ``nn.Embedding`` on its parent module with a thin
+    ``_CpuOffloadedEmbedding`` wrapper whose ``@property weight`` returns the CPU tensor
+    (satisfying ``modeling_qwen4_moe.py``'s ``self.ngram_embedding.weight.device`` check)
+    while remaining completely invisible to FSDP2 ``fully_shard`` and ``.to(device)``.
     """
-    import torch
-    import torch.nn.functional as F
-
     matched_modules: list[tuple[str, Any]] = [
         (name, mod)
         for name, mod in model.named_modules()
@@ -577,7 +628,6 @@ def offload_ple_embedding_to_cpu(
                 raise RuntimeError(
                     f"PLE module {full_name!r} is on meta device and base_model_dir was not provided"
                 )
-            # Try exact key, model.language_model.* prefix, and stripped prefixes
             bare = full_name
             for pfx in ("base_model.model.", "model.language_model.", "model."):
                 if bare.startswith(pfx):
@@ -599,43 +649,15 @@ def offload_ple_embedding_to_cpu(
             cpu_weight = weight.detach().to("cpu").contiguous()
 
         cpu_weight.requires_grad_(False)
-        padding_idx = getattr(mod, "padding_idx", None)
-        max_norm = getattr(mod, "max_norm", None)
-        norm_type = getattr(mod, "norm_type", 2.0)
-        scale_grad_by_freq = getattr(mod, "scale_grad_by_freq", False)
-        sparse = getattr(mod, "sparse", False)
+        wrapper = _make_cpu_offloaded_embedding_module(cpu_weight, mod)
 
-        # Remove from registered _parameters so FSDP / .to(device) never moves it to NPU HBM
-        if hasattr(mod, "_parameters") and "weight" in mod._parameters:
-            del mod._parameters["weight"]
-        mod._ple_cpu_weight = cpu_weight
+        if "." in full_name:
+            parent_path, child_name = full_name.rsplit(".", 1)
+            parent = model.get_submodule(parent_path)
+        else:
+            parent, child_name = model, full_name
+        setattr(parent, child_name, wrapper)
 
-        def _make_cpu_forward(
-            w: Any,
-            p_idx: Any,
-            m_norm: Any,
-            n_type: float,
-            sgbf: bool,
-            sp: bool,
-        ):
-            def _forward(input_ids: Any) -> Any:
-                orig_device = input_ids.device
-                out = F.embedding(
-                    input_ids.to("cpu", non_blocking=False),
-                    w,
-                    padding_idx=p_idx,
-                    max_norm=m_norm,
-                    norm_type=n_type,
-                    scale_grad_by_freq=sgbf,
-                    sparse=sp,
-                )
-                return out.to(device=orig_device, non_blocking=False)
-
-            return _forward
-
-        mod.forward = _make_cpu_forward(
-            cpu_weight, padding_idx, max_norm, norm_type, scale_grad_by_freq, sparse
-        )
         offloaded_names.append(full_name)
         total_offloaded_params += int(cpu_weight.numel())
         total_offloaded_bytes += int(cpu_weight.numel() * cpu_weight.element_size())
