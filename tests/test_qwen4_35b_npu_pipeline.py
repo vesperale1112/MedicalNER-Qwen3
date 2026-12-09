@@ -264,7 +264,7 @@ class DockerAndConfigsTest(unittest.TestCase):
         self.assertTrue(fsdp["sync_module_states"])
         self.assertTrue(fsdp["cpu_ram_efficient_loading"])
         self.assertTrue(fsdp["use_orig_params"])
-        self.assertEqual(fsdp["transformer_layer_cls_to_wrap"], ["Qwen4MoeDecoderLayer"])
+        self.assertEqual(fsdp["transformer_layer_cls_to_wrap"], ["Qwen4MoeTextDecoderLayer"])
 
         ds = json.loads((CONFIGS_DIR / "ds_zero3_bf16.json").read_text(encoding="utf-8"))
         self.assertTrue(ds["bf16"]["enabled"])
@@ -391,7 +391,8 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         self.assertEqual(args.epochs, 2.0)
         self.assertEqual(args.loss_chunk_size, 512)
         self.assertEqual(args.prompt_encoding_mode, "auto")
-        self.assertEqual(args.npu_fast_delta_rule, "auto")
+        self.assertEqual(args.npu_fast_delta_rule, "off")
+        self.assertEqual(args.ddp_timeout, 7500)
         self.assertTrue(args.trust_remote_code)
 
         # Invalid combinations must fail fast
@@ -615,6 +616,74 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gdn_mod.patch_qwen4_gated_delta_rule(mode="invalid")
 
+    def test_resolve_fsdp_transformer_layer_classes_auto_repair(self) -> None:
+        class Qwen4MoeTextDecoderLayer:
+            pass
+
+        model = _MockQwen4Model(
+            modules=[("base_model.model.model.layers.0", Qwen4MoeTextDecoderLayer())]
+        )
+        # Exact match preserved
+        self.assertEqual(
+            trainer_mod.resolve_fsdp_transformer_layer_classes(model, ["Qwen4MoeTextDecoderLayer"]),
+            ["Qwen4MoeTextDecoderLayer"],
+        )
+        # Stale/wrong class name (Qwen4MoeDecoderLayer) auto-repaired from live model!
+        self.assertEqual(
+            trainer_mod.resolve_fsdp_transformer_layer_classes(model, ["Qwen4MoeDecoderLayer"]),
+            ["Qwen4MoeTextDecoderLayer"],
+        )
+        # Also respects _no_split_modules on inner base model
+        class _Inner:
+            _no_split_modules = ["Qwen4MoeTextDecoderLayer"]
+
+        model.base_model = _Inner()
+        self.assertEqual(
+            trainer_mod.resolve_fsdp_transformer_layer_classes(model, None),
+            ["Qwen4MoeTextDecoderLayer"],
+        )
+
+    def test_fsdp2_dtensor_lora_gather(self) -> None:
+        gathered_calls: list[str] = []
+
+        class _MockDTensor(_MockTensor):
+            def __init__(self, tag: str, shape: tuple[int, ...], values: list[float]):
+                super().__init__(shape, values)
+                self._tag = tag
+
+            def full_tensor(self):
+                gathered_calls.append(self._tag)
+                return self
+
+            def clone(self):
+                return self
+
+        p_a = _MockDTensor("A", (2, 2), [0.1, 0.2, 0.3, 0.4])
+        p_b = _MockDTensor("B", (2, 2), [0.5, 0.6, 0.7, 0.8])
+        peft_model = _MockQwen4Model(
+            modules=[],
+            params=[
+                ("base_model.model.model.layers.0.linear_attn.in_proj_a.lora_A.default.weight", p_a),
+                ("base_model.model.model.layers.0.linear_attn.in_proj_a.lora_B.default.weight", p_b),
+            ],
+        )
+        self.assertTrue(trainer_mod._has_fsdp2_dtensor_lora(peft_model, adapter="default"))
+        # Rank 0 collects both tensors via collective full_tensor()
+        out0 = trainer_mod._gather_lora_cpu_state_dict(peft_model, adapter="default", rank=0)
+        self.assertIsNotNone(out0)
+        self.assertEqual(
+            sorted(out0.keys()),
+            [
+                "base_model.model.model.layers.0.linear_attn.in_proj_a.lora_A.weight",
+                "base_model.model.model.layers.0.linear_attn.in_proj_a.lora_B.weight",
+            ],
+        )
+        # Non-zero rank still participates in collective full_tensor() and returns None
+        gathered_calls.clear()
+        out1 = trainer_mod._gather_lora_cpu_state_dict(peft_model, adapter="default", rank=1)
+        self.assertIsNone(out1)
+        self.assertEqual(gathered_calls, ["A", "B"])
+
 
 class ShellAndDryRunTest(unittest.TestCase):
     def test_python_scripts_compile(self) -> None:
@@ -660,7 +729,7 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertIn("LOSS_CHUNK_SIZE='512'", inner_cmd)
         self.assertIn("GRAD_ACCUM='2'", inner_cmd)
         self.assertIn("PROMPT_ENCODING_MODE='auto'", inner_cmd)
-        self.assertIn("NPU_FAST_DELTA_RULE='auto'", inner_cmd)
+        self.assertIn("NPU_FAST_DELTA_RULE='off'", inner_cmd)
 
     def test_submit_dry_run_variants_and_guards(self) -> None:
         submit = str(SCRIPTS_DIR / "submit_qwen4_35b_npu.sh")

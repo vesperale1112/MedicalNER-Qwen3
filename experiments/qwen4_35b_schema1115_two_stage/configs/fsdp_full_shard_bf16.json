@@ -7,6 +7,6 @@
   "sync_module_states": true,
   "cpu_ram_efficient_loading": true,
   "transformer_layer_cls_to_wrap": [
-    "Qwen4MoeDecoderLayer"
+    "Qwen4MoeTextDecoderLayer"
   ]
 }

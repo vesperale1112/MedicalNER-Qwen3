@@ -350,6 +350,60 @@ def count_model_parameters(model: Any) -> tuple[int, int]:
     return trainable, total
 
 
+def resolve_fsdp_transformer_layer_classes(
+    model: Any,
+    configured_classes: list[str] | str | None = None,
+) -> list[str]:
+    """Verify or auto-discover valid FSDP ``transformer_layer_cls_to_wrap`` names from ``model``.
+
+    Prevents runtime crashes like ``Could not find the transformer layer class Qwen4MoeDecoderLayer``
+    when upstream ``transformers`` names the layer ``Qwen4MoeTextDecoderLayer``.
+    """
+    present_classes: set[str] = set()
+    ordered_decoder_layers: list[str] = []
+    for _, module in model.named_modules():
+        cls_name = type(module).__name__
+        present_classes.add(cls_name)
+        if cls_name.endswith("DecoderLayer") and cls_name not in ordered_decoder_layers:
+            ordered_decoder_layers.append(cls_name)
+
+    if isinstance(configured_classes, str):
+        requested = [c.strip() for c in configured_classes.split(",") if c.strip()]
+    elif isinstance(configured_classes, (list, tuple)):
+        requested = [str(c).strip() for c in configured_classes if str(c).strip()]
+    else:
+        requested = []
+
+    if requested and all(cls_name in present_classes for cls_name in requested):
+        return requested
+
+    # Inspect HuggingFace _no_split_modules on model and unwrapped inner base model
+    candidates_from_model: list[str] = []
+    seen_obj_ids: set[int] = set()
+    cur: Any = model
+    while cur is not None and id(cur) not in seen_obj_ids:
+        seen_obj_ids.add(id(cur))
+        no_split = getattr(cur, "_no_split_modules", None)
+        if isinstance(no_split, (list, tuple, set)):
+            for cls_name in no_split:
+                if cls_name in present_classes and cls_name not in candidates_from_model:
+                    candidates_from_model.append(str(cls_name))
+        next_cur = getattr(cur, "base_model", None)
+        if next_cur is None or id(next_cur) in seen_obj_ids:
+            next_cur = getattr(cur, "model", None)
+        cur = next_cur
+
+    if candidates_from_model:
+        return candidates_from_model
+    if ordered_decoder_layers:
+        return ordered_decoder_layers
+
+    raise RuntimeError(
+        f"Could not find any FSDP transformer decoder layer class in model "
+        f"(configured={requested!r}, sample_present={sorted(present_classes)[:20]})"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Optional PLE / N-gram embedding CPU offload (FSDP / DDP / single-device)
 # ---------------------------------------------------------------------------
@@ -974,13 +1028,26 @@ def _unwrap_model(model: Any, trainer: Any = None) -> Any:
     return model
 
 
+def _has_fsdp2_dtensor_lora(model: Any, *, adapter: str = "default") -> bool:
+    unwrapped = _unwrap_model(model)
+    for name, param in unwrapped.named_parameters():
+        if "lora_" in name and f".{adapter}." in name:
+            return hasattr(param, "full_tensor")
+    return False
+
+
 def _gather_lora_cpu_state_dict(
     model: Any,
     *,
     adapter: str = "default",
     rank: int = 0,
 ) -> dict[str, Any] | None:
-    """Collect LoRA weights on rank 0 CPU, safely gathering ZeRO-3 shards if present."""
+    """Collect LoRA weights on rank 0 CPU, safely gathering ZeRO-3 or FSDP2 DTensor shards.
+
+    Under PyTorch FSDP2, each LoRA parameter is a ``DTensor`` (~42 MB total for Qwen4-35B r=16);
+    calling ``param.detach().full_tensor()`` collectively gathers ONLY the tiny LoRA tensors
+    without touching the 55.5B frozen base weights.
+    """
     unwrapped = _unwrap_model(model)
     lora_items: list[tuple[str, Any]] = [
         (name, param)
@@ -1003,12 +1070,43 @@ def _gather_lora_cpu_state_dict(
                 out[saved_key] = param.detach().cpu().clone()
             return out
 
+    has_dtensor = any(hasattr(param, "full_tensor") for _, param in lora_items)
+    if has_dtensor:
+        out_dt: dict[str, Any] = {}
+        for name, param in lora_items:
+            tensor = param.detach()
+            if hasattr(tensor, "full_tensor"):
+                tensor = tensor.full_tensor()
+            if rank == 0:
+                saved_key = name.replace(f".{adapter}.", ".")
+                out_dt[saved_key] = tensor.cpu().clone()
+        return out_dt if rank == 0 else None
+
     if rank != 0:
         return None
     return {
         name.replace(f".{adapter}.", "."): param.detach().cpu().clone()
         for name, param in lora_items
     }
+
+
+def _save_clean_peft_adapter_dir(
+    unwrapped_peft_model: Any,
+    output_dir: Path,
+    lora_cpu_state_dict: dict[str, Any],
+    *,
+    adapter: str = "default",
+) -> None:
+    """Write ``adapter_model.safetensors`` and ``adapter_config.json`` directly from CPU LoRA tensors."""
+    from safetensors.torch import save_file
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    save_file(lora_cpu_state_dict, str(output_dir / "adapter_model.safetensors"))
+    peft_configs = getattr(unwrapped_peft_model, "peft_config", None) or {}
+    if adapter in peft_configs:
+        peft_configs[adapter].save_pretrained(str(output_dir))
+    else:
+        unwrapped_peft_model.save_pretrained(str(output_dir), state_dict={}, safe_serialization=True)
 
 
 def _package_versions() -> dict[str, str]:
@@ -1526,6 +1624,20 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         f"trainable={trainable_params:,} / {total_with_offloaded_ple:,} ({trainable_ratio:.3%})"
     )
 
+    # Verify / auto-discover exact FSDP transformer layer class name(s) BEFORE Trainer builds Accelerator
+    resolved_fsdp_wrap_classes: list[str] | None = None
+    if fsdp_enabled and isinstance(getattr(training_args, "fsdp_config", None), dict):
+        configured_wrap = training_args.fsdp_config.get("transformer_layer_cls_to_wrap")
+        resolved_fsdp_wrap_classes = resolve_fsdp_transformer_layer_classes(model, configured_wrap)
+        if resolved_fsdp_wrap_classes != configured_wrap:
+            log0(
+                f"[qwen4-npu][info] updated FSDP transformer_layer_cls_to_wrap "
+                f"{configured_wrap!r} -> {resolved_fsdp_wrap_classes!r} from live model"
+            )
+        else:
+            log0(f"[qwen4-npu] verified FSDP transformer_layer_cls_to_wrap={resolved_fsdp_wrap_classes!r}")
+        training_args.fsdp_config["transformer_layer_cls_to_wrap"] = resolved_fsdp_wrap_classes
+
     # Initial LoRA fingerprint (collective-safe for ZeRO-3, computed on rank 0)
     initial_lora_cpu = _gather_lora_cpu_state_dict(model, adapter="default", rank=rank)
     initial_sha256 = (
@@ -1574,6 +1686,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             "ple_cpu_offload": ple_offload_report,
             "deepspeed_config": str(ds_config_path) if ds_config_path else None,
             "fsdp_config": str(fsdp_config_path) if fsdp_config_path else None,
+            "fsdp_transformer_layer_cls_to_wrap": resolved_fsdp_wrap_classes,
             "effective_global_batch_size": effective_global_batch,
             "device_info": device_info,
             "attn_implementation": selected_attn,
@@ -1694,12 +1807,27 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                 local_device=local_device,
                 torch_module=torch,
             )
-            _dist_barrier(torch)
-            if not main_proc:
-                return
             ckpt = output / f"checkpoint-{state.global_step}"
             adapter_file = ckpt / "adapter_model.safetensors"
             config_file = ckpt / "adapter_config.json"
+            # Under FSDP2, gather lightweight LoRA DTensors collectively in case checkpoint save wrote sharded DCP
+            ckpt_lora_cpu: dict[str, Any] | None = None
+            if fsdp_enabled and _has_fsdp2_dtensor_lora(trainer.model, adapter="default"):
+                ckpt_lora_cpu = _gather_lora_cpu_state_dict(trainer.model, adapter="default", rank=rank)
+            _dist_barrier(torch)
+            if not main_proc:
+                return
+            if ckpt.is_dir() and (not adapter_file.is_file() or not config_file.is_file()) and ckpt_lora_cpu is not None:
+                log0(
+                    f"[qwen4-npu][info] checkpoint-{state.global_step} missing safetensors adapter under FSDP2; "
+                    "writing clean PEFT adapter from gathered LoRA DTensors..."
+                )
+                _save_clean_peft_adapter_dir(
+                    _unwrap_model(trainer.model, trainer=trainer),
+                    ckpt,
+                    ckpt_lora_cpu,
+                    adapter="default",
+                )
             if not ckpt.is_dir() or not adapter_file.is_file() or not config_file.is_file():
                 log0(
                     f"[qwen4-npu][warn] checkpoint-{state.global_step} missing adapter files; "
@@ -1758,9 +1886,9 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                 f"min_visits={global_exposure['min_visits']} < epochs={int(args.epochs)}"
             )
 
-        # 8. Gather live LoRA weights (for ZeRO-3 / DDP / single-device) BEFORE saving
+        # 8. Gather live LoRA weights BEFORE saving (ZeRO-3, FSDP2 DTensor, DDP, single-device)
         live_lora_cpu: dict[str, Any] | None = None
-        if not fsdp_enabled:
+        if not fsdp_enabled or _has_fsdp2_dtensor_lora(trainer.model, adapter="default"):
             live_lora_cpu = _gather_lora_cpu_state_dict(trainer.model, adapter="default", rank=rank)
             if main_proc and live_lora_cpu is not None:
                 for key, tensor in live_lora_cpu.items():
@@ -1797,7 +1925,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                     live_lora_cpu = {
                         k: v.detach().cpu() for k, v in get_peft_model_state_dict(unwrapped).items()
                     }
-                unwrapped.save_pretrained(str(output), state_dict=live_lora_cpu, safe_serialization=True)
+                _save_clean_peft_adapter_dir(unwrapped, output, live_lora_cpu, adapter="default")
 
             tokenizer.save_pretrained(str(output))
 
@@ -1963,7 +2091,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Model loading class (default: auto prefers text-only Qwen4MoeForCausalLM)",
     )
-    parser.add_argument("--ddp-timeout", type=int, default=7200)
+    parser.add_argument("--ddp-timeout", type=int, default=7500)
     parser.add_argument("--ddp-backend", default=None)
     parser.add_argument(
         "--target-modules",
@@ -1996,8 +2124,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--npu-fast-delta-rule",
         choices=["auto", "force", "off"],
-        default="auto",
-        help="On Ascend NPU, verify and patch modeling_qwen4_moe Gated DeltaNet solve_triangular (default: auto)",
+        default="off",
+        help="On Ascend NPU, verify and patch modeling_qwen4_moe Gated DeltaNet solve_triangular (default: off; transformers>=5.27 + CANN 9.1 native GDN is already fast on NPU)",
     )
     return parser
 

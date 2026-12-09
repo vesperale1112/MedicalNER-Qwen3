@@ -35,7 +35,7 @@
 #   --experts-impl auto|eager|grouped_mm  MoE 专家计算实现（默认 auto）
 #   --model-loader auto|causal_lm|conditional_generation  模型加载类（默认 auto 优先纯文本 CausalLM）
 #   --prompt-encoding-mode auto|direct_chat_template|render_then_encode  Prompt 编码模式（默认 auto）
-#   --npu-fast-delta-rule auto|force|off  NPU Gated DeltaNet 块递归补丁模式（默认 auto）
+#   --npu-fast-delta-rule auto|force|off  NPU Gated DeltaNet 块递归补丁模式（默认 off；transformers>=5.27+CANN 9.1 原生更快）
 #   --base-model PATH                     Qwen4-35B-A3B 本地权重路径
 #   --data-dir PATH                       Schema 1115 合并数据集目录（含 STAGE_RELEASE.json）
 #   --output-root PATH                    输出根目录（默认 outputs/qwen4_35b_schema1115_two_stage）
@@ -104,7 +104,7 @@ ATTN_IMPL="${ATTN_IMPL:-auto}"
 EXPERTS_IMPL="${EXPERTS_IMPL:-auto}"
 MODEL_LOADER="${MODEL_LOADER:-auto}"
 PROMPT_ENCODING_MODE="${PROMPT_ENCODING_MODE:-auto}"
-NPU_FAST_DELTA_RULE="${NPU_FAST_DELTA_RULE:-auto}"
+NPU_FAST_DELTA_RULE="${NPU_FAST_DELTA_RULE:-off}"
 DEVICE="${DEVICE:-auto}"
 SEED="${SEED:-42}"
 LOGGING_STEPS="${LOGGING_STEPS:-10}"

@@ -112,6 +112,7 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
         "packages": {},
         "qwen4_moe_import_ok": False,
         "qwen4_moe_classes": {},
+        "qwen4_moe_decoder_layer_classes": [],
         "gdn_discovery": {},
         "gdn_npu_probe": None,
         "grouped_mm_probe": None,
@@ -155,8 +156,14 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
     except Exception as exc:
         report["qwen4_moe_import_error"] = f"{type(exc).__name__}: {exc}"
 
-    _, gdn_info = discover_qwen4_gdn_module()
+    mod_gdn, gdn_info = discover_qwen4_gdn_module()
     report["gdn_discovery"] = gdn_info
+    if mod_gdn is not None:
+        report["qwen4_moe_decoder_layer_classes"] = sorted(
+            name
+            for name in dir(mod_gdn)
+            if name.endswith("DecoderLayer") and isinstance(getattr(mod_gdn, name, None), type)
+        )
 
     try:
         import torch
