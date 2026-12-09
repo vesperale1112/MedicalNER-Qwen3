@@ -5,16 +5,17 @@ Adapts the audited ``semantic-text-v1`` two-stage training protocol for ``Qwen/Q
 (``qwen4_moe`` hybrid Gated DeltaNet + Qwen Sparse Attention + 256-expert MoE + PLE +
 Hyper-Connection + custom anti-injection ``Qwen4Tokenizer``) on 4x / 8x Ascend 910B (64 GB HBM):
 
-- Pure BF16 LoRA (no CUDA-only ``bitsandbytes``, ``liger-kernel``, ``flash-linear-attention``,
-  or ``tf32=True`` on NPU).
-- Supports PyTorch FSDP ``FULL_SHARD`` (default, with explicit ``Qwen4MoeDecoderLayer`` wrap
-  and optional ``--fsdp-offload``) and DeepSpeed ZeRO-3 (``--strategy deepspeed``, optional
+- Pure BF16 LoRA on ``transformers>=5.26`` + ``peft>=0.22`` (no CUDA-only ``bitsandbytes``,
+  ``liger-kernel``, or ``tf32=True`` on NPU; isolates per-rank Triton-Ascend / Inductor caches
+  on container-local ``/tmp`` to prevent multi-rank ``.npubin`` races on shared storage).
+- Supports PyTorch FSDP2 ``FULL_SHARD`` (default, auto-verified ``Qwen4MoeTextDecoderLayer``
+  wrap and optional ``--fsdp-offload``) and DeepSpeed ZeRO-3 (``--strategy deepspeed``, optional
   ``--ds-offload`` / ``--ds-param-offload``).
-- Optional ``--ple-cpu-offload`` (with FSDP/DDP/none) keeps the frozen Layer-2 PLE N-gram
-  embedding table(s) in host CPU RAM (shared OS page-cache via safetensors mmap on meta ranks)
-  so NPU HBM only holds the ~35B MoE backbone.
-- Defaults to ``--loss-chunk-size 512`` pure-PyTorch chunked shifted cross-entropy to cap
-  248,320-vocab FP32 CE peak from ~10.6 GB down to ~0.5 GB (mathematically exact).
+- Default-enabled ``--ple-cpu-offload`` under FSDP (pass ``--no-ple-cpu-offload`` on 8x NPU)
+  detaches the frozen 38.15 GiB Layer-2 PLE N-gram embedding table into host CPU RAM via
+  ``_CpuOffloadedEmbedding`` so NPU HBM only shards the ~65.3 GiB MoE backbone.
+- Defaults to ``--loss-chunk-size 512`` pure-PyTorch chunked shifted cross-entropy via native
+  HF ``compute_loss_func`` to cap 248,320-vocab FP32 CE peak from ~10.6 GB down to ~0.5 GB.
 - Uses ``qwen4_encoding.py`` canonical anti-injection ``apply_chat_template(..., tokenize=True,
   enable_thinking=False)`` with ``trust_remote_code=True`` and preserves ``eos_token_id=248046``
   (``<|im_end|>``) distinct from ``pad_token_id=248044`` (``<|endoftext|>``).
@@ -31,7 +32,6 @@ import argparse
 from collections import Counter
 import hashlib
 import importlib.metadata
-import inspect
 import json
 import math
 import os
@@ -56,7 +56,6 @@ if str(SCRIPT_DIR) not in sys.path:
 from kg_agent.choice_backend import adapter_files_digest, base_input_digest
 from kg_agent.contracts import ONTOLOGY
 from qwen4_encoding import (
-    PROMPT_ENCODING_MODES,
     encode_qwen4_row,
     resolve_prompt_encoding_mode,
 )
@@ -72,13 +71,11 @@ DEFAULT_QWEN4_LORA_CANDIDATES: tuple[str, ...] = (
     "k_proj",
     "v_proj",
     "o_proj",
-    # Gated DeltaNet linear-attention (30 layers; includes split in_proj_a / in_proj_b)
+    # Gated DeltaNet linear-attention (30 layers)
     "in_proj_qkv",
     "in_proj_z",
     "in_proj_a",
     "in_proj_b",
-    "in_proj_qkvz",
-    "in_proj_ba",
     "out_proj",
     # MoE shared expert (40 layers; routed experts are 3D nn.Parameter and excluded)
     "gate_proj",
@@ -125,6 +122,34 @@ def get_local_rank() -> int:
 
 def is_main_process(rank: int | None = None) -> bool:
     return (get_rank() if rank is None else rank) == 0
+
+
+def configure_local_triton_cache(
+    local_rank: int,
+    *,
+    tmp_dir: str | Path | None = None,
+) -> dict[str, str]:
+    """Isolate Triton-Ascend / TorchInductor caches per rank on container-local storage.
+
+    Prevents concurrent ``torchrun`` ranks from racing on ``.npubin`` renames inside the
+    default shared-filesystem ``$HOME/.triton/cache`` during ``fla`` backward compilation.
+    Must be invoked BEFORE importing ``torch``, ``triton``, ``fla``, or ``transformers``.
+    """
+    base_tmp = Path(tmp_dir) if tmp_dir is not None else Path(os.environ.get("TMPDIR") or "/tmp")
+    raw_scope = os.environ.get("JobID") or f"ppid{os.getppid()}"
+    scope = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_scope).strip("_") or "default"
+    triton_home = base_tmp / f"qwen4_triton_{scope}" / f"rank{local_rank}"
+    triton_cache = triton_home / "cache"
+    inductor_cache = base_tmp / f"qwen4_inductor_{scope}" / f"rank{local_rank}"
+    triton_cache.mkdir(parents=True, exist_ok=True)
+    inductor_cache.mkdir(parents=True, exist_ok=True)
+    env_updates = {
+        "TRITON_HOME": str(triton_home),
+        "TRITON_CACHE_DIR": str(triton_cache),
+        "TORCHINDUCTOR_CACHE_DIR": str(inductor_cache),
+    }
+    os.environ.update(env_updates)
+    return env_updates
 
 
 def normalized_lf_sha256(path: str | Path) -> str:
@@ -405,10 +430,35 @@ def resolve_fsdp_transformer_layer_classes(
 
 
 # ---------------------------------------------------------------------------
-# Optional PLE / N-gram embedding CPU offload (FSDP / DDP / single-device)
+# Layer-2 PLE / N-gram embedding CPU offload (default for FSDP on 4x 64GB NPU)
 # ---------------------------------------------------------------------------
 
 PLE_HUGE_PARAM_THRESHOLD = 1_000_000_000  # 1B elements (Layer-2 PLE is ~20.48B / 38.15 GiB; embed_tokens is 0.51B)
+
+
+def _find_huge_parameters(
+    model: Any,
+    *,
+    threshold: int = PLE_HUGE_PARAM_THRESHOLD,
+) -> list[dict[str, Any]]:
+    """Return metadata for any ``nn.Parameter`` with ``>= threshold`` elements."""
+    huge: list[dict[str, Any]] = []
+    for pname, param in model.named_parameters():
+        try:
+            n_el = int(getattr(param, "ds_numel", param.numel()))
+        except Exception:
+            continue
+        if n_el >= threshold:
+            elem_size = param.element_size() if hasattr(param, "element_size") else 2
+            huge.append(
+                {
+                    "name": pname,
+                    "shape": list(param.shape),
+                    "dtype": str(getattr(param, "dtype", "unknown")),
+                    "gb": round(n_el * elem_size / (1024**3), 2),
+                }
+            )
+    return huge
 
 
 def is_ple_embedding_module(full_name: str, module: Any) -> bool:
@@ -578,21 +628,7 @@ def offload_ple_embedding_to_cpu(
             for name, mod in model.named_modules()
             if name and any(k in name.lower() for k in ("ple", "ngram", "engram"))
         ]
-        remaining_huge = []
-        for pname, param in model.named_parameters():
-            try:
-                n_el = int(getattr(param, "ds_numel", param.numel()))
-            except Exception:
-                continue
-            if n_el >= PLE_HUGE_PARAM_THRESHOLD:
-                remaining_huge.append(
-                    {
-                        "name": pname,
-                        "shape": list(param.shape),
-                        "dtype": str(param.dtype),
-                        "gb": round(n_el * param.element_size() / (1024**3), 2),
-                    }
-                )
+        remaining_huge = _find_huge_parameters(model)
         if remaining_huge:
             raise RuntimeError(
                 "PLE CPU offload matched 0 nn.Embedding modules, but found >=1B-parameter "
@@ -665,21 +701,7 @@ def offload_ple_embedding_to_cpu(
     import gc
 
     gc.collect()
-    remaining_huge: list[dict[str, Any]] = []
-    for pname, param in model.named_parameters():
-        try:
-            n_el = int(getattr(param, "ds_numel", param.numel()))
-        except Exception:
-            continue
-        if n_el >= PLE_HUGE_PARAM_THRESHOLD:
-            remaining_huge.append(
-                {
-                    "name": pname,
-                    "shape": list(param.shape),
-                    "dtype": str(param.dtype),
-                    "gb": round(n_el * param.element_size() / (1024**3), 2),
-                }
-            )
+    remaining_huge = _find_huge_parameters(model)
     if remaining_huge:
         raise RuntimeError(
             "PLE CPU offload left >=1B-parameter tensor(s) still registered as nn.Parameter "
@@ -828,11 +850,6 @@ def validate_arguments(args: argparse.Namespace) -> None:
         raise ValueError("Invalid warmup_ratio or weight_decay")
     if args.loss_chunk_size < 0:
         raise ValueError("loss_chunk_size must be >= 0")
-    if args.quantization_bit != 0:
-        raise ValueError(
-            "This NPU trainer only supports pure BF16 (--quantization-bit 0); "
-            "4-bit bitsandbytes quantization is CUDA-only and unsupported on Ascend NPU."
-        )
     if args.strategy not in ("fsdp", "deepspeed", "ddp", "none"):
         raise ValueError(f"Unsupported distributed strategy: {args.strategy!r}")
     if args.strategy == "deepspeed" and args.fsdp_config:
@@ -849,12 +866,6 @@ def validate_arguments(args: argparse.Namespace) -> None:
             "partitions all parameters during from_pretrained). Use --strategy fsdp --ple-cpu-offload "
             "or --strategy deepspeed --ds-param-offload instead."
         )
-    if args.prompt_encoding_mode not in PROMPT_ENCODING_MODES:
-        raise ValueError(f"Unsupported --prompt-encoding-mode: {args.prompt_encoding_mode!r}")
-    if args.npu_fast_delta_rule not in ("auto", "force", "off"):
-        raise ValueError(f"Unsupported --npu-fast-delta-rule: {args.npu_fast_delta_rule!r}")
-    if args.model_loader not in ("auto", "causal_lm", "conditional_generation"):
-        raise ValueError(f"Unsupported --model-loader: {args.model_loader!r}")
     if args.experts_implementation not in ("auto", "eager", "grouped_mm"):
         raise ValueError(f"Unsupported --experts-implementation: {args.experts_implementation!r}")
     if not args.data and not args.data_dir:
@@ -946,22 +957,6 @@ def make_chunked_compute_loss_func(chunk_size: int):
         )
 
     return _compute_loss
-
-
-def distributed_loss_scale(trainer: Any, num_items_in_batch: Any) -> int:
-    """Mirror HuggingFace Trainer's ``average_tokens_across_devices`` scaling factor."""
-    if num_items_in_batch is None:
-        return 1
-    args_ = getattr(trainer, "args", None)
-    if not getattr(args_, "average_tokens_across_devices", False):
-        return 1
-    accelerator = getattr(trainer, "accelerator", None)
-    num_processes = int(getattr(accelerator, "num_processes", 1))
-    get_tp_size = getattr(trainer, "get_tp_size", None)
-    tp_size = max(1, int(get_tp_size())) if callable(get_tp_size) else 1
-    loss_scale = max(1, num_processes // tp_size)
-    n_gpu = int(getattr(args_, "n_gpu", 1))
-    return loss_scale if n_gpu <= 1 else n_gpu
 
 
 def _safe_base_input_digest(base_model: str | Path) -> str:
@@ -1284,91 +1279,6 @@ def _package_versions() -> dict[str, str]:
     return info
 
 
-def _resolve_from_pretrained_dtype_kwarg(transformers_module: Any, dtype_val: Any) -> dict[str, Any]:
-    ver = getattr(transformers_module, "__version__", "0.0.0")
-    try:
-        major = int(str(ver).split(".", 1)[0])
-    except ValueError:
-        major = 5
-    return {"dtype": dtype_val} if major >= 5 else {"torch_dtype": dtype_val}
-
-
-def _load_qwen4_model(
-    transformers_module: Any,
-    base_model: str,
-    load_kwargs: dict[str, Any],
-    *,
-    model_loader: str = "auto",
-    experts_implementation: str = "auto",
-    log0: Any = print,
-) -> tuple[Any, str]:
-    """Load Qwen4-35B-A3B, preferring text-only ``Qwen4MoeForCausalLM`` to drop visual/MTP weights."""
-    effective_kwargs = dict(load_kwargs)
-    if experts_implementation != "auto":
-        effective_kwargs["experts_implementation"] = experts_implementation
-
-    def _try_load(cls: Any, label: str) -> Any:
-        try:
-            return cls.from_pretrained(base_model, **effective_kwargs)
-        except TypeError as exc:
-            if "experts_implementation" in str(exc) and "experts_implementation" in effective_kwargs:
-                log0(
-                    f"[qwen4-npu][warn] {label}.from_pretrained does not accept "
-                    "experts_implementation; retrying without it"
-                )
-                trimmed = {k: v for k, v in effective_kwargs.items() if k != "experts_implementation"}
-                return cls.from_pretrained(base_model, **trimmed)
-            raise
-
-    AutoModelForCausalLM = getattr(transformers_module, "AutoModelForCausalLM")
-    Qwen4MoeForCausalLM = getattr(transformers_module, "Qwen4MoeForCausalLM", None)
-    AutoModelForImageTextToText = getattr(transformers_module, "AutoModelForImageTextToText", None)
-    Qwen4MoeForConditionalGeneration = getattr(
-        transformers_module, "Qwen4MoeForConditionalGeneration", None
-    )
-
-    if model_loader == "causal_lm":
-        cls = Qwen4MoeForCausalLM or AutoModelForCausalLM
-        model = _try_load(cls, cls.__name__)
-        return model, type(model).__name__
-
-    if model_loader == "conditional_generation":
-        cls = Qwen4MoeForConditionalGeneration or AutoModelForImageTextToText
-        if cls is None:
-            raise RuntimeError("Neither Qwen4MoeForConditionalGeneration nor AutoModelForImageTextToText is available")
-        model = _try_load(cls, cls.__name__)
-        return model, type(model).__name__
-
-    # auto: prefer pure-text CausalLM (drops 333 visual + 31 mtp tensors); fall back cleanly if needed
-    causal_err: Exception | None = None
-    try:
-        model = _try_load(AutoModelForCausalLM, "AutoModelForCausalLM")
-        return model, type(model).__name__
-    except Exception as exc:
-        causal_err = exc
-        log0(
-            f"[qwen4-npu][info] AutoModelForCausalLM could not load composite config directly "
-            f"({type(exc).__name__}: {exc}); trying Qwen4MoeForCausalLM / ConditionalGeneration..."
-        )
-
-    if Qwen4MoeForCausalLM is not None:
-        try:
-            model = _try_load(Qwen4MoeForCausalLM, "Qwen4MoeForCausalLM")
-            return model, type(model).__name__
-        except Exception as exc:
-            log0(
-                f"[qwen4-npu][info] Qwen4MoeForCausalLM direct load failed "
-                f"({type(exc).__name__}: {exc}); falling back to ConditionalGeneration..."
-            )
-
-    cond_cls = Qwen4MoeForConditionalGeneration or AutoModelForImageTextToText
-    if cond_cls is not None:
-        model = _try_load(cond_cls, cond_cls.__name__)
-        return model, type(model).__name__
-
-    raise RuntimeError(f"Failed to load Qwen4 model from {base_model}: {causal_err}")
-
-
 # ---------------------------------------------------------------------------
 # Main training flow
 # ---------------------------------------------------------------------------
@@ -1494,13 +1404,16 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         prior_microsteps = int(prior_exp.get("successful_microsteps", 0))
         prior_supervised_tokens = int(prior_exp.get("supervised_tokens", 0))
 
-    # 2. Import ML stack & bind Ascend NPU / CUDA device
+    # 2. Isolate per-rank Triton-Ascend / Inductor caches on local /tmp BEFORE importing torch/triton/fla
+    triton_cache_dirs = configure_local_triton_cache(local_rank)
+    log0(f"[qwen4-npu] per-rank local Triton cache: {triton_cache_dirs['TRITON_CACHE_DIR']}")
+
     import torch
-    import transformers
     from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
     from safetensors.torch import load_file
     from transformers import (
         AutoConfig,
+        AutoModelForCausalLM,
         AutoTokenizer,
         Trainer,
         TrainerCallback,
@@ -1513,37 +1426,27 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     selected_attn, sdpa_report = _setup_npu_sdpa(
         device_type, local_device, args.attn_implementation, torch, verbose=main_proc
     )
-    delta_rule_report: dict[str, Any] | None = None
-    if device_type == "npu" and args.npu_fast_delta_rule != "off":
-        from npu_gated_delta_rule_qwen4 import patch_qwen4_gated_delta_rule
-
-        delta_rule_report = patch_qwen4_gated_delta_rule(
-            device=local_device,
-            mode=args.npu_fast_delta_rule,
-            run_self_test=main_proc,
-            verbose=main_proc,
-        )
     set_seed(args.seed)
 
     # 3. Inspect base config & load custom Qwen4Tokenizer (trust_remote_code=True) BEFORE loading 106 GB weights
     base_cfg = AutoConfig.from_pretrained(
         args.base_model,
         local_files_only=True,
-        trust_remote_code=args.trust_remote_code,
+        trust_remote_code=True,
     )
     text_cfg = getattr(base_cfg, "text_config", base_cfg)
     model_type = getattr(base_cfg, "model_type", "")
     tokenizer = AutoTokenizer.from_pretrained(
         args.base_model,
         local_files_only=True,
-        trust_remote_code=args.trust_remote_code,
+        trust_remote_code=True,
     )
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "right"
 
     prompt_encoding_mode, template_probe = resolve_prompt_encoding_mode(
-        tokenizer, requested_mode=args.prompt_encoding_mode
+        tokenizer, requested_mode="direct_chat_template"
     )
     log0(
         f"[qwen4-npu] tokenizer={type(tokenizer).__name__} eos={tokenizer.eos_token!r}({tokenizer.eos_token_id}) "
@@ -1592,8 +1495,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         batch["_row_indices"] = [item["_row_index"] for item in items]
         return batch
 
-    # 4. Instantiate TrainingArguments BEFORE from_pretrained() (required for ZeRO-3 & FSDP)
-    ta_params = set(inspect.signature(TrainingArguments.__init__).parameters)
+    # 4. Instantiate TrainingArguments BEFORE from_pretrained() (required for ZeRO-3 & FSDP; transformers >= 5.26)
     use_bf16 = device_type in ("npu", "cuda")
     fsdp_handles_ckpt = bool(fsdp_config_dict and fsdp_config_dict.get("activation_checkpointing"))
     ta_kwargs: dict[str, Any] = dict(
@@ -1607,6 +1509,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         tf32=(device_type == "cuda"),
         optim="adamw_torch",
         lr_scheduler_type="cosine",
+        warmup_steps=args.warmup_ratio,
         weight_decay=args.weight_decay,
         max_grad_norm=1.0,
         logging_steps=args.logging_steps,
@@ -1616,6 +1519,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         save_strategy=("no" if args.smoke_only else "epoch"),
         save_total_limit=(1 if args.save_optimizer_state else args.save_total_limit),
         save_only_model=(not args.save_optimizer_state),
+        save_safetensors=True,
         dataloader_num_workers=0,
         dataloader_drop_last=False,
         remove_unused_columns=False,
@@ -1624,31 +1528,19 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         disable_tqdm=True,
         ddp_timeout=args.ddp_timeout,
     )
-    if "warmup_ratio" in ta_params:
-        ta_kwargs["warmup_ratio"] = args.warmup_ratio
-    else:
-        ta_kwargs["warmup_steps"] = args.warmup_ratio
     if not fsdp_handles_ckpt:
-        if "activation_checkpointing" in ta_params:
-            ta_kwargs["activation_checkpointing"] = True
-            ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
-        else:
-            ta_kwargs["gradient_checkpointing"] = True
-            ta_kwargs["gradient_checkpointing_kwargs"] = {"use_reentrant": False}
-    if "group_by_length" in ta_params:
-        ta_kwargs["group_by_length"] = args.group_by_length
-    elif args.group_by_length:
-        raise ValueError("group_by_length is not supported in this transformers version")
-    if "save_safetensors" in ta_params:
-        ta_kwargs["save_safetensors"] = True
+        ta_kwargs["activation_checkpointing"] = True
+        ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
+    if args.group_by_length:
+        ta_kwargs["train_sampling_strategy"] = "group_by_length"
     if ds_config_path is not None:
         ta_kwargs["deepspeed"] = str(ds_config_path)
     elif fsdp_config_dict is not None:
         ta_kwargs["fsdp"] = "full_shard auto_wrap offload" if args.fsdp_offload else "full_shard auto_wrap"
         ta_kwargs["fsdp_config"] = fsdp_config_dict
-    elif world_size > 1 and "ddp_find_unused_parameters" in ta_params:
+    elif world_size > 1:
         ta_kwargs["ddp_find_unused_parameters"] = False
-    if args.ddp_backend and "ddp_backend" in ta_params:
+    if args.ddp_backend:
         ta_kwargs["ddp_backend"] = args.ddp_backend
 
     training_args = TrainingArguments(**ta_kwargs)
@@ -1667,14 +1559,16 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         zero3_enabled = bool(args.strategy == "deepspeed")
     fsdp_enabled = bool(args.strategy == "fsdp")
 
-    # 5. Load Qwen4-35B-A3B in pure BF16
+    # 5. Load pure-text Qwen4MoeForCausalLM in BF16 (automatically skips 333 visual + 31 MTP tensors)
     model_dtype = torch.bfloat16 if use_bf16 else torch.float32
     load_kwargs: dict[str, Any] = {
         "attn_implementation": selected_attn,
         "local_files_only": True,
-        "trust_remote_code": args.trust_remote_code,
-        **_resolve_from_pretrained_dtype_kwarg(transformers, model_dtype),
+        "trust_remote_code": True,
+        "dtype": model_dtype,
     }
+    if args.experts_implementation != "auto":
+        load_kwargs["experts_implementation"] = args.experts_implementation
     if zero3_enabled:
         pass
     elif fsdp_enabled or world_size > 1:
@@ -1685,26 +1579,13 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
 
     log0(
         f"[qwen4-npu] loading {args.base_model} (model_type={model_type!r}, dtype={model_dtype}, "
-        f"attn={selected_attn}, experts_impl={args.experts_implementation}, loader={args.model_loader}, "
+        f"attn={selected_attn}, experts_impl={args.experts_implementation}, "
         f"zero3={zero3_enabled}, fsdp={fsdp_enabled})..."
     )
     t_load = time.time()
-    model, loaded_model_class = _load_qwen4_model(
-        transformers,
-        args.base_model,
-        load_kwargs,
-        model_loader=args.model_loader,
-        experts_implementation=args.experts_implementation,
-        log0=log0,
-    )
+    model = AutoModelForCausalLM.from_pretrained(args.base_model, **load_kwargs)
+    loaded_model_class = type(model).__name__
     log0(f"[qwen4-npu] loaded {loaded_model_class} in {time.time() - t_load:.1f}s")
-
-    # Rebind per-instance GDN kernels if NPU fast delta rule patch was activated
-    if delta_rule_report and delta_rule_report.get("patched"):
-        from npu_gated_delta_rule_qwen4 import bind_model_gated_delta_rule
-
-        bound_layers = bind_model_gated_delta_rule(model, verbose=main_proc)
-        delta_rule_report["bound_layer_instances"] = bound_layers
 
     # Sync pad_token_id & disable KV cache and router aux loss (router stays frozen)
     model.config.use_cache = False
@@ -1745,18 +1626,18 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         )
 
     exclude_regex = build_peft_exclude_regex(include_qsa_indexer=args.include_qsa_indexer)
-    lora_cfg_kwargs: dict[str, Any] = dict(
-        r=args.lora_rank,
-        lora_alpha=args.lora_alpha,
-        lora_dropout=args.dropout,
-        target_modules=lora_targets,
-        task_type="CAUSAL_LM",
-        bias="none",
+    model = get_peft_model(
+        model,
+        LoraConfig(
+            r=args.lora_rank,
+            lora_alpha=args.lora_alpha,
+            lora_dropout=args.dropout,
+            target_modules=lora_targets,
+            exclude_modules=exclude_regex,
+            task_type="CAUSAL_LM",
+            bias="none",
+        ),
     )
-    if "exclude_modules" in inspect.signature(LoraConfig.__init__).parameters:
-        lora_cfg_kwargs["exclude_modules"] = exclude_regex
-
-    model = get_peft_model(model, LoraConfig(**lora_cfg_kwargs))
     lora_param_tensors = assert_lora_params_clean(
         model, include_qsa_indexer=args.include_qsa_indexer
     )
@@ -1847,7 +1728,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             "attn_implementation": selected_attn,
             "experts_implementation": args.experts_implementation,
             "sdpa_verification": sdpa_report,
-            "npu_gated_delta_rule": delta_rule_report,
+            "triton_cache_dir": triton_cache_dirs["TRITON_CACHE_DIR"],
             "loss_chunk_size": args.loss_chunk_size,
         },
         "lora": {
@@ -1889,42 +1770,11 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     }
     write_json(output / "training_manifest.json", receipt, rank=rank)
 
-    ts_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.training_step).parameters
-    cl_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.compute_loss).parameters
-    trainer_accepts_compute_loss_func = (
-        "compute_loss_func" in inspect.signature(Trainer.__init__).parameters
-    )
-    use_native_compute_loss_func = args.loss_chunk_size > 0 and trainer_accepts_compute_loss_func
-
     class ObservedDistributedTrainer(Trainer):
-        def compute_loss(self, model_, inputs, return_outputs=False, num_items_in_batch=None):
-            if args.loss_chunk_size > 0 and not use_native_compute_loss_func and "labels" in inputs:
-                fwd_inputs = {k: v for k, v in inputs.items() if k != "labels"}
-                labels = inputs["labels"]
-                outputs = model_(**fwd_inputs)
-                loss = chunked_causal_lm_loss(
-                    outputs.logits,
-                    labels,
-                    args.loss_chunk_size,
-                    num_items_in_batch=num_items_in_batch,
-                )
-                loss_scale = distributed_loss_scale(self, num_items_in_batch)
-                if loss_scale > 1:
-                    loss = loss * loss_scale
-                return (loss, outputs) if return_outputs else loss
-            if cl_accepts_num_items:
-                return super().compute_loss(
-                    model_, inputs, return_outputs=return_outputs, num_items_in_batch=num_items_in_batch
-                )
-            return super().compute_loss(model_, inputs, return_outputs=return_outputs)
-
         def training_step(self, model_, inputs, num_items_in_batch=None):
             indices = inputs.pop("_row_indices")
             supervised_tokens = int((inputs["labels"][:, 1:] != -100).sum().item())
-            if ts_accepts_num_items:
-                loss = super().training_step(model_, inputs, num_items_in_batch)
-            else:
-                loss = super().training_step(model_, inputs)
+            loss = super().training_step(model_, inputs, num_items_in_batch)
             if not torch.isfinite(loss).all():
                 raise RuntimeError(f"Non-finite training loss on rank {rank}")
             local_counts.update(indices)
@@ -2023,7 +1873,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         data_collator=tracked_collator,
         callbacks=[DistributedReceiptCallback()],
     )
-    if use_native_compute_loss_func:
+    if args.loss_chunk_size > 0:
         trainer_kwargs["compute_loss_func"] = make_chunked_compute_loss_func(args.loss_chunk_size)
 
     trainer = ObservedDistributedTrainer(**trainer_kwargs)
@@ -2193,7 +2043,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--quantization-bit", type=int, choices=[0], default=0)
     parser.add_argument("--epochs", type=float, default=2.0)
     parser.add_argument("--learning-rate", type=float, default=5e-5)
     parser.add_argument("--batch-size", type=int, default=1)
@@ -2250,12 +2099,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default="auto",
         help="MoE expert compute backend (default: auto; pass eager if NPU lacks grouped_mm)",
     )
-    parser.add_argument(
-        "--model-loader",
-        choices=["auto", "causal_lm", "conditional_generation"],
-        default="auto",
-        help="Model loading class (default: auto prefers text-only Qwen4MoeForCausalLM)",
-    )
     parser.add_argument("--ddp-timeout", type=int, default=7500)
     parser.add_argument("--ddp-backend", default=None)
     parser.add_argument(
@@ -2273,24 +2116,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=int,
         default=512,
         help="Pure-PyTorch chunked CE token block size (default: 512 to cap 248K-vocab HBM peak; 0 = standard HF loss)",
-    )
-    parser.add_argument(
-        "--prompt-encoding-mode",
-        choices=list(PROMPT_ENCODING_MODES),
-        default="auto",
-        help="Qwen4 prompt encoding mode (default: auto -> canonical anti-injection apply_chat_template(tokenize=True))",
-    )
-    parser.add_argument(
-        "--trust-remote-code",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Pass trust_remote_code=True for custom Qwen4Tokenizer / config (default: True)",
-    )
-    parser.add_argument(
-        "--npu-fast-delta-rule",
-        choices=["auto", "force", "off"],
-        default="off",
-        help="On Ascend NPU, verify and patch modeling_qwen4_moe Gated DeltaNet solve_triangular (default: off; transformers>=5.27 + CANN 9.1 native GDN is already fast on NPU)",
     )
     return parser
 

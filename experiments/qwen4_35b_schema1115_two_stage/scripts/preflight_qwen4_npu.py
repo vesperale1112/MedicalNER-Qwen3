@@ -2,13 +2,11 @@
 """Fast server-side preflight check for Qwen4-35B-A3B on 4x/8x Ascend 910B before training.
 
 Verifies (without loading the 105.84 GB BF16 model weights):
-1. Python (>=3.11), PyTorch, torch_npu, transformers (>=5.26 / qwen4_moe classes), peft,
-   accelerate, deepspeed, safetensors, tokenizers, tiktoken, and NPU device count / HBM memory.
-2. Live NPU probes:
-   - ``modeling_qwen4_moe`` Gated DeltaNet discovery, numerical self-test & speed benchmark
-     (upstream vs block-recursive NPU solver).
-   - ``torch._grouped_mm`` / ``F.grouped_mm`` availability probe on NPU (so you know before
-     training whether ``--experts-implementation eager`` is needed).
+1. Python (>=3.11), PyTorch, torch_npu, transformers (>=5.26 / qwen4_moe classes and decoder
+   layer class names), peft, accelerate, deepspeed, safetensors, tokenizers, tiktoken, and
+   NPU device count / HBM memory.
+2. Live NPU probe: ``torch._grouped_mm`` / ``F.grouped_mm`` availability on NPU (so you know
+   before training whether ``--experts-implementation eager`` is needed).
 3. Base model directory, ``config.json`` metadata (``qwen4_moe``, 30 GDN + 10 QSA layers,
    256 routed experts top-8, PLE ``split_ngram_parts=128``, Hyper-Connection, ``vocab_size=248320``),
    and ``model.safetensors.index.json`` component tensor breakdown (language_model / visual / mtp / PLE).
@@ -25,7 +23,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import importlib.metadata
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -42,10 +40,6 @@ if str(AGENT_DIR) not in sys.path:
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from npu_gated_delta_rule_qwen4 import (
-    discover_qwen4_gdn_module,
-    verify_npu_gated_delta_rule_qwen4,
-)
 from qwen4_encoding import (
     ANTI_INJECTION_PROBES,
     compare_prompt_tokenization_modes,
@@ -56,6 +50,7 @@ from qwen4_encoding import (
 from train_qwen4_npu import (
     DEFAULT_BASE_MODEL,
     DEFAULT_DATA_DIR,
+    _package_versions,
     _safe_base_input_digest,
     normalized_lf_sha256,
     sha256_file,
@@ -106,42 +101,19 @@ def _probe_grouped_mm(torch_module: Any, device: str) -> dict[str, Any]:
 
 
 def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
+    pkg_versions = _package_versions()
+    py_ver = pkg_versions.pop("python", sys.version.split()[0])
     report: dict[str, Any] = {
-        "python": sys.version.split()[0],
+        "python": py_ver,
         "python_ge_3_11": sys.version_info >= (3, 11),
-        "packages": {},
+        "packages": {k: (None if v == "not-installed" else v) for k, v in pkg_versions.items()},
         "qwen4_moe_import_ok": False,
         "qwen4_moe_classes": {},
         "qwen4_moe_decoder_layer_classes": [],
-        "gdn_discovery": {},
-        "gdn_npu_probe": None,
         "grouped_mm_probe": None,
         "npu": {"available": False, "device_count": 0, "devices": []},
         "cuda": {"available": False, "device_count": 0},
     }
-    for pkg in (
-        "torch",
-        "transformers",
-        "peft",
-        "accelerate",
-        "deepspeed",
-        "safetensors",
-        "tokenizers",
-        "tiktoken",
-    ):
-        try:
-            report["packages"][pkg] = importlib.metadata.version(pkg)
-        except importlib.metadata.PackageNotFoundError:
-            report["packages"][pkg] = None
-
-    npu_ver = None
-    for name in ("torch-npu", "torch_npu"):
-        try:
-            npu_ver = importlib.metadata.version(name)
-            break
-        except importlib.metadata.PackageNotFoundError:
-            continue
-    report["packages"]["torch_npu"] = npu_ver
 
     try:
         import transformers
@@ -156,14 +128,15 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
     except Exception as exc:
         report["qwen4_moe_import_error"] = f"{type(exc).__name__}: {exc}"
 
-    mod_gdn, gdn_info = discover_qwen4_gdn_module()
-    report["gdn_discovery"] = gdn_info
-    if mod_gdn is not None:
+    try:
+        mod_qwen4 = importlib.import_module("transformers.models.qwen4_moe.modeling_qwen4_moe")
         report["qwen4_moe_decoder_layer_classes"] = sorted(
             name
-            for name in dir(mod_gdn)
-            if name.endswith("DecoderLayer") and isinstance(getattr(mod_gdn, name, None), type)
+            for name in dir(mod_qwen4)
+            if name.endswith("DecoderLayer") and isinstance(getattr(mod_qwen4, name, None), type)
         )
+    except Exception:
+        pass
 
     try:
         import torch
@@ -208,11 +181,6 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
         if probe_device is not None and not skip_npu_op_probes:
             if probe_device.startswith("npu"):
                 torch.npu.set_device(0)
-            if gdn_info.get("found_callable"):
-                report["gdn_npu_probe"] = verify_npu_gated_delta_rule_qwen4(
-                    device=probe_device,
-                    verbose=True,
-                )
             report["grouped_mm_probe"] = _probe_grouped_mm(torch, probe_device)
     except Exception as exc:
         report["torch_import_error"] = f"{type(exc).__name__}: {exc}"
@@ -264,7 +232,7 @@ def _summarize_safetensors_index(base_model: Path) -> dict[str, Any]:
     return summary
 
 
-def _check_model_and_tokenizer(base_model: Path, *, trust_remote_code: bool = True) -> tuple[dict[str, Any], Any]:
+def _check_model_and_tokenizer(base_model: Path) -> tuple[dict[str, Any], Any]:
     from transformers import AutoConfig, AutoTokenizer
 
     if not base_model.is_dir() or not (base_model / "config.json").is_file():
@@ -273,7 +241,7 @@ def _check_model_and_tokenizer(base_model: Path, *, trust_remote_code: bool = Tr
     cfg = AutoConfig.from_pretrained(
         str(base_model),
         local_files_only=True,
-        trust_remote_code=trust_remote_code,
+        trust_remote_code=True,
     )
     text_cfg = getattr(cfg, "text_config", cfg)
     layer_types = getattr(text_cfg, "layer_types", None)
@@ -282,7 +250,7 @@ def _check_model_and_tokenizer(base_model: Path, *, trust_remote_code: bool = Tr
     tokenizer = AutoTokenizer.from_pretrained(
         str(base_model),
         local_files_only=True,
-        trust_remote_code=trust_remote_code,
+        trust_remote_code=True,
     )
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -477,11 +445,6 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--skip-token-audit", action="store_true")
     parser.add_argument("--skip-roundtrip-check", action="store_true")
     parser.add_argument("--skip-npu-op-probes", action="store_true")
-    parser.add_argument(
-        "--trust-remote-code",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-    )
     args = parser.parse_args(argv)
 
     started = time.time()
@@ -516,9 +479,7 @@ def main(argv: list[str] | None = None) -> None:
     model_report: dict[str, Any] = {}
     tokenizer = None
     try:
-        model_report, tokenizer = _check_model_and_tokenizer(
-            base_model_path, trust_remote_code=args.trust_remote_code
-        )
+        model_report, tokenizer = _check_model_and_tokenizer(base_model_path)
         print(json.dumps(model_report, ensure_ascii=False, indent=2), flush=True)
         if not model_report["chat_template_check"].get("ok"):
             errors.append(

@@ -7,7 +7,7 @@
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --stage entities --smoke-only
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --stage both
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --stage relations --resume
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --ple-cpu-offload --loss-chunk-size 512
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --no-ple-cpu-offload --npu-count 8
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --strategy deepspeed --ds-offload
 #
 # 常用环境变量 / CLI 参数：
@@ -33,9 +33,6 @@
 #   --loss-chunk-size INT                 纯 PyTorch 分块 CE 显存优化块大小（默认 512；0=标准 loss）
 #   --attn-impl auto|sdpa|eager           注意力实现（默认 auto，先跑 NPU SDPA 数学自检）
 #   --experts-impl auto|eager|grouped_mm  MoE 专家计算实现（默认 auto）
-#   --model-loader auto|causal_lm|conditional_generation  模型加载类（默认 auto 优先纯文本 CausalLM）
-#   --prompt-encoding-mode auto|direct_chat_template|render_then_encode  Prompt 编码模式（默认 auto）
-#   --npu-fast-delta-rule auto|force|off  NPU Gated DeltaNet 块递归补丁模式（默认 off；transformers>=5.27+CANN 9.1 原生更快）
 #   --base-model PATH                     Qwen4-35B-A3B 本地权重路径
 #   --data-dir PATH                       Schema 1115 合并数据集目录（含 STAGE_RELEASE.json）
 #   --output-root PATH                    输出根目录（默认 outputs/qwen4_35b_schema1115_two_stage）
@@ -55,7 +52,7 @@ if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -f /usr/local/Ascend/ascend-toolkit/set_e
     set -u
 fi
 
-# 缓存放共享存储，TMPDIR 必须留在容器本地 /tmp（避开共享存储 .__dpc* 影子文件清理报错）
+# 缓存放共享存储，TMPDIR 与 Triton/Inductor 编译缓存必须留在容器本地 /tmp（避免共享存储 .__dpc* 清理报错与多 rank 并发写 .npubin 竞态）
 KG_CACHE_ROOT="${KG_CACHE_ROOT:-${PROJECT_DIR}/.cache}"
 export HF_HOME="${HF_HOME:-${KG_CACHE_ROOT}/huggingface}"
 export HUGGINGFACE_HUB_CACHE="${HUGGINGFACE_HUB_CACHE:-${HF_HOME}/hub}"
@@ -63,8 +60,11 @@ export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-${HF_HOME}/datasets}"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-${KG_CACHE_ROOT}}"
 export MPLCONFIGDIR="${MPLCONFIGDIR:-${KG_CACHE_ROOT}/matplotlib}"
 export TMPDIR="${TMPDIR:-/tmp}"
+export TRITON_HOME="${TRITON_HOME:-${TMPDIR}/qwen4_triton_home}"
+export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-${TRITON_HOME}/cache}"
+export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-${TMPDIR}/qwen4_inductor_cache}"
 mkdir -p "${HF_HOME}" "${HUGGINGFACE_HUB_CACHE}" "${HF_DATASETS_CACHE}" "${MPLCONFIGDIR}"
-mkdir -p "${TMPDIR}" 2>/dev/null || true
+mkdir -p "${TMPDIR}" "${TRITON_CACHE_DIR}" "${TORCHINDUCTOR_CACHE_DIR}" 2>/dev/null || true
 
 export PYTHONNOUSERSITE=1
 export PYTHONUNBUFFERED=1
@@ -102,9 +102,6 @@ MAX_LENGTH="${MAX_LENGTH:-5600}"
 LOSS_CHUNK_SIZE="${LOSS_CHUNK_SIZE:-512}"
 ATTN_IMPL="${ATTN_IMPL:-auto}"
 EXPERTS_IMPL="${EXPERTS_IMPL:-auto}"
-MODEL_LOADER="${MODEL_LOADER:-auto}"
-PROMPT_ENCODING_MODE="${PROMPT_ENCODING_MODE:-auto}"
-NPU_FAST_DELTA_RULE="${NPU_FAST_DELTA_RULE:-off}"
 DEVICE="${DEVICE:-auto}"
 SEED="${SEED:-42}"
 LOGGING_STEPS="${LOGGING_STEPS:-10}"
@@ -208,18 +205,6 @@ while [[ $# -gt 0 ]]; do
             EXPERTS_IMPL="${2:?missing value for $1}"
             shift 2
             ;;
-        --model-loader)
-            MODEL_LOADER="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --prompt-encoding-mode)
-            PROMPT_ENCODING_MODE="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --npu-fast-delta-rule)
-            NPU_FAST_DELTA_RULE="${2:?missing value for $1}"
-            shift 2
-            ;;
         --device)
             DEVICE="${2:?missing value for $1}"
             shift 2
@@ -249,7 +234,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,43p' "${BASH_SOURCE[0]}"
+            sed -n '2,39p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -339,13 +324,12 @@ echo "BATCH / GA / EFF  : ${BATCH_SIZE} × ${GRAD_ACCUM} × ${NPU_COUNT} = ${EFF
 echo "LR / EPOCHS / LORA: ${LR} / ${EPOCHS} / r=${LORA_RANK}, alpha=${LORA_ALPHA}"
 echo "MAX_LENGTH        : ${MAX_LENGTH}"
 echo "LOSS_CHUNK_SIZE   : ${LOSS_CHUNK_SIZE}"
-echo "ATTN / EXPERTS    : ${ATTN_IMPL} / ${EXPERTS_IMPL} (loader=${MODEL_LOADER}, gdn_patch=${NPU_FAST_DELTA_RULE})"
-echo "PROMPT_ENCODING   : ${PROMPT_ENCODING_MODE}"
+echo "ATTN / EXPERTS    : ${ATTN_IMPL} / ${EXPERTS_IMPL}"
 echo "BASE_MODEL        : ${BASE_MODEL}"
 echo "DATA_DIR          : ${DATA_DIR}"
 echo "OUTPUT_ROOT       : ${OUTPUT_ROOT}"
 echo "FLAGS             : preflight_only=${PREFLIGHT_ONLY} skip_preflight=${SKIP_PREFLIGHT} smoke_only=${SMOKE_ONLY} skip_smoke=${SKIP_SMOKE} resume=${RESUME}"
-echo "TMPDIR            : ${TMPDIR}"
+echo "TMPDIR / TRITON   : ${TMPDIR} / ${TRITON_CACHE_DIR} (per-rank isolated in train_qwen4_npu.py)"
 echo "HCCL_TIMEOUT      : connect=${HCCL_CONNECT_TIMEOUT}s exec=${HCCL_EXEC_TIMEOUT}s"
 echo "PYTORCH_NPU_ALLOC : ${PYTORCH_NPU_ALLOC_CONF}"
 echo "ASCEND_VISIBLE    : ${ASCEND_VISIBLE_DEVICES:-<unset>}"
@@ -474,7 +458,6 @@ launch_stage() {
         --data-dir "${DATA_DIR}"
         --base-model "${BASE_MODEL}"
         --output-dir "${stage_out}"
-        --quantization-bit 0
         --epochs "${EPOCHS}"
         --learning-rate "${LR}"
         --batch-size "${BATCH_SIZE}"
@@ -492,9 +475,6 @@ launch_stage() {
         --device "${DEVICE}"
         --attn-implementation "${ATTN_IMPL}"
         --experts-implementation "${EXPERTS_IMPL}"
-        --model-loader "${MODEL_LOADER}"
-        --prompt-encoding-mode "${PROMPT_ENCODING_MODE}"
-        --npu-fast-delta-rule "${NPU_FAST_DELTA_RULE}"
         --loss-chunk-size "${LOSS_CHUNK_SIZE}"
     )
 

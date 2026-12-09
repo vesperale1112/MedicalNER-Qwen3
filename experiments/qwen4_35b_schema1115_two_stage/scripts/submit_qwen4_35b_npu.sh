@@ -6,24 +6,21 @@
 #   # 1. 仅打印 vc submit 命令（不实际提交）
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --dry-run
 #
-#   # 2. 快速预检（环境、Qwen4Moe 类、GDN NPU 补丁测速、grouped_mm 探测、防注入模板一致性与全量长度审计）
+#   # 2. 快速预检（环境、Qwen4Moe 类与 decoder layer 名、grouped_mm 探测、防注入模板一致性与全量长度审计）
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --preflight-only
 #
-#   # 3. 4 卡冒烟测试（默认 FSDP FULL_SHARD BF16 + loss_chunk_size=512）
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --smoke-only
+#   # 3. 4 卡冒烟测试（默认 FSDP2 FULL_SHARD BF16 + Layer-2 PLE CPU 卸载 + loss_chunk_size=512）
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --smoke-only --skip-preflight
 #
-#   # 4. 4 卡冒烟 + PLE CPU 卸载（若 4×64GB 出现 Layer-2 PLE 显存紧张）
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --smoke-only --ple-cpu-offload
+#   # 4. 分开并行提交 entities 与 relations 两个独立 4 卡作业
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage entities --skip-preflight --skip-smoke
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage relations --skip-preflight --skip-smoke
 #
-#   # 5. 分开并行提交 entities 与 relations 两个独立 4 卡作业
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage entities --skip-smoke
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage relations --skip-smoke
-#
-#   # 6. 备选策略与显存兜底（FSDP CPU offload / DeepSpeed ZeRO-3 / 8 卡扩容 / eager 算子兜底）
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --ple-cpu-offload --experts-impl eager
+#   # 5. 备选策略与扩容（8 卡免 PLE 卸载 / FSDP CPU offload / DeepSpeed ZeRO-3 / eager 算子兜底）
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --npu-count 8 --no-ple-cpu-offload --stage relations --skip-smoke
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --experts-impl eager
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --fsdp-offload
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --strategy deepspeed --ds-offload
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --npu-count 8 --stage relations --skip-smoke
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,9 +56,6 @@ MAX_LENGTH="${MAX_LENGTH:-5600}"
 LOSS_CHUNK_SIZE="${LOSS_CHUNK_SIZE:-512}"
 ATTN_IMPL="${ATTN_IMPL:-auto}"
 EXPERTS_IMPL="${EXPERTS_IMPL:-auto}"
-MODEL_LOADER="${MODEL_LOADER:-auto}"
-PROMPT_ENCODING_MODE="${PROMPT_ENCODING_MODE:-auto}"
-NPU_FAST_DELTA_RULE="${NPU_FAST_DELTA_RULE:-off}"
 SMOKE_ONLY="${SMOKE_ONLY:-0}"
 SKIP_SMOKE="${SKIP_SMOKE:-0}"
 PREFLIGHT_ONLY="${PREFLIGHT_ONLY:-0}"
@@ -165,18 +159,6 @@ while [[ $# -gt 0 ]]; do
             EXPERTS_IMPL="${2:?missing value for $1}"
             shift 2
             ;;
-        --model-loader)
-            MODEL_LOADER="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --prompt-encoding-mode)
-            PROMPT_ENCODING_MODE="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --npu-fast-delta-rule)
-            NPU_FAST_DELTA_RULE="${2:?missing value for $1}"
-            shift 2
-            ;;
         --base-model)
             BASE_MODEL="${2:?missing value for $1}"
             shift 2
@@ -202,7 +184,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,26p' "${BASH_SOURCE[0]}"
+            sed -n '2,23p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -297,7 +279,7 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 LOG_PATTERN="${LOG_DIR}/qwen4_35b_${STAGE}${MODE_TAG}${TAG}_${STAMP}.JOB.log"
 LOG_ACTUAL="${LOG_DIR}/qwen4_35b_${STAGE}${MODE_TAG}${TAG}_${STAMP}.1.log"
 
-INNER_ENV="STAGE='${STAGE}' STRATEGY='${STRATEGY}' FSDP_OFFLOAD='${FSDP_OFFLOAD}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DS_OFFLOAD='${DS_OFFLOAD}' DS_PARAM_OFFLOAD='${DS_PARAM_OFFLOAD}' NPU_COUNT='${NPU_COUNT}' LR='${LR}' EPOCHS='${EPOCHS}' LORA_RANK='${LORA_RANK}' LORA_ALPHA='${LORA_ALPHA}' BATCH_SIZE='${BATCH_SIZE}' GRAD_ACCUM='${GRAD_ACCUM}' MAX_LENGTH='${MAX_LENGTH}' LOSS_CHUNK_SIZE='${LOSS_CHUNK_SIZE}' ATTN_IMPL='${ATTN_IMPL}' EXPERTS_IMPL='${EXPERTS_IMPL}' MODEL_LOADER='${MODEL_LOADER}' PROMPT_ENCODING_MODE='${PROMPT_ENCODING_MODE}' NPU_FAST_DELTA_RULE='${NPU_FAST_DELTA_RULE}' SMOKE_ONLY='${SMOKE_ONLY}' SKIP_SMOKE='${SKIP_SMOKE}' PREFLIGHT_ONLY='${PREFLIGHT_ONLY}' SKIP_PREFLIGHT='${SKIP_PREFLIGHT}' RESUME='${RESUME}' BASE_MODEL='${BASE_MODEL}' DATA_DIR='${DATA_DIR}' RUN_SUFFIX='${CLEAN_SUFFIX}'"
+INNER_ENV="STAGE='${STAGE}' STRATEGY='${STRATEGY}' FSDP_OFFLOAD='${FSDP_OFFLOAD}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DS_OFFLOAD='${DS_OFFLOAD}' DS_PARAM_OFFLOAD='${DS_PARAM_OFFLOAD}' NPU_COUNT='${NPU_COUNT}' LR='${LR}' EPOCHS='${EPOCHS}' LORA_RANK='${LORA_RANK}' LORA_ALPHA='${LORA_ALPHA}' BATCH_SIZE='${BATCH_SIZE}' GRAD_ACCUM='${GRAD_ACCUM}' MAX_LENGTH='${MAX_LENGTH}' LOSS_CHUNK_SIZE='${LOSS_CHUNK_SIZE}' ATTN_IMPL='${ATTN_IMPL}' EXPERTS_IMPL='${EXPERTS_IMPL}' SMOKE_ONLY='${SMOKE_ONLY}' SKIP_SMOKE='${SKIP_SMOKE}' PREFLIGHT_ONLY='${PREFLIGHT_ONLY}' SKIP_PREFLIGHT='${SKIP_PREFLIGHT}' RESUME='${RESUME}' BASE_MODEL='${BASE_MODEL}' DATA_DIR='${DATA_DIR}' RUN_SUFFIX='${CLEAN_SUFFIX}'"
 if [[ -n "${OUTPUT_ROOT}" ]]; then
     INNER_ENV="${INNER_ENV} OUTPUT_ROOT='${OUTPUT_ROOT}'"
 fi
@@ -321,7 +303,7 @@ echo "RESOURCES       : NPU=${NPU_COUNT}, CPU=${CPU_COUNT}, MEM=${MEM_LIMIT} (SJ
 echo "STAGE           : ${STAGE}"
 echo "STRATEGY        : ${STRATEGY} (fsdp_offload=${FSDP_OFFLOAD}, ple_cpu_offload=${PLE_CPU_OFFLOAD}, ds_offload=${DS_OFFLOAD}, ds_param_offload=${DS_PARAM_OFFLOAD})"
 echo "HYPERPARAMS     : lr=${LR}, epochs=${EPOCHS}, lora=r${LORA_RANK}/a${LORA_ALPHA}, bs=${BATCH_SIZE}, ga=${GRAD_ACCUM}, eff_batch=${EFFECTIVE_BATCH}, max_len=${MAX_LENGTH}"
-echo "RUNTIME OPTIONS : loss_chunk_size=${LOSS_CHUNK_SIZE}, attn=${ATTN_IMPL}, experts=${EXPERTS_IMPL}, loader=${MODEL_LOADER}, prompt_enc=${PROMPT_ENCODING_MODE}, gdn_patch=${NPU_FAST_DELTA_RULE}"
+echo "RUNTIME OPTIONS : loss_chunk_size=${LOSS_CHUNK_SIZE}, attn=${ATTN_IMPL}, experts=${EXPERTS_IMPL}"
 echo "FLAGS           : preflight_only=${PREFLIGHT_ONLY} skip_preflight=${SKIP_PREFLIGHT} smoke_only=${SMOKE_ONLY} skip_smoke=${SKIP_SMOKE} resume=${RESUME}"
 echo "BASE_MODEL      : ${BASE_MODEL}"
 echo "DATA_DIR        : ${DATA_DIR}"

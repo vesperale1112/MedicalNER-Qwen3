@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from array import array
 import json
+import os
 from pathlib import Path
 import py_compile
 import re
@@ -28,7 +29,6 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from generative.train import adapter_fingerprint
-import npu_gated_delta_rule_qwen4 as gdn_mod
 import preflight_qwen4_npu as preflight_mod
 import qwen4_encoding as enc_mod
 import train_qwen4_npu as trainer_mod
@@ -390,13 +390,25 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         self.assertEqual(args.learning_rate, 5e-5)
         self.assertEqual(args.epochs, 2.0)
         self.assertEqual(args.loss_chunk_size, 512)
-        self.assertEqual(args.prompt_encoding_mode, "auto")
-        self.assertEqual(args.npu_fast_delta_rule, "off")
         self.assertEqual(args.ddp_timeout, 7500)
-        self.assertTrue(args.trust_remote_code)
         self.assertTrue(trainer_mod.resolve_ple_cpu_offload_flag(args))
         self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(strategy="deepspeed")))
         self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(ple_cpu_offload=False)))
+
+        # Qwen3.8 GDN leftovers must not appear in Qwen4 LoRA candidate list
+        self.assertNotIn("in_proj_qkvz", trainer_mod.DEFAULT_QWEN4_LORA_CANDIDATES)
+        self.assertNotIn("in_proj_ba", trainer_mod.DEFAULT_QWEN4_LORA_CANDIDATES)
+
+        # Removed dead/constant flags must not exist on parser
+        parser = trainer_mod.build_arg_parser()
+        for removed_flag in (
+            "--quantization-bit",
+            "--trust-remote-code",
+            "--prompt-encoding-mode",
+            "--model-loader",
+            "--npu-fast-delta-rule",
+        ):
+            self.assertNotIn(removed_flag, parser._option_string_actions)
 
         # Invalid combinations must fail fast
         with self.assertRaises(ValueError):
@@ -408,11 +420,60 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             trainer_mod.validate_arguments(self._make_args(strategy="fsdp", ds_param_offload=True))
         with self.assertRaises(ValueError):
-            trainer_mod.validate_arguments(self._make_args(quantization_bit=4))
-        with self.assertRaises(ValueError):
             trainer_mod.validate_arguments(self._make_args(epochs=1.5, smoke_only=False))
         with self.assertRaises(ValueError):
             trainer_mod.validate_arguments(self._make_args(max_steps=2, smoke_only=False))
+
+    def test_configure_local_triton_cache_isolates_ranks(self) -> None:
+        saved = {
+            k: os.environ.get(k)
+            for k in ("TRITON_HOME", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR", "JobID")
+        }
+        try:
+            os.environ["JobID"] = "job-test-12345"
+            with tempfile.TemporaryDirectory() as tmp:
+                r0 = trainer_mod.configure_local_triton_cache(0, tmp_dir=tmp)
+                r1 = trainer_mod.configure_local_triton_cache(1, tmp_dir=tmp)
+
+                self.assertNotEqual(r0["TRITON_CACHE_DIR"], r1["TRITON_CACHE_DIR"])
+                self.assertNotEqual(r0["TRITON_HOME"], r1["TRITON_HOME"])
+                self.assertNotEqual(r0["TORCHINDUCTOR_CACHE_DIR"], r1["TORCHINDUCTOR_CACHE_DIR"])
+                self.assertIn("job-test-12345", r0["TRITON_CACHE_DIR"])
+                self.assertIn("rank0", r0["TRITON_CACHE_DIR"])
+                self.assertIn("rank1", r1["TRITON_CACHE_DIR"])
+                self.assertTrue(Path(r0["TRITON_CACHE_DIR"]).is_dir())
+                self.assertTrue(Path(r1["TRITON_CACHE_DIR"]).is_dir())
+                self.assertTrue(Path(r1["TORCHINDUCTOR_CACHE_DIR"]).is_dir())
+                self.assertEqual(os.environ["TRITON_CACHE_DIR"], r1["TRITON_CACHE_DIR"])
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_find_huge_parameters(self) -> None:
+        small = _MockTensor((64, 64), [0.0] * 4)
+        huge = _MockTensor((10_000_224, 2048), [], ds_numel=20_480_458_752)
+        model = _MockQwen4Model(
+            modules=[],
+            params=[
+                ("model.layers.0.linear.weight", small),
+                ("model.layers.1.ple.ple_embedding.ngram_embedding.weight", huge),
+            ],
+        )
+        found = trainer_mod._find_huge_parameters(model)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["name"], "model.layers.1.ple.ple_embedding.ngram_embedding.weight")
+        self.assertAlmostEqual(found[0]["gb"], 38.15, places=2)
+
+    def test_preflight_env_reuses_package_versions(self) -> None:
+        env_rep = preflight_mod._check_environment(skip_npu_op_probes=True)
+        self.assertNotIn("python", env_rep["packages"])
+        self.assertNotIn("gdn_discovery", env_rep)
+        self.assertNotIn("gdn_npu_probe", env_rep)
+        for val in env_rep["packages"].values():
+            self.assertNotEqual(val, "not-installed")
 
     def test_qwen4_lora_target_discovery_and_strict_exclusions(self) -> None:
         modules: list[tuple[str, object]] = [
@@ -671,16 +732,6 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         self.assertEqual(resolved["cutoff_len"], 5600)
         self.assertEqual(len(trainer_mod.read_training_rows(resolved["data_path"], "entities")), 2)
 
-    def test_gdn_module_helpers(self) -> None:
-        self.assertTrue(gdn_mod._is_power_of_two(64))
-        self.assertFalse(gdn_mod._is_power_of_two(48))
-        self.assertEqual(
-            gdn_mod.patch_qwen4_gated_delta_rule(mode="off"),
-            {"patched": False, "mode": "off", "reason": "disabled by --npu-fast-delta-rule off"},
-        )
-        with self.assertRaises(ValueError):
-            gdn_mod.patch_qwen4_gated_delta_rule(mode="invalid")
-
     def test_resolve_fsdp_transformer_layer_classes_auto_repair(self) -> None:
         class Qwen4MoeTextDecoderLayer:
             pass
@@ -754,11 +805,11 @@ class ShellAndDryRunTest(unittest.TestCase):
     def test_python_scripts_compile(self) -> None:
         for script in (
             "qwen4_encoding.py",
-            "npu_gated_delta_rule_qwen4.py",
             "preflight_qwen4_npu.py",
             "train_qwen4_npu.py",
         ):
             py_compile.compile(str(SCRIPTS_DIR / script), doraise=True)
+        self.assertFalse((SCRIPTS_DIR / "npu_gated_delta_rule_qwen4.py").exists())
 
     def test_bash_syntax_checks(self) -> None:
         for script in (
@@ -794,8 +845,13 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertIn("PLE_CPU_OFFLOAD='1'", inner_cmd)
         self.assertIn("LOSS_CHUNK_SIZE='512'", inner_cmd)
         self.assertIn("GRAD_ACCUM='2'", inner_cmd)
-        self.assertIn("PROMPT_ENCODING_MODE='auto'", inner_cmd)
-        self.assertIn("NPU_FAST_DELTA_RULE='off'", inner_cmd)
+        for removed_env in ("MODEL_LOADER=", "PROMPT_ENCODING_MODE=", "NPU_FAST_DELTA_RULE="):
+            self.assertNotIn(removed_env, inner_cmd)
+
+        run_text = (SCRIPTS_DIR / "run_qwen4_35b_npu.sh").read_text(encoding="utf-8")
+        self.assertIn("TRITON_CACHE_DIR", run_text)
+        self.assertIn("TRITON_HOME", run_text)
+        self.assertIn("TORCHINDUCTOR_CACHE_DIR", run_text)
 
     def test_submit_dry_run_variants_and_guards(self) -> None:
         submit = str(SCRIPTS_DIR / "submit_qwen4_35b_npu.sh")
