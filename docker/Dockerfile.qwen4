@@ -1,0 +1,101 @@
+# MedicalNER Qwen4-35B-A3B 训练/推理镜像（昇腾 NPU v4.0，适配 4×/8× Ascend 910B 分布式训练）
+#
+# 首选基础镜像（Python 3.12.13 / CANN 9.1.0 / torch 2.10.0 / torch_npu 2.10.0.post4）：
+#   quay.io/ascend/verl:latest-vllm-910b-ubuntu
+# 备选基础镜像（Python 3.11.14 / CANN 8.5.1 / torch 2.9.0 / torch_npu 2.9.0.post1）：
+#   hub.szaic.com/sjtu/sjtu_wumengyue-shotawatanabe:qwen-vllm-ascend-0.18.0
+#
+# 原则：
+#   1. 完全独立于旧版 Dockerfile（v3.0 / Qwen3.8-27B），严禁覆盖任何已有 tag；
+#   2. 锁定基础镜像内的 torch / torchvision / torchaudio / torch_npu / apex / numpy，不被 pip 覆盖；
+#   3. 升级至 transformers>=5.26.0（优先 PyPI；若暂无正式版则自动回退 GitHub 源码安装并强制 HTTP/1.1）
+#      + peft>=0.22.0 + accelerate>=1.16.0 + deepspeed>=0.16.0 + tiktoken，
+#      完整支持 Qwen4-35B-A3B（qwen4_moe / Gated DeltaNet + QSA + 256-expert MoE + PLE + Qwen4Tokenizer）；
+#   4. 禁用 DeepSpeed CUDA 扩展编译（DS_BUILD_OPS=0 等），纯 Python/NPU 模式安装；
+#   5. 内置独立版 npu_flash_attn.py（自带 NPU SDPA 数学自检与 bool mask/GQA 兼容）；
+#   6. 全文不使用 BuildKit heredoc，兼容交大调试机 legacy docker builder。
+#
+# 构建方式（在交大调试机 szaic-hpc-debug-0003 仓库根目录执行）：
+#   IMAGE_TAG=v4.0 bash scripts/build_medicalner_qwen4_npu_image.sh --push
+# 如需切备选基础镜像：
+#   IMAGE_TAG=v4.0-cann851 bash scripts/build_medicalner_qwen4_npu_image.sh \
+#       --base-image hub.szaic.com/sjtu/sjtu_wumengyue-shotawatanabe:qwen-vllm-ascend-0.18.0 --push
+ARG BASE_IMAGE=quay.io/ascend/verl:latest-vllm-910b-ubuntu
+FROM ${BASE_IMAGE}
+
+ARG TRANSFORMERS_SPEC=""
+ARG TRANSFORMERS_GIT_URL="https://github.com/huggingface/transformers.git"
+ARG TRANSFORMERS_GIT_REF="main"
+
+SHELL ["/bin/bash", "-c"]
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONNOUSERSITE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_ENDPOINT=https://hf-mirror.com
+
+RUN sed -i -r 's@(archive|security|ports)\.ubuntu\.com@mirrors.aliyun.com@g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true \
+    && (command -v git >/dev/null && command -v curl >/dev/null && command -v jq >/dev/null && command -v tmux >/dev/null) \
+       || (apt-get update \
+           && apt-get install -y --no-install-recommends \
+                git vim wget curl ca-certificates sudo tmux screen jq less \
+           && apt-get clean \
+           && rm -rf /var/lib/apt/lists/*) \
+    && git config --system http.version HTTP/1.1 \
+    && git config --system http.postBuffer 524288000
+
+RUN python3 -m pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple \
+    && python3 -m pip install --upgrade pip setuptools wheel
+
+# 校验基础镜像 Python >= 3.11 并锁定 Ascend 核心包版本，防止 pip 安装其他依赖时意外覆盖 torch / torch_npu / numpy
+RUN python3 -c "import importlib.metadata as md, pathlib, sys; \
+    assert sys.version_info >= (3, 11), f'Qwen4 / transformers>=5.26 requires Python>=3.11, got {sys.version}'; \
+    keep = {'torch', 'torchvision', 'torchaudio', 'torch-npu', 'torch_npu', 'apex', 'numpy'}; \
+    lines = sorted({d.metadata['Name'] + '==' + d.version for d in md.distributions() if (d.metadata['Name'] or '').lower() in keep}); \
+    pathlib.Path('/tmp/base-constraints.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8'); \
+    print('[docker-qwen4] python == ' + sys.version.split()[0]); \
+    print('[docker-qwen4] base constraints:\n' + '\n'.join(lines))"
+
+COPY requirements-npu-qwen4.txt /tmp/requirements-npu-qwen4.txt
+RUN DS_BUILD_OPS=0 DS_BUILD_AIO=0 DS_BUILD_EVOFORMER_ATTN=0 DS_BUILD_SPARSE_ATTN=0 \
+    python3 -m pip install -c /tmp/base-constraints.txt -r /tmp/requirements-npu-qwen4.txt
+
+# 安装支持 qwen4_moe 的 transformers>=5.26.0：
+# - 若显式传 TRANSFORMERS_SPEC（如本地 wheel 或指定 commit），直接按其安装；
+# - 否则先尝试 PyPI 安装 transformers>=5.26.0；若 PyPI 暂无正式版则自动从 GitHub 源码安装（已启用 HTTP/1.1）。
+RUN set -euo pipefail; \
+    if [[ -n "${TRANSFORMERS_SPEC}" ]]; then \
+        echo "[docker-qwen4] installing transformers from TRANSFORMERS_SPEC=${TRANSFORMERS_SPEC}"; \
+        python3 -m pip install --upgrade -c /tmp/base-constraints.txt "${TRANSFORMERS_SPEC}"; \
+    elif python3 -m pip install --upgrade -c /tmp/base-constraints.txt "transformers>=5.26.0,<6.0.0"; then \
+        echo "[docker-qwen4] installed transformers>=5.26.0 from PyPI"; \
+    else \
+        echo "[docker-qwen4] PyPI transformers>=5.26.0 unavailable; falling back to git+${TRANSFORMERS_GIT_URL}@${TRANSFORMERS_GIT_REF}"; \
+        python3 -m pip install --upgrade --no-build-isolation -c /tmp/base-constraints.txt "git+${TRANSFORMERS_GIT_URL}@${TRANSFORMERS_GIT_REF}"; \
+    fi \
+    && rm -f /tmp/requirements-npu-qwen4.txt /tmp/base-constraints.txt
+
+# 安装独立版昇腾 SDPA/FlashAttention 兼容模块到 transformers 所在 site/dist-packages，并做纯静态校验（不导入 torch/torch_npu）
+COPY npu_flash_attn.py /opt/ascend_patch/npu_flash_attn.py
+RUN python3 -c "import importlib.metadata as md, importlib.util, pathlib, py_compile, shutil; \
+    tf_spec = importlib.util.find_spec('transformers'); \
+    assert tf_spec is not None and tf_spec.origin is not None, 'transformers spec not found'; \
+    tf_pkg = pathlib.Path(tf_spec.origin).resolve().parent; \
+    site_dir = tf_pkg.parent; \
+    dst = site_dir / 'npu_flash_attn.py'; \
+    shutil.copy2('/opt/ascend_patch/npu_flash_attn.py', dst); \
+    dst.chmod(0o644); \
+    py_compile.compile(str(dst), doraise=True); \
+    print('[docker-qwen4] installed:', dst); \
+    q4_py = tf_pkg / 'models/qwen4_moe/modeling_qwen4_moe.py'; \
+    assert q4_py.is_file(), f'missing {q4_py} (installed transformers does not include qwen4_moe)'; \
+    q4_src = q4_py.read_text(encoding='utf-8'); \
+    assert 'class Qwen4MoeForCausalLM' in q4_src or 'class Qwen4MoeForConditionalGeneration' in q4_src, 'Qwen4Moe classes missing'; \
+    has_causal = 'class Qwen4MoeForCausalLM' in q4_src; \
+    has_cond = 'class Qwen4MoeForConditionalGeneration' in q4_src; \
+    print(f'[docker-qwen4] verified modeling_qwen4_moe.py: CausalLM={has_causal}, ConditionalGeneration={has_cond}'); \
+    npu_ver = next((d.version for d in md.distributions() if (d.metadata['Name'] or '').lower() in ('torch-npu', 'torch_npu')), 'not-found'); \
+    print('[docker-qwen4] torch_npu == ' + npu_ver); \
+    print('\n'.join('[docker-qwen4] ' + p + ' == ' + md.version(p) for p in ('torch', 'transformers', 'peft', 'accelerate', 'deepspeed', 'safetensors', 'tokenizers', 'tiktoken')))"
+
+WORKDIR /workspace

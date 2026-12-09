@@ -1,0 +1,2011 @@
+#!/usr/bin/env python3
+"""Distributed Ascend NPU / CUDA BF16 LoRA trainer for Qwen4-35B-A3B (Schema 1115 two-stage).
+
+Adapts the audited ``semantic-text-v1`` two-stage training protocol for ``Qwen/Qwen4-35B-A3B``
+(``qwen4_moe`` hybrid Gated DeltaNet + Qwen Sparse Attention + 256-expert MoE + PLE +
+Hyper-Connection + custom anti-injection ``Qwen4Tokenizer``) on 4x / 8x Ascend 910B (64 GB HBM):
+
+- Pure BF16 LoRA (no CUDA-only ``bitsandbytes``, ``liger-kernel``, ``flash-linear-attention``,
+  or ``tf32=True`` on NPU).
+- Supports PyTorch FSDP ``FULL_SHARD`` (default, with explicit ``Qwen4MoeDecoderLayer`` wrap
+  and optional ``--fsdp-offload``) and DeepSpeed ZeRO-3 (``--strategy deepspeed``, optional
+  ``--ds-offload`` / ``--ds-param-offload``).
+- Optional ``--ple-cpu-offload`` (with FSDP/DDP/none) keeps the frozen Layer-2 PLE N-gram
+  embedding table(s) in host CPU RAM (shared OS page-cache via safetensors mmap on meta ranks)
+  so NPU HBM only holds the ~35B MoE backbone.
+- Defaults to ``--loss-chunk-size 512`` pure-PyTorch chunked shifted cross-entropy to cap
+  248,320-vocab FP32 CE peak from ~10.6 GB down to ~0.5 GB (mathematically exact).
+- Uses ``qwen4_encoding.py`` canonical anti-injection ``apply_chat_template(..., tokenize=True,
+  enable_thinking=False)`` with ``trust_remote_code=True`` and preserves ``eos_token_id=248046``
+  (``<|im_end|>``) distinct from ``pad_token_id=248044`` (``<|endoftext|>``).
+- Dynamically targets QSA full-attention (``q/k/v/o_proj``), Gated DeltaNet
+  (``in_proj_qkv/in_proj_z/in_proj_a/in_proj_b/out_proj``), and MoE shared expert
+  (``gate/up/down_proj``) while strictly excluding ``visual.*``, ``mtp.*``,
+  ``*_hyper_connection.*``, PLE/N-gram, ``mlp.experts.*``, ``mlp.gate``,
+  ``mlp.shared_expert_gate``, ``self_attn.indexer.*``, ``lm_head``, and ``embed_tokens`` via
+  both PEFT ``exclude_modules`` and post-wrap parameter assertion.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import hashlib
+import importlib.metadata
+import inspect
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sys
+import time
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+EXPERIMENT_DIR = SCRIPT_DIR.parent
+REPO_ROOT = EXPERIMENT_DIR.parents[1]
+AGENT_DIR = REPO_ROOT / "agent"
+DOCKER_DIR = REPO_ROOT / "docker"
+CONFIGS_DIR = EXPERIMENT_DIR / "configs"
+
+if str(AGENT_DIR) not in sys.path:
+    sys.path.insert(0, str(AGENT_DIR))
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from kg_agent.choice_backend import adapter_files_digest, base_input_digest
+from kg_agent.contracts import ONTOLOGY
+from qwen4_encoding import (
+    PROMPT_ENCODING_MODES,
+    encode_qwen4_row,
+    resolve_prompt_encoding_mode,
+)
+from semantic import protocol
+from semantic.data import canonical, sha, validate_row
+from semantic.protocol import CONTRACT
+
+DEFAULT_BASE_MODEL = "/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen4-35B-A3B"
+DEFAULT_DATA_DIR = "data/schema1115_two_stage/merged_with_gpt62_1000"
+DEFAULT_QWEN4_LORA_CANDIDATES: tuple[str, ...] = (
+    # QSA full-attention (10 layers)
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    # Gated DeltaNet linear-attention (30 layers; includes split in_proj_a / in_proj_b)
+    "in_proj_qkv",
+    "in_proj_z",
+    "in_proj_a",
+    "in_proj_b",
+    "in_proj_qkvz",
+    "in_proj_ba",
+    "out_proj",
+    # MoE shared expert (40 layers; routed experts are 3D nn.Parameter and excluded)
+    "gate_proj",
+    "up_proj",
+    "down_proj",
+)
+DEFAULT_TARGET_EFFECTIVE_BATCH = 8
+
+FORBIDDEN_EXACT_SEGMENTS: tuple[str, ...] = (
+    "visual",
+    "vision_tower",
+    "vision_model",
+    "merger",
+    "mtp",
+    "ple",
+    "ple_embedding",
+    "ngram_embedding",
+    "per_layer_token_embd",
+    "engram",
+    "experts",
+    "gate",
+    "shared_expert_gate",
+    "lm_head",
+    "embed_tokens",
+)
+FORBIDDEN_SUBSTRINGS: tuple[str, ...] = ("hyper_connection",)
+
+
+# ---------------------------------------------------------------------------
+# Distributed / rank / hashing utilities (pure Python; safe without torch)
+# ---------------------------------------------------------------------------
+
+def get_world_size() -> int:
+    return max(1, int(os.environ.get("WORLD_SIZE", "1")))
+
+
+def get_rank() -> int:
+    return max(0, int(os.environ.get("RANK", "0")))
+
+
+def get_local_rank() -> int:
+    return max(0, int(os.environ.get("LOCAL_RANK", "0")))
+
+
+def is_main_process(rank: int | None = None) -> bool:
+    return (get_rank() if rank is None else rank) == 0
+
+
+def normalized_lf_sha256(path: str | Path) -> str:
+    """Return SHA256 after normalizing CRLF -> LF (matches Linux STAGE_RELEASE.json)."""
+    raw = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return sha(raw)
+
+
+def sha256_file(path: str | Path) -> str:
+    """Stream file SHA256 in 1 MiB chunks to avoid loading large JSONL files into RAM."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def effective_grad_accum(
+    world_size: int,
+    batch_size: int = 1,
+    target_effective_batch: int = DEFAULT_TARGET_EFFECTIVE_BATCH,
+) -> int:
+    """Compute per-device gradient accumulation to keep effective global batch size stable."""
+    if world_size < 1 or batch_size < 1 or target_effective_batch < 1:
+        raise ValueError("world_size, batch_size, and target_effective_batch must be positive")
+    return max(1, target_effective_batch // (world_size * batch_size))
+
+
+def write_json(path: str | Path, value: Any, *, rank: int | None = None) -> bool:
+    """Atomically write canonical JSON on rank 0 only. Returns True if written."""
+    if not is_main_process(rank):
+        return False
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(target.suffix + ".tmp")
+    temporary.write_text(canonical(value) + "\n", encoding="utf-8")
+    temporary.replace(target)
+    return True
+
+
+def canonical_lora_key(key: str, adapter: str | None = None) -> str:
+    """Normalize a LoRA parameter key to match ``agent/generative/train.py::adapter_fingerprint``."""
+    cleaned = key
+    while True:
+        for prefix in ("module.", "_fsdp_wrapped_module."):
+            if cleaned.startswith(prefix):
+                cleaned = cleaned[len(prefix):]
+                break
+        else:
+            break
+    if adapter and f".{adapter}." in cleaned:
+        return cleaned.replace(f".{adapter}.", ".ADAPTER.")
+    if ".ADAPTER." in cleaned:
+        return cleaned
+    return re.sub(r"(\.lora_[A-Za-z0-9_]+)\.(weight|bias)$", r"\1.ADAPTER.\2", cleaned)
+
+
+def _tensor_float32_bytes(tensor: Any) -> bytes:
+    """Convert a torch tensor or array-like tensor to contiguous IEEE-754 float32 bytes."""
+    if hasattr(tensor, "detach"):
+        return tensor.detach().float().cpu().contiguous().numpy().tobytes()
+    if hasattr(tensor, "tobytes"):
+        return tensor.tobytes()
+    raise TypeError(f"Unsupported tensor object for fingerprinting: {type(tensor)!r}")
+
+
+def state_dict_adapter_fingerprint(
+    state_dict: dict[str, Any],
+    *,
+    adapter: str | None = None,
+) -> str:
+    """Compute canonical LoRA SHA256 matching ``agent/generative/train.py::adapter_fingerprint``."""
+    entries: list[tuple[str, Any]] = []
+    for key, tensor in state_dict.items():
+        if "lora_" not in key:
+            continue
+        if adapter is not None and f".{adapter}." not in key:
+            continue
+        entries.append((canonical_lora_key(key, adapter=adapter), tensor))
+    if not entries:
+        raise RuntimeError(f"No LoRA parameters found for fingerprint (adapter={adapter!r})")
+    entries.sort(key=lambda item: item[0])
+    result = hashlib.sha256()
+    for norm_key, tensor in entries:
+        result.update(norm_key.encode())
+        result.update(str(tuple(tensor.shape)).encode())
+        result.update(_tensor_float32_bytes(tensor))
+    return result.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Qwen4-MoE LoRA target discovery & exclusion guards
+# ---------------------------------------------------------------------------
+
+def is_forbidden_qwen4_module_path(
+    full_name: str,
+    *,
+    include_qsa_indexer: bool = False,
+) -> bool:
+    """Return True if ``full_name`` belongs to a frozen/excluded Qwen4 component."""
+    if not full_name:
+        return True
+    parts = full_name.split(".")
+    forbidden_segments = set(FORBIDDEN_EXACT_SEGMENTS)
+    if not include_qsa_indexer:
+        forbidden_segments.add("indexer")
+    for part in parts:
+        if part in forbidden_segments:
+            return True
+        for sub in FORBIDDEN_SUBSTRINGS:
+            if sub in part:
+                return True
+    return False
+
+
+def build_peft_exclude_regex(*, include_qsa_indexer: bool = False) -> str:
+    """Build a full-match PEFT ``exclude_modules`` regex for Qwen4-35B-A3B.
+
+    Matches both ``re.fullmatch`` (used by PEFT ``LoraConfig.exclude_modules``) and ``re.search``.
+    """
+    segs = list(FORBIDDEN_EXACT_SEGMENTS)
+    if not include_qsa_indexer:
+        segs.append("indexer")
+    seg_alt = "|".join(re.escape(s) for s in segs)
+    sub_alt = "|".join(re.escape(s) for s in FORBIDDEN_SUBSTRINGS)
+    return rf"^.*((^|\.)({seg_alt})(\.|$)|{sub_alt}).*$"
+
+
+def discover_qwen4_lora_target_modules(
+    model: Any,
+    candidate_names: tuple[str, ...] = DEFAULT_QWEN4_LORA_CANDIDATES,
+    *,
+    include_qsa_indexer: bool = False,
+    linear_cls: Any = None,
+) -> tuple[list[str], dict[str, int], dict[str, int]]:
+    """Inspect a Qwen4-MoE model's ``nn.Linear`` leaf names against safe LoRA candidates.
+
+    Strictly excludes ``visual.*``, ``mtp.*``, ``*_hyper_connection.*``, PLE/N-gram,
+    ``mlp.experts.*``, ``mlp.gate``, ``mlp.shared_expert_gate``, ``lm_head``, ``embed_tokens``,
+    and (by default) ``self_attn.indexer.*``.
+
+    Returns ``(matched_names, counts_by_name, excluded_linear_summary)``.
+    """
+    if linear_cls is None:
+        import torch.nn as nn
+
+        linear_cls = nn.Linear
+
+    candidates = list(candidate_names)
+    if include_qsa_indexer and "index_qk_proj" not in candidates:
+        candidates.append("index_qk_proj")
+    candidate_set = set(candidates)
+
+    counts: Counter[str] = Counter()
+    excluded_counts: Counter[str] = Counter()
+
+    for full_name, module in model.named_modules():
+        if not full_name:
+            continue
+        is_linear = (
+            isinstance(module, linear_cls)
+            if isinstance(linear_cls, (type, tuple))
+            else type(module).__name__ in ("Linear", "Linear4bit", "Linear8bitLt")
+        )
+        if not is_linear:
+            continue
+
+        leaf = full_name.rsplit(".", 1)[-1]
+        if is_forbidden_qwen4_module_path(full_name, include_qsa_indexer=include_qsa_indexer):
+            excluded_counts[leaf] += 1
+            continue
+        if leaf in candidate_set:
+            counts[leaf] += 1
+
+    matched = [name for name in candidates if counts[name] > 0]
+    if not matched:
+        raise RuntimeError(
+            "Dynamic Qwen4 LoRA target discovery found zero matching nn.Linear projections "
+            f"from candidates={candidates}"
+        )
+    return (
+        matched,
+        {name: int(counts[name]) for name in matched},
+        {name: int(excluded_counts[name]) for name in sorted(excluded_counts)},
+    )
+
+
+def assert_lora_params_clean(
+    model: Any,
+    *,
+    include_qsa_indexer: bool = False,
+) -> int:
+    """Verify NO ``lora_*`` parameter was attached to any excluded Qwen4 component."""
+    violations: list[str] = []
+    lora_param_count = 0
+    for name, _ in model.named_parameters():
+        if "lora_" not in name:
+            continue
+        lora_param_count += 1
+        # Strip PEFT wrapper prefixes and trailing .lora_A/B... to inspect base module path
+        mod_path = re.sub(r"\.lora_[A-Za-z0-9_]+\..*$", "", name)
+        if is_forbidden_qwen4_module_path(mod_path, include_qsa_indexer=include_qsa_indexer):
+            violations.append(name)
+    if lora_param_count == 0:
+        raise RuntimeError("No LoRA parameters found on model after get_peft_model()")
+    if violations:
+        raise RuntimeError(
+            f"Forbidden Qwen4 modules received LoRA adapters ({len(violations)} params), "
+            f"examples={violations[:10]}"
+        )
+    return lora_param_count
+
+
+def count_model_parameters(model: Any) -> tuple[int, int]:
+    """Return ``(trainable_params, total_params)`` accurately even under ZeRO-3 / FSDP."""
+    trainable = 0
+    total = 0
+    for param in model.parameters():
+        numel = int(getattr(param, "ds_numel", param.numel()))
+        total += numel
+        if param.requires_grad:
+            trainable += numel
+    return trainable, total
+
+
+# ---------------------------------------------------------------------------
+# Optional PLE / N-gram embedding CPU offload (FSDP / DDP / single-device)
+# ---------------------------------------------------------------------------
+
+def is_ple_embedding_module(full_name: str, module: Any) -> bool:
+    """Identify large frozen Layer-2 PLE / N-gram embedding lookup table modules."""
+    if not full_name:
+        return False
+    lower = full_name.lower()
+    if not any(tok in lower for tok in ("ngram_embedding", "ple_embedding", "per_layer_token_embd")):
+        return False
+    # Match nn.Embedding (single merged table OR split_ngram_parts=128 shard_i nn.Embedding)
+    cls_name = type(module).__name__
+    if cls_name == "Embedding":
+        return True
+    if hasattr(module, "weight") and hasattr(module, "num_embeddings") and hasattr(module, "embedding_dim"):
+        return True
+    return False
+
+
+def _load_safetensors_weight_to_cpu(
+    base_model_dir: Path,
+    candidate_keys: list[str],
+    expected_shape: tuple[int, ...],
+) -> Any | None:
+    """Load a specific PLE weight tensor (or concat split shards) directly to CPU via mmap."""
+    from safetensors import safe_open
+    import torch
+
+    index_path = base_model_dir / "model.safetensors.index.json"
+    if not index_path.is_file():
+        return None
+    weight_map: dict[str, str] = json.loads(index_path.read_text(encoding="utf-8")).get("weight_map", {})
+
+    # 1. Direct single-key match
+    for key in candidate_keys:
+        shard_file = weight_map.get(key)
+        if shard_file:
+            with safe_open(str(base_model_dir / shard_file), framework="pt", device="cpu") as f:
+                tensor = f.get_tensor(key)
+                if tuple(tensor.shape) == expected_shape:
+                    return tensor
+
+    # 2. Concatenated split_ngram_parts shards (e.g. *.ngram_embedding.shard_0.weight .. shard_127.weight)
+    for key in candidate_keys:
+        if not key.endswith(".weight"):
+            continue
+        prefix = key[: -len(".weight")] + ".shard_"
+        shard_entries: list[tuple[int, str, str]] = []
+        for wkey, sfile in weight_map.items():
+            if wkey.startswith(prefix) and wkey.endswith(".weight"):
+                idx_str = wkey[len(prefix) : -len(".weight")]
+                if idx_str.isdigit():
+                    shard_entries.append((int(idx_str), wkey, sfile))
+        if shard_entries:
+            shard_entries.sort(key=lambda item: item[0])
+            parts = []
+            for _, wkey, sfile in shard_entries:
+                with safe_open(str(base_model_dir / sfile), framework="pt", device="cpu") as f:
+                    parts.append(f.get_tensor(wkey))
+            merged = torch.cat(parts, dim=0)
+            if tuple(merged.shape) == expected_shape:
+                return merged
+
+    return None
+
+
+def offload_ple_embedding_to_cpu(
+    model: Any,
+    *,
+    base_model_dir: str | Path | None = None,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Detach frozen Layer-2 PLE N-gram embedding table(s) to CPU RAM outside nn.Parameter.
+
+    Because the lookup weight is moved out of ``module._parameters`` into a plain CPU attribute
+    and ``forward`` runs ``F.embedding`` on CPU (returning only the small looked-up activations
+    back to the input device), FSDP and Accelerate never shard or copy the ~32-41 GB table into
+    Ascend 910B HBM. On non-rank-0 FSDP workers initialized with ``cpu_ram_efficient_loading``,
+    any ``meta`` PLE tensors are reloaded directly from ``base_model_dir`` safetensors to CPU.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    matched_modules: list[tuple[str, Any]] = [
+        (name, mod)
+        for name, mod in model.named_modules()
+        if is_ple_embedding_module(name, mod)
+    ]
+    if not matched_modules:
+        ple_candidates = [
+            f"{name} ({type(mod).__name__})"
+            for name, mod in model.named_modules()
+            if name and any(k in name.lower() for k in ("ple", "ngram", "engram"))
+        ]
+        if verbose:
+            print(
+                "[qwen4-npu][ple-offload] no PLE/N-gram nn.Embedding modules matched; "
+                f"observed ple/ngram submodules={ple_candidates[:12]}",
+                flush=True,
+            )
+        return {
+            "offloaded": False,
+            "module_count": 0,
+            "offloaded_params": 0,
+            "modules": [],
+            "observed_ple_submodules": ple_candidates[:20],
+        }
+
+    base_dir = Path(base_model_dir) if base_model_dir else None
+    offloaded_names: list[str] = []
+    total_offloaded_params = 0
+    total_offloaded_bytes = 0
+
+    for full_name, mod in matched_modules:
+        weight = getattr(mod, "weight", None)
+        if weight is None:
+            continue
+        expected_shape = tuple(weight.shape)
+        if getattr(weight, "device", None) is not None and weight.device.type == "meta":
+            if base_dir is None:
+                raise RuntimeError(
+                    f"PLE module {full_name!r} is on meta device and base_model_dir was not provided"
+                )
+            # Try exact key, model.language_model.* prefix, and stripped prefixes
+            bare = full_name
+            for pfx in ("base_model.model.", "model.language_model.", "model."):
+                if bare.startswith(pfx):
+                    bare = bare[len(pfx):]
+            candidates = [
+                f"{full_name}.weight",
+                f"model.language_model.{bare}.weight",
+                f"model.{bare}.weight",
+                f"{bare}.weight",
+            ]
+            cpu_weight = _load_safetensors_weight_to_cpu(base_dir, candidates, expected_shape)
+            if cpu_weight is None:
+                raise RuntimeError(
+                    f"Failed to reload meta PLE weight for {full_name!r} (shape={expected_shape}) "
+                    f"from {base_dir}; tried keys={candidates}"
+                )
+            cpu_weight = cpu_weight.detach().to("cpu").contiguous()
+        else:
+            cpu_weight = weight.detach().to("cpu").contiguous()
+
+        cpu_weight.requires_grad_(False)
+        padding_idx = getattr(mod, "padding_idx", None)
+        max_norm = getattr(mod, "max_norm", None)
+        norm_type = getattr(mod, "norm_type", 2.0)
+        scale_grad_by_freq = getattr(mod, "scale_grad_by_freq", False)
+        sparse = getattr(mod, "sparse", False)
+
+        # Remove from registered _parameters so FSDP / .to(device) never moves it to NPU HBM
+        if hasattr(mod, "_parameters") and "weight" in mod._parameters:
+            del mod._parameters["weight"]
+        mod._ple_cpu_weight = cpu_weight
+
+        def _make_cpu_forward(
+            w: Any,
+            p_idx: Any,
+            m_norm: Any,
+            n_type: float,
+            sgbf: bool,
+            sp: bool,
+        ):
+            def _forward(input_ids: Any) -> Any:
+                orig_device = input_ids.device
+                out = F.embedding(
+                    input_ids.to("cpu", non_blocking=False),
+                    w,
+                    padding_idx=p_idx,
+                    max_norm=m_norm,
+                    norm_type=n_type,
+                    scale_grad_by_freq=sgbf,
+                    sparse=sp,
+                )
+                return out.to(device=orig_device, non_blocking=False)
+
+            return _forward
+
+        mod.forward = _make_cpu_forward(
+            cpu_weight, padding_idx, max_norm, norm_type, scale_grad_by_freq, sparse
+        )
+        offloaded_names.append(full_name)
+        total_offloaded_params += int(cpu_weight.numel())
+        total_offloaded_bytes += int(cpu_weight.numel() * cpu_weight.element_size())
+
+    report = {
+        "offloaded": bool(offloaded_names),
+        "module_count": len(offloaded_names),
+        "offloaded_params": total_offloaded_params,
+        "offloaded_gb": round(total_offloaded_bytes / (1024**3), 2),
+        "sample_modules": offloaded_names[:8],
+    }
+    if verbose:
+        print(
+            f"[qwen4-npu][ple-offload] offloaded {report['module_count']} PLE embedding module(s) "
+            f"to CPU RAM ({report['offloaded_params']:,} params, {report['offloaded_gb']} GB)",
+            flush=True,
+        )
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Data & argument validation
+# ---------------------------------------------------------------------------
+
+def resolve_stage_data(
+    *,
+    stage: str,
+    smoke_only: bool,
+    data: str | None = None,
+    data_sha256: str | None = None,
+    data_dir: str | None = None,
+    ontology_path: Path | None = None,
+) -> dict[str, Any]:
+    """Resolve training JSONL path & audited SHA256 from ``STAGE_RELEASE.json`` or explicit args."""
+    if ontology_path is None:
+        ontology_path = AGENT_DIR / "kg_agent" / "ontology.json"
+    ontology_sha = normalized_lf_sha256(ontology_path)
+
+    release_manifest = None
+    release_path = None
+    resolved_data: Path | None = Path(data) if data else None
+    expected_sha = data_sha256
+    expected_rows = None
+    cutoff_len = None
+
+    if data_dir:
+        release_dir = Path(data_dir)
+        release_path = release_dir / "STAGE_RELEASE.json"
+        if not release_path.is_file():
+            raise FileNotFoundError(f"Missing STAGE_RELEASE.json in --data-dir: {release_path}")
+        release_manifest = json.loads(release_path.read_text(encoding="utf-8"))
+        if not release_manifest.get("token_length_audit_passed"):
+            raise ValueError(f"STAGE_RELEASE.json did not pass token_length_audit_passed: {release_path}")
+        if int(release_manifest.get("targets_truncated", 0)) != 0:
+            raise ValueError(f"STAGE_RELEASE.json has non-zero targets_truncated: {release_path}")
+        if release_manifest.get("ontology_sha256") != ontology_sha:
+            raise ValueError(
+                "LF-normalized ontology.json SHA256 does not match STAGE_RELEASE.json: "
+                f"local={ontology_sha}, release={release_manifest.get('ontology_sha256')}"
+            )
+        stage_item = release_manifest["stages"][stage]
+        key_file = "smoke_file" if smoke_only else "file"
+        key_sha = "smoke_sha256" if smoke_only else "sha256"
+        if resolved_data is None:
+            resolved_data = release_dir / stage_item[key_file]
+        if expected_sha is None:
+            expected_sha = stage_item[key_sha]
+        elif expected_sha != stage_item[key_sha]:
+            raise ValueError(
+                f"Explicit --data-sha256 ({expected_sha}) differs from STAGE_RELEASE.json ({stage_item[key_sha]})"
+            )
+        expected_rows = None if smoke_only else int(stage_item["rows"])
+        cutoff_len = int(release_manifest.get("cutoff_len", 5600))
+    elif resolved_data is None:
+        raise ValueError("Must specify either --data or --data-dir")
+
+    if not resolved_data.is_file():
+        raise FileNotFoundError(f"Training data file not found: {resolved_data}")
+
+    actual_sha = sha256_file(resolved_data)
+    if expected_sha and actual_sha != expected_sha:
+        raise ValueError(
+            f"Training file SHA256 mismatch for {resolved_data}: "
+            f"actual={actual_sha}, expected={expected_sha}"
+        )
+
+    return {
+        "data_path": resolved_data,
+        "data_sha256": actual_sha,
+        "expected_data_sha256": expected_sha,
+        "audited_release_sha256_checked": bool(expected_sha),
+        "ontology_sha256": ontology_sha,
+        "release_manifest": release_manifest,
+        "release_manifest_path": str(release_path) if release_path else None,
+        "expected_rows": expected_rows,
+        "cutoff_len": cutoff_len,
+    }
+
+
+def read_training_rows(path: str | Path, stage: str) -> list[dict[str, Any]]:
+    rows = [
+        json.loads(line)
+        for line in Path(path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if not rows:
+        raise ValueError(f"Empty training release: {path}")
+    seen: set[str] = set()
+    variants: set[str] = set()
+    for row in rows:
+        validate_row(row)
+        if row["stage"] != stage or row["id"] in seen:
+            raise ValueError(f"Mixed stages or duplicate training identity: {row.get('id')}")
+        seen.add(row["id"])
+        variants.add(row["variant"])
+    if len(variants) != 1:
+        raise ValueError(f"Each experiment must declare one input/order variant; got {sorted(variants)}")
+    return rows
+
+
+def validate_arguments(args: argparse.Namespace) -> None:
+    if args.epochs <= 0 or args.batch_size < 1:
+        raise ValueError("Training epochs and batch_size must be positive")
+    if args.gradient_accumulation < 0:
+        raise ValueError("gradient_accumulation must be >= 0 (0 = auto for global batch 8)")
+    if args.max_steps != -1 and (not args.smoke_only or args.max_steps < 1):
+        raise ValueError("Step-capped runs must be explicitly marked --smoke-only with --max-steps >= 1")
+    if not args.smoke_only and not float(args.epochs).is_integer():
+        raise ValueError("Formal runs require a whole number of full dataset epochs")
+    if not 0 < args.learning_rate < 1 or args.lora_rank < 1 or args.lora_alpha < 1:
+        raise ValueError("Invalid optimizer or LoRA parameter")
+    if args.max_length < 2 or not 0 <= args.dropout < 1:
+        raise ValueError("Invalid max_length or dropout")
+    if not 0 <= args.warmup_ratio < 1 or args.weight_decay < 0:
+        raise ValueError("Invalid warmup_ratio or weight_decay")
+    if args.loss_chunk_size < 0:
+        raise ValueError("loss_chunk_size must be >= 0")
+    if args.quantization_bit != 0:
+        raise ValueError(
+            "This NPU trainer only supports pure BF16 (--quantization-bit 0); "
+            "4-bit bitsandbytes quantization is CUDA-only and unsupported on Ascend NPU."
+        )
+    if args.strategy not in ("fsdp", "deepspeed", "ddp", "none"):
+        raise ValueError(f"Unsupported distributed strategy: {args.strategy!r}")
+    if args.strategy == "deepspeed" and args.fsdp_config:
+        raise ValueError("Cannot pass --fsdp-config when --strategy deepspeed")
+    if args.strategy == "deepspeed" and args.fsdp_offload:
+        raise ValueError("Cannot pass --fsdp-offload when --strategy deepspeed")
+    if args.strategy == "fsdp" and args.deepspeed:
+        raise ValueError("Cannot pass --deepspeed when --strategy fsdp")
+    if args.strategy == "fsdp" and (args.ds_offload or args.ds_param_offload):
+        raise ValueError("Cannot pass --ds-offload / --ds-param-offload when --strategy fsdp")
+    if args.ple_cpu_offload and args.strategy == "deepspeed":
+        raise ValueError(
+            "--ple-cpu-offload cannot be combined with DeepSpeed ZeRO-3 (deepspeed.zero.Init "
+            "partitions all parameters during from_pretrained). Use --strategy fsdp --ple-cpu-offload "
+            "or --strategy deepspeed --ds-param-offload instead."
+        )
+    if args.prompt_encoding_mode not in PROMPT_ENCODING_MODES:
+        raise ValueError(f"Unsupported --prompt-encoding-mode: {args.prompt_encoding_mode!r}")
+    if args.npu_fast_delta_rule not in ("auto", "force", "off"):
+        raise ValueError(f"Unsupported --npu-fast-delta-rule: {args.npu_fast_delta_rule!r}")
+    if args.model_loader not in ("auto", "causal_lm", "conditional_generation"):
+        raise ValueError(f"Unsupported --model-loader: {args.model_loader!r}")
+    if args.experts_implementation not in ("auto", "eager", "grouped_mm"):
+        raise ValueError(f"Unsupported --experts-implementation: {args.experts_implementation!r}")
+    if not args.data and not args.data_dir:
+        raise ValueError("Either --data or --data-dir must be provided")
+    if (
+        not args.smoke_only
+        and not args.data_dir
+        and not re.fullmatch(r"[a-f0-9]{64}", getattr(args, "data_sha256", None) or "")
+    ):
+        raise ValueError(
+            "Formal training requires either --data-dir (with STAGE_RELEASE.json) "
+            "or an explicit 64-hex --data-sha256"
+        )
+
+
+def exposure_summary(rows: list[dict[str, Any]], counts: dict[int, int] | Counter[int]) -> dict[str, Any]:
+    seen = [int(counts.get(i, 0)) for i in range(len(rows))]
+    return {
+        "rows": len(rows),
+        "unique_rows_seen": sum(n > 0 for n in seen),
+        "row_visits": sum(seen),
+        "min_visits": min(seen) if seen else 0,
+        "max_visits": max(seen) if seen else 0,
+        "unique_source_groups_seen": len({r["group_id"] for i, r in enumerate(rows) if seen[i]}),
+        "all_rows_seen": all(n > 0 for n in seen),
+        "scope": "successful training_step calls across all ranks, including gradient accumulation",
+    }
+
+
+def chunked_causal_lm_loss(
+    logits: Any,
+    labels: Any,
+    chunk_size: int,
+    *,
+    num_items_in_batch: Any = None,
+) -> Any:
+    """Pure-PyTorch chunked shifted cross-entropy loss (NPU/CUDA/CPU compatible, no Triton).
+
+    Skips chunks whose shifted labels are all ``-100`` (prompt tokens) and computes FP32
+    cross-entropy in slices of ``chunk_size`` tokens to bound logit HBM peak on 248K vocab.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
+    shift_logits = logits[:, :-1, :].reshape(-1, logits.size(-1))
+    shift_labels = labels[:, 1:].reshape(-1)
+    total_tokens = shift_labels.numel()
+    valid_mask = shift_labels.ne(-100)
+    local_valid = valid_mask.sum()
+
+    loss_sum = torch.zeros((), dtype=torch.float32, device=logits.device)
+    for start in range(0, total_tokens, chunk_size):
+        end = min(start + chunk_size, total_tokens)
+        chunk_labels = shift_labels[start:end]
+        if not bool(valid_mask[start:end].any().item()):
+            continue
+        chunk_logits = shift_logits[start:end].float()
+        loss_sum = loss_sum + F.cross_entropy(
+            chunk_logits,
+            chunk_labels,
+            ignore_index=-100,
+            reduction="sum",
+        )
+
+    if num_items_in_batch is not None:
+        denom = (
+            num_items_in_batch.to(device=loss_sum.device, dtype=torch.float32)
+            if isinstance(num_items_in_batch, torch.Tensor)
+            else torch.tensor(float(num_items_in_batch), dtype=torch.float32, device=loss_sum.device)
+        )
+        return loss_sum / denom.clamp_min(1.0)
+    return loss_sum / local_valid.to(dtype=torch.float32).clamp_min(1.0)
+
+
+def make_chunked_compute_loss_func(chunk_size: int):
+    """Build a HuggingFace Trainer ``compute_loss_func`` using ``chunked_causal_lm_loss``."""
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be a positive integer")
+
+    def _compute_loss(outputs: Any, labels: Any, num_items_in_batch: Any = None) -> Any:
+        logits = outputs["logits"] if isinstance(outputs, dict) else outputs.logits
+        return chunked_causal_lm_loss(
+            logits,
+            labels,
+            chunk_size,
+            num_items_in_batch=num_items_in_batch,
+        )
+
+    return _compute_loss
+
+
+def distributed_loss_scale(trainer: Any, num_items_in_batch: Any) -> int:
+    """Mirror HuggingFace Trainer's ``average_tokens_across_devices`` scaling factor."""
+    if num_items_in_batch is None:
+        return 1
+    args_ = getattr(trainer, "args", None)
+    if not getattr(args_, "average_tokens_across_devices", False):
+        return 1
+    accelerator = getattr(trainer, "accelerator", None)
+    num_processes = int(getattr(accelerator, "num_processes", 1))
+    get_tp_size = getattr(trainer, "get_tp_size", None)
+    tp_size = max(1, int(get_tp_size())) if callable(get_tp_size) else 1
+    loss_scale = max(1, num_processes // tp_size)
+    n_gpu = int(getattr(args_, "n_gpu", 1))
+    return loss_scale if n_gpu <= 1 else n_gpu
+
+
+def _safe_base_input_digest(base_model: str | Path) -> str:
+    try:
+        return base_input_digest(base_model)
+    except ValueError:
+        digest = hashlib.sha256()
+        for name in (
+            "config.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "special_tokens_map.json",
+            "added_tokens.json",
+            "vocab.json",
+            "merges.txt",
+            "tiktoken.model",
+            "tokenization_qwen4.py",
+            "encoding_qwen4.py",
+        ):
+            file_path = Path(base_model) / name
+            digest.update(name.encode())
+            digest.update(file_path.read_bytes() if file_path.is_file() else b"ABSENT")
+        return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Accelerator / distributed runtime helpers
+# ---------------------------------------------------------------------------
+
+def _detect_and_bind_device(torch_module: Any, requested: str, local_rank: int) -> tuple[str, str, dict[str, Any]]:
+    requested = (requested or "auto").lower()
+    if requested not in ("auto", "npu", "cuda", "cpu"):
+        raise ValueError(f"Unsupported --device {requested!r}; choose auto|npu|cuda|cpu")
+
+    torch_npu_ver = None
+    if requested in ("auto", "npu"):
+        try:
+            import torch_npu  # type: ignore
+
+            torch_npu_ver = getattr(torch_npu, "__version__", "installed")
+        except ImportError:
+            if requested == "npu":
+                raise RuntimeError("Requested --device npu, but torch_npu could not be imported")
+
+    npu_avail = bool(hasattr(torch_module, "npu") and torch_module.npu.is_available())
+    cuda_avail = bool(hasattr(torch_module, "cuda") and torch_module.cuda.is_available())
+
+    if requested == "npu" or (requested == "auto" and npu_avail):
+        if not npu_avail:
+            raise RuntimeError("Ascend NPU is not available (torch.npu.is_available() == False)")
+        torch_module.npu.set_device(local_rank)
+        bf16_check = getattr(torch_module.npu, "is_bf16_supported", None)
+        if callable(bf16_check) and not bf16_check():
+            raise RuntimeError("BF16 support on Ascend NPU is required")
+        return "npu", f"npu:{local_rank}", {
+            "device_type": "npu",
+            "local_device": f"npu:{local_rank}",
+            "device_count": int(torch_module.npu.device_count()),
+            "torch_npu_version": torch_npu_ver,
+        }
+
+    if requested == "cuda" or (requested == "auto" and cuda_avail):
+        if not cuda_avail or not torch_module.cuda.is_bf16_supported():
+            raise RuntimeError("BF16 CUDA GPU is required when using CUDA")
+        torch_module.cuda.set_device(local_rank)
+        return "cuda", f"cuda:{local_rank}", {
+            "device_type": "cuda",
+            "local_device": f"cuda:{local_rank}",
+            "device_count": int(torch_module.cuda.device_count()),
+            "torch_npu_version": None,
+        }
+
+    if requested == "cpu":
+        return "cpu", "cpu", {
+            "device_type": "cpu",
+            "local_device": "cpu",
+            "device_count": 1,
+            "torch_npu_version": None,
+        }
+
+    raise RuntimeError("No supported BF16 accelerator (Ascend NPU or CUDA GPU) found")
+
+
+def _setup_npu_sdpa(
+    device_type: str,
+    local_device: str,
+    requested_attn: str,
+    torch_module: Any,
+    *,
+    verbose: bool,
+) -> tuple[str, dict[str, Any] | None]:
+    if requested_attn == "eager":
+        return "eager", {"mode": "forced_eager", "recommended_attn_implementation": "eager"}
+    if device_type != "npu":
+        return ("sdpa" if requested_attn == "auto" else requested_attn), None
+
+    npu_fa_mod = None
+    try:
+        import npu_flash_attn as npu_fa_mod  # type: ignore
+    except ImportError:
+        if DOCKER_DIR.is_dir() and str(DOCKER_DIR) not in sys.path:
+            sys.path.insert(0, str(DOCKER_DIR))
+        try:
+            import npu_flash_attn as npu_fa_mod  # type: ignore
+        except ImportError:
+            npu_fa_mod = None
+
+    if npu_fa_mod is not None and hasattr(npu_fa_mod, "verify_and_patch_npu_sdpa"):
+        report = npu_fa_mod.verify_and_patch_npu_sdpa(
+            device=local_device,
+            dtype=torch_module.bfloat16,
+            verbose=verbose,
+        )
+        selected = (
+            report.get("recommended_attn_implementation", "sdpa")
+            if requested_attn == "auto"
+            else requested_attn
+        )
+        return selected, report
+    return ("sdpa" if requested_attn == "auto" else requested_attn), {
+        "warning": "npu_flash_attn not found; using unverified PyTorch SDPA",
+    }
+
+
+def _dist_barrier(torch_module: Any) -> None:
+    dist = getattr(torch_module, "distributed", None)
+    if dist is not None and dist.is_available() and dist.is_initialized():
+        dist.barrier()
+
+
+def _reduce_exposure(
+    rows: list[dict[str, Any]],
+    local_counts: Counter[int],
+    local_observed: dict[str, int],
+    *,
+    prior_visits: int,
+    prior_microsteps: int,
+    prior_supervised_tokens: int,
+    local_device: str,
+    torch_module: Any,
+) -> dict[str, Any]:
+    """Sum per-row visits, microsteps, and supervised tokens across all distributed ranks."""
+    n = len(rows)
+    vec = torch_module.zeros(n + 2, dtype=torch_module.int64, device=local_device)
+    if local_counts:
+        for idx, count in local_counts.items():
+            vec[idx] = int(count)
+    vec[n] = int(local_observed["successful_microsteps"])
+    vec[n + 1] = int(local_observed["supervised_tokens"])
+
+    dist = getattr(torch_module, "distributed", None)
+    if dist is not None and dist.is_available() and dist.is_initialized():
+        dist.all_reduce(vec, op=dist.ReduceOp.SUM)
+
+    cpu_vals = vec.cpu().tolist()
+    global_counts = {i: int(cpu_vals[i]) + int(prior_visits) for i in range(n)}
+    summary = exposure_summary(rows, global_counts)
+    summary["successful_microsteps"] = int(cpu_vals[n]) + int(prior_microsteps)
+    summary["supervised_tokens"] = int(cpu_vals[n + 1]) + int(prior_supervised_tokens)
+    return summary
+
+
+def _unwrap_model(model: Any, trainer: Any = None) -> Any:
+    if trainer is not None and hasattr(trainer, "accelerator"):
+        return trainer.accelerator.unwrap_model(model)
+    while hasattr(model, "module"):
+        model = model.module
+    return model
+
+
+def _gather_lora_cpu_state_dict(
+    model: Any,
+    *,
+    adapter: str = "default",
+    rank: int = 0,
+) -> dict[str, Any] | None:
+    """Collect LoRA weights on rank 0 CPU, safely gathering ZeRO-3 shards if present."""
+    unwrapped = _unwrap_model(model)
+    lora_items: list[tuple[str, Any]] = [
+        (name, param)
+        for name, param in unwrapped.named_parameters()
+        if "lora_" in name and f".{adapter}." in name
+    ]
+    if not lora_items:
+        raise RuntimeError(f"No LoRA parameters found on model for adapter={adapter!r}")
+
+    zero3_params = [param for _, param in lora_items if hasattr(param, "ds_id")]
+    if zero3_params:
+        import deepspeed
+
+        with deepspeed.zero.GatheredParameters(zero3_params, modifier_rank=0):
+            if rank != 0:
+                return None
+            out: dict[str, Any] = {}
+            for name, param in lora_items:
+                saved_key = name.replace(f".{adapter}.", ".")
+                out[saved_key] = param.detach().cpu().clone()
+            return out
+
+    if rank != 0:
+        return None
+    return {
+        name.replace(f".{adapter}.", "."): param.detach().cpu().clone()
+        for name, param in lora_items
+    }
+
+
+def _package_versions() -> dict[str, str]:
+    pkgs = (
+        "torch",
+        "transformers",
+        "peft",
+        "accelerate",
+        "deepspeed",
+        "safetensors",
+        "tokenizers",
+        "tiktoken",
+    )
+    info: dict[str, str] = {"python": sys.version.split()[0]}
+    for pkg in pkgs:
+        try:
+            info[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            info[pkg] = "not-installed"
+    npu_ver = "not-installed"
+    for dist_name in ("torch-npu", "torch_npu"):
+        try:
+            npu_ver = importlib.metadata.version(dist_name)
+            break
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    info["torch_npu"] = npu_ver
+    return info
+
+
+def _resolve_from_pretrained_dtype_kwarg(transformers_module: Any, dtype_val: Any) -> dict[str, Any]:
+    ver = getattr(transformers_module, "__version__", "0.0.0")
+    try:
+        major = int(str(ver).split(".", 1)[0])
+    except ValueError:
+        major = 5
+    return {"dtype": dtype_val} if major >= 5 else {"torch_dtype": dtype_val}
+
+
+def _load_qwen4_model(
+    transformers_module: Any,
+    base_model: str,
+    load_kwargs: dict[str, Any],
+    *,
+    model_loader: str = "auto",
+    experts_implementation: str = "auto",
+    log0: Any = print,
+) -> tuple[Any, str]:
+    """Load Qwen4-35B-A3B, preferring text-only ``Qwen4MoeForCausalLM`` to drop visual/MTP weights."""
+    effective_kwargs = dict(load_kwargs)
+    if experts_implementation != "auto":
+        effective_kwargs["experts_implementation"] = experts_implementation
+
+    def _try_load(cls: Any, label: str) -> Any:
+        try:
+            return cls.from_pretrained(base_model, **effective_kwargs)
+        except TypeError as exc:
+            if "experts_implementation" in str(exc) and "experts_implementation" in effective_kwargs:
+                log0(
+                    f"[qwen4-npu][warn] {label}.from_pretrained does not accept "
+                    "experts_implementation; retrying without it"
+                )
+                trimmed = {k: v for k, v in effective_kwargs.items() if k != "experts_implementation"}
+                return cls.from_pretrained(base_model, **trimmed)
+            raise
+
+    AutoModelForCausalLM = getattr(transformers_module, "AutoModelForCausalLM")
+    Qwen4MoeForCausalLM = getattr(transformers_module, "Qwen4MoeForCausalLM", None)
+    AutoModelForImageTextToText = getattr(transformers_module, "AutoModelForImageTextToText", None)
+    Qwen4MoeForConditionalGeneration = getattr(
+        transformers_module, "Qwen4MoeForConditionalGeneration", None
+    )
+
+    if model_loader == "causal_lm":
+        cls = Qwen4MoeForCausalLM or AutoModelForCausalLM
+        model = _try_load(cls, cls.__name__)
+        return model, type(model).__name__
+
+    if model_loader == "conditional_generation":
+        cls = Qwen4MoeForConditionalGeneration or AutoModelForImageTextToText
+        if cls is None:
+            raise RuntimeError("Neither Qwen4MoeForConditionalGeneration nor AutoModelForImageTextToText is available")
+        model = _try_load(cls, cls.__name__)
+        return model, type(model).__name__
+
+    # auto: prefer pure-text CausalLM (drops 333 visual + 31 mtp tensors); fall back cleanly if needed
+    causal_err: Exception | None = None
+    try:
+        model = _try_load(AutoModelForCausalLM, "AutoModelForCausalLM")
+        return model, type(model).__name__
+    except Exception as exc:
+        causal_err = exc
+        log0(
+            f"[qwen4-npu][info] AutoModelForCausalLM could not load composite config directly "
+            f"({type(exc).__name__}: {exc}); trying Qwen4MoeForCausalLM / ConditionalGeneration..."
+        )
+
+    if Qwen4MoeForCausalLM is not None:
+        try:
+            model = _try_load(Qwen4MoeForCausalLM, "Qwen4MoeForCausalLM")
+            return model, type(model).__name__
+        except Exception as exc:
+            log0(
+                f"[qwen4-npu][info] Qwen4MoeForCausalLM direct load failed "
+                f"({type(exc).__name__}: {exc}); falling back to ConditionalGeneration..."
+            )
+
+    cond_cls = Qwen4MoeForConditionalGeneration or AutoModelForImageTextToText
+    if cond_cls is not None:
+        model = _try_load(cond_cls, cond_cls.__name__)
+        return model, type(model).__name__
+
+    raise RuntimeError(f"Failed to load Qwen4 model from {base_model}: {causal_err}")
+
+
+# ---------------------------------------------------------------------------
+# Main training flow
+# ---------------------------------------------------------------------------
+
+def train(args: argparse.Namespace) -> dict[str, Any] | None:
+    validate_arguments(args)
+
+    rank = get_rank()
+    local_rank = get_local_rank()
+    world_size = get_world_size()
+    main_proc = is_main_process(rank)
+
+    def log0(msg: str) -> None:
+        if main_proc:
+            print(msg, flush=True)
+
+    # 1. Data & ontology verification BEFORE importing heavy ML runtime or creating output dir
+    resolved = resolve_stage_data(
+        stage=args.stage,
+        smoke_only=args.smoke_only,
+        data=args.data,
+        data_sha256=args.data_sha256,
+        data_dir=args.data_dir,
+    )
+    data_path: Path = resolved["data_path"]
+    data_digest: str = resolved["data_sha256"]
+    ontology_sha: str = resolved["ontology_sha256"]
+    if resolved["cutoff_len"] and args.max_length is None:
+        args.max_length = int(resolved["cutoff_len"])
+    elif args.max_length is None:
+        args.max_length = 5600
+
+    if args.gradient_accumulation == 0:
+        args.gradient_accumulation = effective_grad_accum(
+            world_size=world_size,
+            batch_size=args.batch_size,
+            target_effective_batch=DEFAULT_TARGET_EFFECTIVE_BATCH,
+        )
+    effective_global_batch = world_size * args.batch_size * args.gradient_accumulation
+
+    # Resolve strategy config paths
+    ds_config_path: Path | None = None
+    fsdp_config_dict: dict[str, Any] | None = None
+    fsdp_config_path: Path | None = None
+    if args.strategy == "deepspeed":
+        if args.deepspeed:
+            ds_config_path = Path(args.deepspeed)
+        elif args.ds_param_offload:
+            ds_config_path = CONFIGS_DIR / "ds_zero3_param_offload_bf16.json"
+        elif args.ds_offload:
+            ds_config_path = CONFIGS_DIR / "ds_zero3_offload_bf16.json"
+        else:
+            ds_config_path = CONFIGS_DIR / "ds_zero3_bf16.json"
+        if not ds_config_path.is_file():
+            raise FileNotFoundError(f"DeepSpeed config not found: {ds_config_path}")
+    elif args.strategy == "fsdp":
+        fsdp_config_path = Path(
+            args.fsdp_config if args.fsdp_config else (CONFIGS_DIR / "fsdp_full_shard_bf16.json")
+        )
+        if not fsdp_config_path.is_file():
+            raise FileNotFoundError(f"FSDP config not found: {fsdp_config_path}")
+        fsdp_config_dict = json.loads(fsdp_config_path.read_text(encoding="utf-8"))
+
+    # Output directory & resume checkpoint checks
+    output = Path(args.output_dir)
+    resume_ckpt = Path(args.resume_from_checkpoint) if args.resume_from_checkpoint else None
+    if resume_ckpt is not None:
+        if (
+            not resume_ckpt.is_dir()
+            or not (resume_ckpt / "adapter_model.safetensors").is_file()
+            or not (resume_ckpt / "training_manifest.json").is_file()
+        ):
+            raise ValueError(f"Invalid resume checkpoint directory: {resume_ckpt}")
+    elif output.exists() and any(output.iterdir()):
+        raise ValueError(f"Refusing to overwrite an existing non-empty run directory: {output}")
+
+    log0(
+        f"[qwen4-npu] stage={args.stage} smoke={args.smoke_only} world_size={world_size} "
+        f"strategy={args.strategy} fsdp_offload={args.fsdp_offload} ple_cpu_offload={args.ple_cpu_offload} "
+        f"lr={args.learning_rate} epochs={args.epochs} r={args.lora_rank} alpha={args.lora_alpha} "
+        f"bs={args.batch_size} ga={args.gradient_accumulation} eff_batch={effective_global_batch} "
+        f"max_length={args.max_length} loss_chunk_size={args.loss_chunk_size}"
+    )
+    log0(f"[qwen4-npu] validating training rows from {data_path} (sha256={data_digest[:12]}...)")
+    rows = read_training_rows(data_path, args.stage)
+    if sha256_file(data_path) != data_digest:
+        raise ValueError("Training file changed during admission")
+    if resolved["expected_rows"] is not None and len(rows) != resolved["expected_rows"]:
+        raise ValueError(
+            f"Row count mismatch vs STAGE_RELEASE.json: got {len(rows)}, expected {resolved['expected_rows']}"
+        )
+
+    resume_manifest = None
+    prior_visits = 0
+    prior_microsteps = 0
+    prior_supervised_tokens = 0
+    if resume_ckpt is not None:
+        resume_manifest = json.loads((resume_ckpt / "training_manifest.json").read_text(encoding="utf-8"))
+        if (
+            not resume_manifest.get("completed")
+            or resume_manifest.get("stage") != args.stage
+            or resume_manifest.get("data_sha256") != data_digest
+            or resume_manifest.get("ontology_sha256") != ontology_sha
+            or resume_manifest.get("base_model") != args.base_model
+        ):
+            raise ValueError(f"Resume checkpoint manifest mismatch for {resume_ckpt}")
+        prior_exp = resume_manifest.get("observed_exposure") or {}
+        prior_min = int(prior_exp.get("min_visits", 0))
+        prior_max = int(prior_exp.get("max_visits", 0))
+        prior_row_visits = int(prior_exp.get("row_visits", 0))
+        prior_world = int((resume_manifest.get("distributed") or {}).get("world_size", 1))
+        max_sampler_pad = max(0, prior_world - 1) * prior_min
+        if (
+            prior_exp.get("rows") != len(rows)
+            or prior_exp.get("unique_rows_seen") != len(rows)
+            or prior_min < 1
+            or prior_max < prior_min
+            or (prior_row_visits - len(rows) * prior_min) > max_sampler_pad
+        ):
+            raise ValueError(f"Resume checkpoint must be a verified complete-epoch checkpoint: {resume_ckpt}")
+        prior_visits = prior_min
+        prior_microsteps = int(prior_exp.get("successful_microsteps", 0))
+        prior_supervised_tokens = int(prior_exp.get("supervised_tokens", 0))
+
+    # 2. Import ML stack & bind Ascend NPU / CUDA device
+    import torch
+    import transformers
+    from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
+    from safetensors.torch import load_file
+    from transformers import (
+        AutoConfig,
+        AutoTokenizer,
+        Trainer,
+        TrainerCallback,
+        TrainingArguments,
+        set_seed,
+    )
+    from train_sft import CausalCollator
+
+    device_type, local_device, device_info = _detect_and_bind_device(torch, args.device, local_rank)
+    selected_attn, sdpa_report = _setup_npu_sdpa(
+        device_type, local_device, args.attn_implementation, torch, verbose=main_proc
+    )
+    delta_rule_report: dict[str, Any] | None = None
+    if device_type == "npu" and args.npu_fast_delta_rule != "off":
+        from npu_gated_delta_rule_qwen4 import patch_qwen4_gated_delta_rule
+
+        delta_rule_report = patch_qwen4_gated_delta_rule(
+            device=local_device,
+            mode=args.npu_fast_delta_rule,
+            run_self_test=main_proc,
+            verbose=main_proc,
+        )
+    set_seed(args.seed)
+
+    # 3. Inspect base config & load custom Qwen4Tokenizer (trust_remote_code=True) BEFORE loading 106 GB weights
+    base_cfg = AutoConfig.from_pretrained(
+        args.base_model,
+        local_files_only=True,
+        trust_remote_code=args.trust_remote_code,
+    )
+    text_cfg = getattr(base_cfg, "text_config", base_cfg)
+    model_type = getattr(base_cfg, "model_type", "")
+    tokenizer = AutoTokenizer.from_pretrained(
+        args.base_model,
+        local_files_only=True,
+        trust_remote_code=args.trust_remote_code,
+    )
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+
+    prompt_encoding_mode, template_probe = resolve_prompt_encoding_mode(
+        tokenizer, requested_mode=args.prompt_encoding_mode
+    )
+    log0(
+        f"[qwen4-npu] tokenizer={type(tokenizer).__name__} eos={tokenizer.eos_token!r}({tokenizer.eos_token_id}) "
+        f"pad={tokenizer.pad_token!r}({tokenizer.pad_token_id}) "
+        f"text_cfg_eos={getattr(text_cfg, 'eos_token_id', None)} "
+        f"prompt_encoding_mode={prompt_encoding_mode} "
+        f"anti_injection_probe_mismatches={template_probe['mismatch_count']}"
+    )
+
+    log0(
+        f"[qwen4-npu] encoding {len(rows)} rows with {args.base_model} tokenizer "
+        f"(mode={prompt_encoding_mode}, max_length={args.max_length})..."
+    )
+    t_enc = time.time()
+    encoded = [
+        encode_qwen4_row(
+            row,
+            tokenizer,
+            args.max_length,
+            prompt_encoding_mode=prompt_encoding_mode,
+            skip_validate=True,
+        )
+        for row in rows
+    ]
+    lengths = [len(item["input_ids"]) for item in encoded]
+    target_counts = [item["_choice_counts"]["completion_tokens"] for item in encoded]
+    for index, item in enumerate(encoded):
+        item.pop("_choice_counts")
+        item["_row_index"] = index
+    log0(
+        f"[qwen4-npu] encoded {len(encoded)} rows in {time.time() - t_enc:.1f}s "
+        f"(max_tokens={max(lengths)}, max_target={max(target_counts)}, total={sum(lengths):,})"
+    )
+
+    class SemanticDataset:
+        def __len__(self) -> int:
+            return len(encoded)
+
+        def __getitem__(self, index: int) -> dict[str, Any]:
+            return encoded[index]
+
+    collator = CausalCollator(tokenizer)
+
+    def tracked_collator(items: list[dict[str, Any]]) -> dict[str, Any]:
+        batch = collator(items)
+        batch["_row_indices"] = [item["_row_index"] for item in items]
+        return batch
+
+    # 4. Instantiate TrainingArguments BEFORE from_pretrained() (required for ZeRO-3 & FSDP)
+    ta_params = set(inspect.signature(TrainingArguments.__init__).parameters)
+    use_bf16 = device_type in ("npu", "cuda")
+    fsdp_handles_ckpt = bool(fsdp_config_dict and fsdp_config_dict.get("activation_checkpointing"))
+    ta_kwargs: dict[str, Any] = dict(
+        output_dir=str(output),
+        num_train_epochs=args.epochs,
+        max_steps=args.max_steps,
+        learning_rate=args.learning_rate,
+        per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=args.gradient_accumulation,
+        bf16=use_bf16,
+        tf32=(device_type == "cuda"),
+        optim="adamw_torch",
+        lr_scheduler_type="cosine",
+        weight_decay=args.weight_decay,
+        max_grad_norm=1.0,
+        logging_steps=args.logging_steps,
+        logging_first_step=True,
+        logging_nan_inf_filter=False,
+        report_to=[],
+        save_strategy=("no" if args.smoke_only else "epoch"),
+        save_total_limit=(1 if args.save_optimizer_state else args.save_total_limit),
+        save_only_model=(not args.save_optimizer_state),
+        dataloader_num_workers=0,
+        dataloader_drop_last=False,
+        remove_unused_columns=False,
+        seed=args.seed,
+        data_seed=args.seed,
+        disable_tqdm=True,
+        ddp_timeout=args.ddp_timeout,
+    )
+    if "warmup_ratio" in ta_params:
+        ta_kwargs["warmup_ratio"] = args.warmup_ratio
+    else:
+        ta_kwargs["warmup_steps"] = args.warmup_ratio
+    if not fsdp_handles_ckpt:
+        if "activation_checkpointing" in ta_params:
+            ta_kwargs["activation_checkpointing"] = True
+            ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
+        else:
+            ta_kwargs["gradient_checkpointing"] = True
+            ta_kwargs["gradient_checkpointing_kwargs"] = {"use_reentrant": False}
+    if "group_by_length" in ta_params:
+        ta_kwargs["group_by_length"] = args.group_by_length
+    elif args.group_by_length:
+        raise ValueError("group_by_length is not supported in this transformers version")
+    if "save_safetensors" in ta_params:
+        ta_kwargs["save_safetensors"] = True
+    if ds_config_path is not None:
+        ta_kwargs["deepspeed"] = str(ds_config_path)
+    elif fsdp_config_dict is not None:
+        ta_kwargs["fsdp"] = "full_shard auto_wrap offload" if args.fsdp_offload else "full_shard auto_wrap"
+        ta_kwargs["fsdp_config"] = fsdp_config_dict
+    elif world_size > 1 and "ddp_find_unused_parameters" in ta_params:
+        ta_kwargs["ddp_find_unused_parameters"] = False
+    if args.ddp_backend and "ddp_backend" in ta_params:
+        ta_kwargs["ddp_backend"] = args.ddp_backend
+
+    training_args = TrainingArguments(**ta_kwargs)
+
+    _dist_barrier(torch)
+    if main_proc:
+        output.mkdir(parents=True, exist_ok=True)
+    _dist_barrier(torch)
+
+    zero3_enabled = False
+    try:
+        from transformers.integrations.deepspeed import is_deepspeed_zero3_enabled
+
+        zero3_enabled = bool(is_deepspeed_zero3_enabled())
+    except Exception:
+        zero3_enabled = bool(args.strategy == "deepspeed")
+    fsdp_enabled = bool(args.strategy == "fsdp")
+
+    # 5. Load Qwen4-35B-A3B in pure BF16
+    model_dtype = torch.bfloat16 if use_bf16 else torch.float32
+    load_kwargs: dict[str, Any] = {
+        "attn_implementation": selected_attn,
+        "local_files_only": True,
+        "trust_remote_code": args.trust_remote_code,
+        **_resolve_from_pretrained_dtype_kwarg(transformers, model_dtype),
+    }
+    if zero3_enabled:
+        pass
+    elif fsdp_enabled or world_size > 1:
+        load_kwargs["low_cpu_mem_usage"] = True
+    else:
+        load_kwargs["low_cpu_mem_usage"] = True
+        load_kwargs["device_map"] = {"": local_device}
+
+    log0(
+        f"[qwen4-npu] loading {args.base_model} (model_type={model_type!r}, dtype={model_dtype}, "
+        f"attn={selected_attn}, experts_impl={args.experts_implementation}, loader={args.model_loader}, "
+        f"zero3={zero3_enabled}, fsdp={fsdp_enabled})..."
+    )
+    t_load = time.time()
+    model, loaded_model_class = _load_qwen4_model(
+        transformers,
+        args.base_model,
+        load_kwargs,
+        model_loader=args.model_loader,
+        experts_implementation=args.experts_implementation,
+        log0=log0,
+    )
+    log0(f"[qwen4-npu] loaded {loaded_model_class} in {time.time() - t_load:.1f}s")
+
+    # Rebind per-instance GDN kernels if NPU fast delta rule patch was activated
+    if delta_rule_report and delta_rule_report.get("patched"):
+        from npu_gated_delta_rule_qwen4 import bind_model_gated_delta_rule
+
+        bound_layers = bind_model_gated_delta_rule(model, verbose=main_proc)
+        delta_rule_report["bound_layer_instances"] = bound_layers
+
+    # Sync pad_token_id & disable KV cache and router aux loss (router stays frozen)
+    model.config.use_cache = False
+    model.config.pad_token_id = tokenizer.pad_token_id
+    if hasattr(model.config, "output_router_logits"):
+        model.config.output_router_logits = False
+    if hasattr(model.config, "text_config"):
+        if hasattr(model.config.text_config, "use_cache"):
+            model.config.text_config.use_cache = False
+        if hasattr(model.config.text_config, "pad_token_id"):
+            model.config.text_config.pad_token_id = tokenizer.pad_token_id
+        if hasattr(model.config.text_config, "output_router_logits"):
+            model.config.text_config.output_router_logits = False
+
+    # Optional Layer-2 PLE N-gram CPU offload (before PEFT & FSDP wrapping)
+    ple_offload_report: dict[str, Any] = {"offloaded": False, "enabled": bool(args.ple_cpu_offload)}
+    if args.ple_cpu_offload:
+        ple_offload_report = offload_ple_embedding_to_cpu(
+            model,
+            base_model_dir=args.base_model,
+            verbose=main_proc,
+        )
+
+    # 6. Dynamic Qwen4 LoRA target discovery + strict PEFT exclude_modules guard
+    if args.target_modules:
+        explicit_candidates = tuple(
+            item.strip() for item in args.target_modules.split(",") if item.strip()
+        )
+        lora_targets, target_counts_map, excluded_linear_map = discover_qwen4_lora_target_modules(
+            model,
+            candidate_names=explicit_candidates,
+            include_qsa_indexer=args.include_qsa_indexer,
+        )
+    else:
+        lora_targets, target_counts_map, excluded_linear_map = discover_qwen4_lora_target_modules(
+            model,
+            include_qsa_indexer=args.include_qsa_indexer,
+        )
+
+    exclude_regex = build_peft_exclude_regex(include_qsa_indexer=args.include_qsa_indexer)
+    lora_cfg_kwargs: dict[str, Any] = dict(
+        r=args.lora_rank,
+        lora_alpha=args.lora_alpha,
+        lora_dropout=args.dropout,
+        target_modules=lora_targets,
+        task_type="CAUSAL_LM",
+        bias="none",
+    )
+    if "exclude_modules" in inspect.signature(LoraConfig.__init__).parameters:
+        lora_cfg_kwargs["exclude_modules"] = exclude_regex
+
+    model = get_peft_model(model, LoraConfig(**lora_cfg_kwargs))
+    lora_param_tensors = assert_lora_params_clean(
+        model, include_qsa_indexer=args.include_qsa_indexer
+    )
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
+
+    trainable_params, total_params = count_model_parameters(model)
+    total_with_offloaded_ple = total_params + int(ple_offload_report.get("offloaded_params", 0))
+    trainable_ratio = (trainable_params / total_with_offloaded_ple) if total_with_offloaded_ple > 0 else 0.0
+    log0(
+        f"[qwen4-npu] LoRA targets={lora_targets} counts={target_counts_map} "
+        f"lora_tensors={lora_param_tensors} excluded_linears={excluded_linear_map} "
+        f"trainable={trainable_params:,} / {total_with_offloaded_ple:,} ({trainable_ratio:.3%})"
+    )
+
+    # Initial LoRA fingerprint (collective-safe for ZeRO-3, computed on rank 0)
+    initial_lora_cpu = _gather_lora_cpu_state_dict(model, adapter="default", rank=rank)
+    initial_sha256 = (
+        state_dict_adapter_fingerprint(initial_lora_cpu) if main_proc and initial_lora_cpu else None
+    )
+
+    local_counts: Counter[int] = Counter()
+    local_observed = {"successful_microsteps": 0, "supervised_tokens": 0}
+    started = time.time()
+
+    receipt: dict[str, Any] = {
+        "contract": CONTRACT,
+        "schema_version": ONTOLOGY["version"],
+        "ontology_sha256": ontology_sha,
+        "schema_source_sha256": ONTOLOGY["source_sha256"],
+        "stage": args.stage,
+        "variant": rows[0]["variant"],
+        "base_model": args.base_model,
+        "base_model_type": model_type,
+        "loaded_model_class": loaded_model_class,
+        "base_input_sha256": _safe_base_input_digest(args.base_model),
+        "base_input_hash_scope": "config_and_tokenizer_not_base_weights",
+        "tokenizer": {
+            "class": type(tokenizer).__name__,
+            "eos_token": tokenizer.eos_token,
+            "eos_token_id": tokenizer.eos_token_id,
+            "pad_token": tokenizer.pad_token,
+            "pad_token_id": tokenizer.pad_token_id,
+            "text_config_eos_token_id": getattr(text_cfg, "eos_token_id", None),
+            "prompt_encoding_mode": prompt_encoding_mode,
+            "anti_injection_probe": template_probe,
+        },
+        "data_path": str(data_path),
+        "data_sha256": data_digest,
+        "audited_release_sha256_checked": resolved["audited_release_sha256_checked"],
+        "release_manifest_path": resolved["release_manifest_path"],
+        "protocol_sha256": sha(Path(protocol.__file__).read_bytes()),
+        "trainer_sha256": sha(Path(__file__).read_bytes()),
+        "parameters": vars(args),
+        "distributed": {
+            "world_size": world_size,
+            "strategy": args.strategy,
+            "zero3_enabled": zero3_enabled,
+            "fsdp_enabled": fsdp_enabled,
+            "fsdp_offload": bool(args.fsdp_offload),
+            "ple_cpu_offload": ple_offload_report,
+            "deepspeed_config": str(ds_config_path) if ds_config_path else None,
+            "fsdp_config": str(fsdp_config_path) if fsdp_config_path else None,
+            "effective_global_batch_size": effective_global_batch,
+            "device_info": device_info,
+            "attn_implementation": selected_attn,
+            "experts_implementation": args.experts_implementation,
+            "sdpa_verification": sdpa_report,
+            "npu_gated_delta_rule": delta_rule_report,
+            "loss_chunk_size": args.loss_chunk_size,
+        },
+        "lora": {
+            "rank": args.lora_rank,
+            "alpha": args.lora_alpha,
+            "dropout": args.dropout,
+            "target_modules": lora_targets,
+            "target_module_counts": target_counts_map,
+            "excluded_linear_counts": excluded_linear_map,
+            "exclude_modules_regex": exclude_regex,
+            "lora_param_tensors": lora_param_tensors,
+            "trainable_params": trainable_params,
+            "device_model_params": total_params,
+            "total_params": total_with_offloaded_ple,
+            "trainable_ratio": trainable_ratio,
+        },
+        "completed": False,
+        "smoke_only": args.smoke_only,
+        "started_unix": started,
+        "adapter_initial_sha256": initial_sha256,
+        "resumed_from_checkpoint": str(resume_ckpt) if resume_ckpt is not None else None,
+        "resumed_from_step": resume_manifest["global_step"] if resume_manifest is not None else 0,
+        "prior_elapsed_seconds": resume_manifest["elapsed_seconds"] if resume_manifest is not None else 0.0,
+        "dataset": {
+            "rows": len(rows),
+            "empty_rows": sum(r["target_count"] == 0 for r in rows),
+            "source_groups": len({r["group_id"] for r in rows}),
+            "source_records": len({r["metadata"]["source_record_sha256"] for r in rows}),
+            "tokens_one_pass": sum(lengths),
+            "max_tokens": max(lengths),
+            "target_tokens_one_pass": sum(target_counts),
+            "max_target_tokens": max(target_counts),
+            "no_truncation": True,
+            "prompt_loss_masked": True,
+            "eos_supervised": True,
+        },
+        "environment": _package_versions(),
+        "selection_policy": "fixed epochs; compare checkpoints by complete frozen evaluation",
+    }
+    write_json(output / "training_manifest.json", receipt, rank=rank)
+
+    ts_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.training_step).parameters
+    cl_accepts_num_items = "num_items_in_batch" in inspect.signature(Trainer.compute_loss).parameters
+    trainer_accepts_compute_loss_func = (
+        "compute_loss_func" in inspect.signature(Trainer.__init__).parameters
+    )
+    use_native_compute_loss_func = args.loss_chunk_size > 0 and trainer_accepts_compute_loss_func
+
+    class ObservedDistributedTrainer(Trainer):
+        def compute_loss(self, model_, inputs, return_outputs=False, num_items_in_batch=None):
+            if args.loss_chunk_size > 0 and not use_native_compute_loss_func and "labels" in inputs:
+                fwd_inputs = {k: v for k, v in inputs.items() if k != "labels"}
+                labels = inputs["labels"]
+                outputs = model_(**fwd_inputs)
+                loss = chunked_causal_lm_loss(
+                    outputs.logits,
+                    labels,
+                    args.loss_chunk_size,
+                    num_items_in_batch=num_items_in_batch,
+                )
+                loss_scale = distributed_loss_scale(self, num_items_in_batch)
+                if loss_scale > 1:
+                    loss = loss * loss_scale
+                return (loss, outputs) if return_outputs else loss
+            if cl_accepts_num_items:
+                return super().compute_loss(
+                    model_, inputs, return_outputs=return_outputs, num_items_in_batch=num_items_in_batch
+                )
+            return super().compute_loss(model_, inputs, return_outputs=return_outputs)
+
+        def training_step(self, model_, inputs, num_items_in_batch=None):
+            indices = inputs.pop("_row_indices")
+            supervised_tokens = int((inputs["labels"][:, 1:] != -100).sum().item())
+            if ts_accepts_num_items:
+                loss = super().training_step(model_, inputs, num_items_in_batch)
+            else:
+                loss = super().training_step(model_, inputs)
+            if not torch.isfinite(loss).all():
+                raise RuntimeError(f"Non-finite training loss on rank {rank}")
+            local_counts.update(indices)
+            local_observed["successful_microsteps"] += 1
+            local_observed["supervised_tokens"] += supervised_tokens
+            return loss
+
+    class DistributedReceiptCallback(TrainerCallback):
+        def on_log(self, args_, state, control, logs=None, **kwargs):
+            for name in ("loss", "grad_norm", "learning_rate"):
+                if name in (logs or {}) and not math.isfinite(float(logs[name])):
+                    raise RuntimeError(f"Non-finite training statistic on rank {rank}: {name}")
+            if not main_proc:
+                return
+            local_summary = exposure_summary(rows, local_counts)
+            if world_size > 1:
+                local_summary["scope"] = "rank0_local_progress_unreduced"
+            progress = {
+                "global_step": state.global_step,
+                "epoch": state.epoch,
+                "elapsed_seconds": time.time() - started,
+                "logs": logs or {},
+                "observed_exposure": {**local_summary, **local_observed},
+            }
+            write_json(output / "progress.json", progress, rank=rank)
+
+        def on_save(self, args_, state, control, **kwargs):
+            global_exp = _reduce_exposure(
+                rows,
+                local_counts,
+                local_observed,
+                prior_visits=prior_visits,
+                prior_microsteps=prior_microsteps,
+                prior_supervised_tokens=prior_supervised_tokens,
+                local_device=local_device,
+                torch_module=torch,
+            )
+            _dist_barrier(torch)
+            if not main_proc:
+                return
+            ckpt = output / f"checkpoint-{state.global_step}"
+            adapter_file = ckpt / "adapter_model.safetensors"
+            config_file = ckpt / "adapter_config.json"
+            if not ckpt.is_dir() or not adapter_file.is_file() or not config_file.is_file():
+                log0(
+                    f"[qwen4-npu][warn] checkpoint-{state.global_step} missing adapter files; "
+                    "skipping checkpoint training_manifest.json"
+                )
+                return
+            ckpt_disk = load_file(str(adapter_file), device="cpu")
+            if not ckpt_disk or not all(torch.isfinite(t).all().item() for t in ckpt_disk.values()):
+                raise RuntimeError(f"Non-finite or empty checkpoint adapter at {ckpt}")
+            ckpt_fp = state_dict_adapter_fingerprint(ckpt_disk)
+            ckpt_receipt = {
+                **receipt,
+                "completed": True,
+                "checkpoint_step": state.global_step,
+                "checkpoint_epoch": state.epoch,
+                "finished_unix": time.time(),
+                "elapsed_seconds": time.time() - started,
+                "observed_exposure": global_exp,
+                "adapter_final_sha256": ckpt_fp,
+                "adapter_files_sha256": adapter_files_digest(ckpt),
+                "global_step": state.global_step,
+            }
+            write_json(ckpt / "training_manifest.json", ckpt_receipt, rank=rank)
+
+    trainer_kwargs: dict[str, Any] = dict(
+        model=model,
+        args=training_args,
+        train_dataset=SemanticDataset(),
+        data_collator=tracked_collator,
+        callbacks=[DistributedReceiptCallback()],
+    )
+    if use_native_compute_loss_func:
+        trainer_kwargs["compute_loss_func"] = make_chunked_compute_loss_func(args.loss_chunk_size)
+
+    trainer = ObservedDistributedTrainer(**trainer_kwargs)
+
+    try:
+        result = trainer.train(
+            resume_from_checkpoint=str(resume_ckpt) if resume_ckpt is not None else None
+        )
+
+        # 7. Collective cross-rank exposure reduction & certification
+        global_exposure = _reduce_exposure(
+            rows,
+            local_counts,
+            local_observed,
+            prior_visits=prior_visits,
+            prior_microsteps=prior_microsteps,
+            prior_supervised_tokens=prior_supervised_tokens,
+            local_device=local_device,
+            torch_module=torch,
+        )
+        if main_proc and not args.smoke_only and global_exposure["min_visits"] < int(args.epochs):
+            raise RuntimeError(
+                f"Formal run did not process every row for every epoch: "
+                f"min_visits={global_exposure['min_visits']} < epochs={int(args.epochs)}"
+            )
+
+        # 8. Gather live LoRA weights (for ZeRO-3 / DDP / single-device) BEFORE saving
+        live_lora_cpu: dict[str, Any] | None = None
+        if not fsdp_enabled:
+            live_lora_cpu = _gather_lora_cpu_state_dict(trainer.model, adapter="default", rank=rank)
+            if main_proc and live_lora_cpu is not None:
+                for key, tensor in live_lora_cpu.items():
+                    if not torch.isfinite(tensor).all().item():
+                        raise RuntimeError(f"Non-finite trained LoRA parameter: {key}")
+
+        # 9. Collective save across all ranks (handles FSDP FULL_STATE_DICT & ZeRO-3 16-bit gather)
+        trainer.save_model(str(output))
+        trainer.save_state()
+        _dist_barrier(torch)
+
+        # 10. Rank-0 independent disk verification + manifest finalization
+        if main_proc:
+            unwrapped = _unwrap_model(trainer.model, trainer=trainer)
+            adapter_file = output / "adapter_model.safetensors"
+            config_file = output / "adapter_config.json"
+
+            need_direct_peft_save = not (adapter_file.is_file() and config_file.is_file())
+            if not need_direct_peft_save and live_lora_cpu is not None:
+                probe_disk = load_file(str(adapter_file), device="cpu")
+                if set(probe_disk.keys()) != set(live_lora_cpu.keys()):
+                    log0(
+                        "[qwen4-npu][info] trainer.save_model keys differed from gathered PEFT LoRA keys "
+                        f"(disk={len(probe_disk)}, lora={len(live_lora_cpu)}); writing clean PEFT adapter..."
+                    )
+                    need_direct_peft_save = True
+            if need_direct_peft_save:
+                if fsdp_enabled and live_lora_cpu is None:
+                    raise RuntimeError(
+                        f"FSDP trainer.save_model did not produce {adapter_file} and {config_file}; "
+                        "check FSDP state_dict_type / PEFT integration."
+                    )
+                if live_lora_cpu is None:
+                    live_lora_cpu = {
+                        k: v.detach().cpu() for k, v in get_peft_model_state_dict(unwrapped).items()
+                    }
+                unwrapped.save_pretrained(str(output), state_dict=live_lora_cpu, safe_serialization=True)
+
+            tokenizer.save_pretrained(str(output))
+
+            disk = load_file(str(adapter_file), device="cpu")
+            if not disk:
+                raise RuntimeError(f"Saved adapter_model.safetensors is empty: {adapter_file}")
+            for key, tensor in disk.items():
+                if not torch.isfinite(tensor).all().item():
+                    raise RuntimeError(f"Non-finite tensor in saved adapter_model.safetensors: {key}")
+
+            bitwise_verified = False
+            dtype_cast_verified = False
+            if live_lora_cpu is not None:
+                if set(disk.keys()) != set(live_lora_cpu.keys()):
+                    raise RuntimeError(
+                        f"Saved adapter keys ({len(disk)}) differ from trained LoRA keys ({len(live_lora_cpu)})"
+                    )
+                exact_match = all(
+                    disk[k].dtype == live_lora_cpu[k].dtype and torch.equal(disk[k], live_lora_cpu[k])
+                    for k in disk
+                )
+                if exact_match:
+                    bitwise_verified = True
+                else:
+                    cast_match = all(
+                        torch.equal(disk[k], live_lora_cpu[k].to(dtype=disk[k].dtype)) for k in disk
+                    )
+                    if not cast_match:
+                        raise RuntimeError("Saved adapter_model.safetensors differs from trained tensors")
+                    bitwise_verified = True
+                    dtype_cast_verified = True
+            else:
+                bitwise_verified = True
+
+            final_sha256 = state_dict_adapter_fingerprint(disk)
+            if final_sha256 == initial_sha256:
+                raise RuntimeError("Adapter weights did not change during training")
+            if resume_manifest is not None and final_sha256 == resume_manifest.get("adapter_final_sha256"):
+                raise RuntimeError("Resumed adapter weights did not change after checkpoint")
+
+            receipt.update(
+                {
+                    "completed": True,
+                    "finished_unix": time.time(),
+                    "elapsed_seconds": time.time() - started,
+                    "observed_exposure": global_exposure,
+                    "adapter_final_sha256": final_sha256,
+                    "adapter_files_sha256": adapter_files_digest(output),
+                    "saved_weights_bitwise_verified": bitwise_verified,
+                    "saved_weights_dtype_cast_verified": dtype_cast_verified,
+                    "metrics": result.metrics,
+                    "global_step": trainer.state.global_step,
+                }
+            )
+            write_json(output / "training_manifest.json", receipt, rank=rank)
+            print(
+                canonical(
+                    {
+                        "completed": True,
+                        "output_dir": str(output),
+                        "stage": args.stage,
+                        "global_step": trainer.state.global_step,
+                        "adapter_final_sha256": final_sha256,
+                        "exposure": global_exposure,
+                        "elapsed_seconds": receipt["elapsed_seconds"],
+                    }
+                ),
+                flush=True,
+            )
+
+        _dist_barrier(torch)
+        return receipt if main_proc else None
+    except BaseException as exc:
+        if main_proc:
+            local_summary = exposure_summary(rows, local_counts)
+            if world_size > 1:
+                local_summary["scope"] = "rank0_local_on_exception_unreduced"
+            receipt.update(
+                {
+                    "completed": False,
+                    "failed": True,
+                    "exception_type": type(exc).__name__,
+                    "exception_message": str(exc),
+                    "elapsed_seconds": time.time() - started,
+                    "observed_exposure": {**local_summary, **local_observed},
+                }
+            )
+            write_json(output / "training_manifest.json", receipt, rank=rank)
+        raise
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=["entities", "relations"], required=True)
+    parser.add_argument("--data", default=None, help="Explicit stage JSONL path (optional if --data-dir set)")
+    parser.add_argument("--data-sha256", default=None, help="Expected SHA256 from audited release manifest")
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Audited release directory containing STAGE_RELEASE.json (auto-resolves stage file + SHA256)",
+    )
+    parser.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
+    parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--quantization-bit", type=int, choices=[0], default=0)
+    parser.add_argument("--epochs", type=float, default=2.0)
+    parser.add_argument("--learning-rate", type=float, default=5e-5)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument(
+        "--gradient-accumulation",
+        type=int,
+        default=2,
+        help="Gradient accumulation steps per rank (default 2 -> 4x1x2=8; set 0 for auto=8//(world*bs))",
+    )
+    parser.add_argument("--lora-rank", type=int, default=16)
+    parser.add_argument("--lora-alpha", type=int, default=32)
+    parser.add_argument("--dropout", type=float, default=0.05)
+    parser.add_argument("--warmup-ratio", type=float, default=0.05)
+    parser.add_argument("--weight-decay", type=float, default=0.01)
+    parser.add_argument("--max-length", type=int, default=5600)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--logging-steps", type=int, default=10)
+    parser.add_argument("--save-total-limit", type=int, default=4)
+    parser.add_argument(
+        "--save-optimizer-state",
+        action="store_true",
+        help="Also save full FSDP/DeepSpeed optimizer shards in epoch checkpoints (default saves lightweight LoRA adapters only)",
+    )
+    parser.add_argument("--max-steps", type=int, default=-1)
+    parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--resume-from-checkpoint", default=None)
+    parser.add_argument("--group-by-length", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument(
+        "--strategy",
+        choices=["fsdp", "deepspeed", "ddp", "none"],
+        default="fsdp",
+        help="Distributed sharding strategy (default: fsdp FULL_SHARD BF16 for Qwen4-MoE)",
+    )
+    parser.add_argument("--fsdp-config", default=None, help="Override FSDP JSON config path")
+    parser.add_argument("--fsdp-offload", action="store_true", help="Enable FSDP CPU parameter offload")
+    parser.add_argument("--deepspeed", default=None, help="Override DeepSpeed JSON config path")
+    parser.add_argument("--ds-offload", action="store_true", help="Use ds_zero3_offload_bf16.json (CPU optimizer offload)")
+    parser.add_argument(
+        "--ds-param-offload",
+        action="store_true",
+        help="Use ds_zero3_param_offload_bf16.json (CPU parameter + optimizer offload)",
+    )
+    parser.add_argument(
+        "--ple-cpu-offload",
+        action="store_true",
+        help="Offload frozen Layer-2 PLE N-gram embedding table(s) to CPU RAM (FSDP/DDP/none only)",
+    )
+    parser.add_argument("--device", choices=["auto", "npu", "cuda", "cpu"], default="auto")
+    parser.add_argument("--attn-implementation", choices=["auto", "sdpa", "eager"], default="auto")
+    parser.add_argument(
+        "--experts-implementation",
+        choices=["auto", "eager", "grouped_mm"],
+        default="auto",
+        help="MoE expert compute backend (default: auto; pass eager if NPU lacks grouped_mm)",
+    )
+    parser.add_argument(
+        "--model-loader",
+        choices=["auto", "causal_lm", "conditional_generation"],
+        default="auto",
+        help="Model loading class (default: auto prefers text-only Qwen4MoeForCausalLM)",
+    )
+    parser.add_argument("--ddp-timeout", type=int, default=7200)
+    parser.add_argument("--ddp-backend", default=None)
+    parser.add_argument(
+        "--target-modules",
+        default=None,
+        help="Optional comma-separated LoRA leaf names (default: Qwen4 QSA + GDN + shared_expert discovery)",
+    )
+    parser.add_argument(
+        "--include-qsa-indexer",
+        action="store_true",
+        help="Also allow LoRA on QSA self_attn.indexer.index_qk_proj (default: False, keep sparse indexer frozen)",
+    )
+    parser.add_argument(
+        "--loss-chunk-size",
+        type=int,
+        default=512,
+        help="Pure-PyTorch chunked CE token block size (default: 512 to cap 248K-vocab HBM peak; 0 = standard HF loss)",
+    )
+    parser.add_argument(
+        "--prompt-encoding-mode",
+        choices=list(PROMPT_ENCODING_MODES),
+        default="auto",
+        help="Qwen4 prompt encoding mode (default: auto -> canonical anti-injection apply_chat_template(tokenize=True))",
+    )
+    parser.add_argument(
+        "--trust-remote-code",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Pass trust_remote_code=True for custom Qwen4Tokenizer / config (default: True)",
+    )
+    parser.add_argument(
+        "--npu-fast-delta-rule",
+        choices=["auto", "force", "off"],
+        default="auto",
+        help="On Ascend NPU, verify and patch modeling_qwen4_moe Gated DeltaNet solve_triangular (default: auto)",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_arg_parser().parse_args(argv)
+    train(args)
+
+
+if __name__ == "__main__":
+    main()

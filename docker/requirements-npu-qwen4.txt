@@ -1,0 +1,32 @@
+# NPU 安全的 pip 依赖（v4.0，面向 Qwen4-35B-A3B / qwen4_moe 在昇腾 910B 上的分布式训练）
+#
+# 首选基础镜像：quay.io/ascend/verl:latest-vllm-910b-ubuntu
+#   （Python 3.12.13 / CANN 9.1.0 / torch 2.10.0 / torch_npu 2.10.0.post4）
+# 备选基础镜像：hub.szaic.com/sjtu/sjtu_wumengyue-shotawatanabe:qwen-vllm-ascend-0.18.0
+#   （Python 3.11.14 / CANN 8.5.1 / torch 2.9.0 / torch_npu 2.9.0.post1）
+#
+# 原则：
+# - 不要写 torch / torchvision / torchaudio / torch_npu / apex / numpy：
+#   基础镜像已装好且与 CANN 版本严格匹配（Dockerfile.qwen4 会把它们写入 pip constraints 锁定）
+# - 不要写 bitsandbytes / flash-attn / liger-kernel / flash-linear-attention：
+#   这些包为 CUDA/Triton 专用，昇腾 NPU 上无法使用
+# - transformers>=5.26.0 在 Dockerfile.qwen4 中独立安装（优先 PyPI，若暂无 5.26+ 正式版则回退 GitHub 源码）
+# - 旧版 Qwen3.8-27B（v3.0）、Qwen3-8B（v2.0）与 LLaMA-Factory（v1.0-fix）镜像均完全隔离不受影响
+tokenizers>=0.22.0
+huggingface-hub>=1.0.0
+peft>=0.22.0
+accelerate>=1.16.0
+safetensors>=0.7.0
+deepspeed>=0.16.0
+datasets>=2.16.0,<4.0.0
+pillow>=10.0.0
+python-dotenv
+scipy
+tiktoken
+einops
+protobuf>=5.0.0
+sentencepiece>=0.2.0
+jinja2>=3.1,<4
+tqdm
+pytest>=8.0,<9.0
+pyyaml
