@@ -19,7 +19,7 @@
 #   --resume                              从输出目录下最新已验证 checkpoint-* 断点续训
 #   --strategy fsdp|deepspeed             分布式切分策略（默认 fsdp FULL_SHARD BF16）
 #   --fsdp-offload                        FSDP 开启 CPU 参数卸载兜底
-#   --ple-cpu-offload                     将 Layer-2 冻结 PLE N-gram 表卸载至主机 CPU 内存（仅 FSDP/DDP）
+#   --ple-cpu-offload / --no-ple-cpu-offload  Layer-2 冻结 PLE 表卸载至主机 CPU 内存（FSDP 默认开启，DeepSpeed 默认关闭）
 #   --ds-offload                          DeepSpeed ZeRO-3 启用 CPU 优化器卸载
 #   --ds-param-offload                    DeepSpeed ZeRO-3 启用 CPU 参数 + 优化器卸载
 #   --npu-count N                         NPU 卡数（默认 4）
@@ -88,7 +88,7 @@ SKIP_PREFLIGHT="${SKIP_PREFLIGHT:-0}"
 RESUME="${RESUME:-0}"
 STRATEGY="${STRATEGY:-fsdp}"
 FSDP_OFFLOAD="${FSDP_OFFLOAD:-0}"
-PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-0}"
+PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-auto}"
 DS_OFFLOAD="${DS_OFFLOAD:-0}"
 DS_PARAM_OFFLOAD="${DS_PARAM_OFFLOAD:-0}"
 NPU_COUNT="${NPU_COUNT:-${GPU_PER_TASK:-4}}"
@@ -150,6 +150,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --ple-cpu-offload)
             PLE_CPU_OFFLOAD=1
+            shift
+            ;;
+        --no-ple-cpu-offload)
+            PLE_CPU_OFFLOAD=0
             shift
             ;;
         --ds-offload)
@@ -270,6 +274,14 @@ case "${STRATEGY}" in
         exit 1
         ;;
 esac
+
+if [[ "${PLE_CPU_OFFLOAD}" == "auto" ]]; then
+    if [[ "${STRATEGY}" == "fsdp" ]]; then
+        PLE_CPU_OFFLOAD=1
+    else
+        PLE_CPU_OFFLOAD=0
+    fi
+fi
 
 if [[ "${STRATEGY}" == "deepspeed" && "${PLE_CPU_OFFLOAD}" == "1" ]]; then
     echo "ERROR: --ple-cpu-offload requires --strategy fsdp (DeepSpeed ZeRO-3 manages all params inside zero.Init)" >&2
@@ -491,6 +503,8 @@ launch_stage() {
     fi
     if [[ "${PLE_CPU_OFFLOAD}" == "1" ]]; then
         train_cmd+=(--ple-cpu-offload)
+    else
+        train_cmd+=(--no-ple-cpu-offload)
     fi
     if [[ "${DS_OFFLOAD}" == "1" ]]; then
         train_cmd+=(--ds-offload)

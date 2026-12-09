@@ -408,19 +408,47 @@ def resolve_fsdp_transformer_layer_classes(
 # Optional PLE / N-gram embedding CPU offload (FSDP / DDP / single-device)
 # ---------------------------------------------------------------------------
 
+PLE_HUGE_PARAM_THRESHOLD = 1_000_000_000  # 1B elements (Layer-2 PLE is ~20.48B / 38.15 GiB; embed_tokens is 0.51B)
+
+
 def is_ple_embedding_module(full_name: str, module: Any) -> bool:
-    """Identify large frozen Layer-2 PLE / N-gram embedding lookup table modules."""
+    """Identify large frozen Layer-2 PLE / N-gram embedding lookup table modules.
+
+    Matches any ``nn.Embedding`` (or embedding-like module with ``weight``, ``num_embeddings``,
+    ``embedding_dim``) excluding ``embed_tokens`` / ``lm_head`` if EITHER:
+      1. Its path indicates PLE/N-gram (``ngram``, ``engram``, ``ple_embedding``,
+         ``per_layer_token_embd``, ``.ple.``, or trailing ``.ple``), OR
+      2. Its weight has ``>= 1B`` parameters (guaranteed to catch the 20.48B / 38.15 GiB
+         PLE table even if upstream renames the submodule).
+    """
     if not full_name:
         return False
-    lower = full_name.lower()
-    if not any(tok in lower for tok in ("ngram_embedding", "ple_embedding", "per_layer_token_embd")):
+    leaf = full_name.rsplit(".", 1)[-1]
+    if leaf in ("embed_tokens", "lm_head"):
         return False
-    # Match nn.Embedding (single merged table OR split_ngram_parts=128 shard_i nn.Embedding)
     cls_name = type(module).__name__
-    if cls_name == "Embedding":
+    is_emb_like = cls_name == "Embedding" or (
+        hasattr(module, "weight")
+        and hasattr(module, "num_embeddings")
+        and hasattr(module, "embedding_dim")
+    )
+    if not is_emb_like:
+        return False
+
+    lower = full_name.lower()
+    if (
+        any(tok in lower for tok in ("ngram_embedding", "ple_embedding", "per_layer_token_embd", "ngram", "engram", ".ple."))
+        or lower.endswith(".ple")
+    ):
         return True
-    if hasattr(module, "weight") and hasattr(module, "num_embeddings") and hasattr(module, "embedding_dim"):
-        return True
+
+    weight = getattr(module, "weight", None)
+    if weight is not None and hasattr(weight, "numel"):
+        try:
+            if int(weight.numel()) >= PLE_HUGE_PARAM_THRESHOLD:
+                return True
+        except Exception:
+            pass
     return False
 
 
@@ -499,6 +527,27 @@ def offload_ple_embedding_to_cpu(
             for name, mod in model.named_modules()
             if name and any(k in name.lower() for k in ("ple", "ngram", "engram"))
         ]
+        remaining_huge = []
+        for pname, param in model.named_parameters():
+            try:
+                n_el = int(getattr(param, "ds_numel", param.numel()))
+            except Exception:
+                continue
+            if n_el >= PLE_HUGE_PARAM_THRESHOLD:
+                remaining_huge.append(
+                    {
+                        "name": pname,
+                        "shape": list(param.shape),
+                        "dtype": str(param.dtype),
+                        "gb": round(n_el * param.element_size() / (1024**3), 2),
+                    }
+                )
+        if remaining_huge:
+            raise RuntimeError(
+                "PLE CPU offload matched 0 nn.Embedding modules, but found >=1B-parameter "
+                f"nn.Parameter tensor(s) still on model: {remaining_huge}; "
+                f"observed ple/ngram submodules={ple_candidates[:12]}"
+            )
         if verbose:
             print(
                 "[qwen4-npu][ple-offload] no PLE/N-gram nn.Embedding modules matched; "
@@ -591,6 +640,31 @@ def offload_ple_embedding_to_cpu(
         total_offloaded_params += int(cpu_weight.numel())
         total_offloaded_bytes += int(cpu_weight.numel() * cpu_weight.element_size())
 
+    import gc
+
+    gc.collect()
+    remaining_huge: list[dict[str, Any]] = []
+    for pname, param in model.named_parameters():
+        try:
+            n_el = int(getattr(param, "ds_numel", param.numel()))
+        except Exception:
+            continue
+        if n_el >= PLE_HUGE_PARAM_THRESHOLD:
+            remaining_huge.append(
+                {
+                    "name": pname,
+                    "shape": list(param.shape),
+                    "dtype": str(param.dtype),
+                    "gb": round(n_el * param.element_size() / (1024**3), 2),
+                }
+            )
+    if remaining_huge:
+        raise RuntimeError(
+            "PLE CPU offload left >=1B-parameter tensor(s) still registered as nn.Parameter "
+            "(which will OOM 64 GB Ascend 910B during FSDP2 gather/shard): "
+            f"{remaining_huge}. Offloaded so far: {offloaded_names}"
+        )
+
     report = {
         "offloaded": bool(offloaded_names),
         "module_count": len(offloaded_names),
@@ -601,7 +675,8 @@ def offload_ple_embedding_to_cpu(
     if verbose:
         print(
             f"[qwen4-npu][ple-offload] offloaded {report['module_count']} PLE embedding module(s) "
-            f"to CPU RAM ({report['offloaded_params']:,} params, {report['offloaded_gb']} GB)",
+            f"to CPU RAM ({report['offloaded_params']:,} params, {report['offloaded_gb']} GiB, "
+            f"modules={report['sample_modules']})",
             flush=True,
         )
     return report
@@ -707,6 +782,13 @@ def read_training_rows(path: str | Path, stage: str) -> list[dict[str, Any]]:
     return rows
 
 
+def resolve_ple_cpu_offload_flag(args: argparse.Namespace) -> bool:
+    """Resolve ``--ple-cpu-offload`` default: enabled for FSDP (required on 4x 64GB 910B), off for ZeRO-3."""
+    if getattr(args, "ple_cpu_offload", None) is None:
+        return args.strategy == "fsdp"
+    return bool(args.ple_cpu_offload)
+
+
 def validate_arguments(args: argparse.Namespace) -> None:
     if args.epochs <= 0 or args.batch_size < 1:
         raise ValueError("Training epochs and batch_size must be positive")
@@ -739,7 +821,7 @@ def validate_arguments(args: argparse.Namespace) -> None:
         raise ValueError("Cannot pass --deepspeed when --strategy fsdp")
     if args.strategy == "fsdp" and (args.ds_offload or args.ds_param_offload):
         raise ValueError("Cannot pass --ds-offload / --ds-param-offload when --strategy fsdp")
-    if args.ple_cpu_offload and args.strategy == "deepspeed":
+    if args.ple_cpu_offload is True and args.strategy == "deepspeed":
         raise ValueError(
             "--ple-cpu-offload cannot be combined with DeepSpeed ZeRO-3 (deepspeed.zero.Init "
             "partitions all parameters during from_pretrained). Use --strategy fsdp --ple-cpu-offload "
@@ -1036,6 +1118,49 @@ def _has_fsdp2_dtensor_lora(model: Any, *, adapter: str = "default") -> bool:
     return False
 
 
+def _broadcast_lora_weights_from_rank0(
+    model: Any,
+    *,
+    adapter: str = "default",
+    local_device: str,
+    torch_module: Any,
+) -> int:
+    """Broadcast lightweight LoRA weights (~42 MB) from rank 0 so all FSDP ranks start bit-identical."""
+    dist = getattr(torch_module, "distributed", None)
+    if dist is None or not dist.is_available() or not dist.is_initialized():
+        return 0
+    count = 0
+    with torch_module.no_grad():
+        for name, param in model.named_parameters():
+            if "lora_" not in name or f".{adapter}." not in name:
+                continue
+            buf = param.data.to(device=local_device)
+            dist.broadcast(buf, src=0)
+            param.data.copy_(buf.to(device=param.device))
+            del buf
+            count += 1
+    return count
+
+
+def _device_memory_stats_gb(torch_module: Any, device_type: str) -> dict[str, float]:
+    stats: dict[str, float] = {}
+    if device_type == "npu" and hasattr(torch_module, "npu"):
+        try:
+            stats["allocated_gb"] = round(torch_module.npu.memory_allocated() / (1024**3), 2)
+            stats["reserved_gb"] = round(torch_module.npu.memory_reserved() / (1024**3), 2)
+            stats["max_allocated_gb"] = round(torch_module.npu.max_memory_allocated() / (1024**3), 2)
+        except Exception:
+            pass
+    elif device_type == "cuda" and hasattr(torch_module, "cuda"):
+        try:
+            stats["allocated_gb"] = round(torch_module.cuda.memory_allocated() / (1024**3), 2)
+            stats["reserved_gb"] = round(torch_module.cuda.memory_reserved() / (1024**3), 2)
+            stats["max_allocated_gb"] = round(torch_module.cuda.max_memory_allocated() / (1024**3), 2)
+        except Exception:
+            pass
+    return stats
+
+
 def _gather_lora_cpu_state_dict(
     model: Any,
     *,
@@ -1298,9 +1423,10 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     elif output.exists() and any(output.iterdir()):
         raise ValueError(f"Refusing to overwrite an existing non-empty run directory: {output}")
 
+    ple_cpu_offload_enabled = resolve_ple_cpu_offload_flag(args)
     log0(
         f"[qwen4-npu] stage={args.stage} smoke={args.smoke_only} world_size={world_size} "
-        f"strategy={args.strategy} fsdp_offload={args.fsdp_offload} ple_cpu_offload={args.ple_cpu_offload} "
+        f"strategy={args.strategy} fsdp_offload={args.fsdp_offload} ple_cpu_offload={ple_cpu_offload_enabled} "
         f"lr={args.learning_rate} epochs={args.epochs} r={args.lora_rank} alpha={args.lora_alpha} "
         f"bs={args.batch_size} ga={args.gradient_accumulation} eff_batch={effective_global_batch} "
         f"max_length={args.max_length} loss_chunk_size={args.loss_chunk_size}"
@@ -1572,8 +1698,8 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             model.config.text_config.output_router_logits = False
 
     # Optional Layer-2 PLE N-gram CPU offload (before PEFT & FSDP wrapping)
-    ple_offload_report: dict[str, Any] = {"offloaded": False, "enabled": bool(args.ple_cpu_offload)}
-    if args.ple_cpu_offload:
+    ple_offload_report: dict[str, Any] = {"offloaded": False, "enabled": ple_cpu_offload_enabled}
+    if ple_cpu_offload_enabled:
         ple_offload_report = offload_ple_embedding_to_cpu(
             model,
             base_model_dir=args.base_model,
@@ -1614,6 +1740,13 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     )
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
+
+    # Synchronize lightweight LoRA init weights across ranks when FSDP sync_module_states=False
+    if fsdp_enabled and world_size > 1:
+        synced_lora = _broadcast_lora_weights_from_rank0(
+            model, adapter="default", local_device=local_device, torch_module=torch
+        )
+        log0(f"[qwen4-npu] synchronized {synced_lora} LoRA init tensors from rank 0 before FSDP2 wrap")
 
     trainable_params, total_params = count_model_parameters(model)
     total_with_offloaded_ple = total_params + int(ple_offload_report.get("offloaded_params", 0))
@@ -1787,11 +1920,20 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             local_summary = exposure_summary(rows, local_counts)
             if world_size > 1:
                 local_summary["scope"] = "rank0_local_progress_unreduced"
+            mem_stats = _device_memory_stats_gb(torch, device_type)
+            if mem_stats:
+                log0(
+                    f"[qwen4-npu] step={state.global_step} HBM: "
+                    f"alloc={mem_stats.get('allocated_gb')} GiB, "
+                    f"peak={mem_stats.get('max_allocated_gb')} GiB, "
+                    f"reserved={mem_stats.get('reserved_gb')} GiB"
+                )
             progress = {
                 "global_step": state.global_step,
                 "epoch": state.epoch,
                 "elapsed_seconds": time.time() - started,
                 "logs": logs or {},
+                "device_memory_gb": mem_stats,
                 "observed_exposure": {**local_summary, **local_observed},
             }
             write_json(output / "progress.json", progress, rank=rank)
@@ -2074,8 +2216,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--ple-cpu-offload",
-        action="store_true",
-        help="Offload frozen Layer-2 PLE N-gram embedding table(s) to CPU RAM (FSDP/DDP/none only)",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Offload frozen Layer-2 PLE N-gram embedding table (~38.15 GiB) to CPU RAM (default: enabled for FSDP, disabled for DeepSpeed; pass --no-ple-cpu-offload to disable)",
     )
     parser.add_argument("--device", choices=["auto", "npu", "cuda", "cpu"], default="auto")
     parser.add_argument("--attn-implementation", choices=["auto", "sdpa", "eager"], default="auto")

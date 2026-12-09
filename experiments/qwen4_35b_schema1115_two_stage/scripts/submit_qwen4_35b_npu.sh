@@ -46,7 +46,7 @@ DATA_DIR="${DATA_DIR:-data/schema1115_two_stage/merged_with_gpt62_1000}"
 STAGE="${STAGE:-both}"
 STRATEGY="${STRATEGY:-fsdp}"
 FSDP_OFFLOAD="${FSDP_OFFLOAD:-0}"
-PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-0}"
+PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-auto}"
 DS_OFFLOAD="${DS_OFFLOAD:-0}"
 DS_PARAM_OFFLOAD="${DS_PARAM_OFFLOAD:-0}"
 LR="${LR:-5e-5}"
@@ -107,6 +107,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --ple-cpu-offload)
             PLE_CPU_OFFLOAD=1
+            shift
+            ;;
+        --no-ple-cpu-offload)
+            PLE_CPU_OFFLOAD=0
             shift
             ;;
         --ds-offload)
@@ -223,6 +227,14 @@ case "${STRATEGY}" in
         exit 1
         ;;
 esac
+
+if [[ "${PLE_CPU_OFFLOAD}" == "auto" ]]; then
+    if [[ "${STRATEGY}" == "fsdp" ]]; then
+        PLE_CPU_OFFLOAD=1
+    else
+        PLE_CPU_OFFLOAD=0
+    fi
+fi
 
 if [[ "${STRATEGY}" == "deepspeed" && "${PLE_CPU_OFFLOAD}" == "1" ]]; then
     echo "ERROR: --ple-cpu-offload requires --strategy fsdp" >&2

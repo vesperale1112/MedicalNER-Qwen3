@@ -261,8 +261,8 @@ class DockerAndConfigsTest(unittest.TestCase):
         fsdp = json.loads((CONFIGS_DIR / "fsdp_full_shard_bf16.json").read_text(encoding="utf-8"))
         self.assertTrue(fsdp["limit_all_gathers"])
         self.assertTrue(fsdp["activation_checkpointing"])
-        self.assertTrue(fsdp["sync_module_states"])
-        self.assertTrue(fsdp["cpu_ram_efficient_loading"])
+        self.assertFalse(fsdp["sync_module_states"])
+        self.assertFalse(fsdp["cpu_ram_efficient_loading"])
         self.assertTrue(fsdp["use_orig_params"])
         self.assertEqual(fsdp["transformer_layer_cls_to_wrap"], ["Qwen4MoeTextDecoderLayer"])
 
@@ -394,6 +394,9 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         self.assertEqual(args.npu_fast_delta_rule, "off")
         self.assertEqual(args.ddp_timeout, 7500)
         self.assertTrue(args.trust_remote_code)
+        self.assertTrue(trainer_mod.resolve_ple_cpu_offload_flag(args))
+        self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(strategy="deepspeed")))
+        self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(ple_cpu_offload=False)))
 
         # Invalid combinations must fail fast
         with self.assertRaises(ValueError):
@@ -532,7 +535,9 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
 
     def test_ple_embedding_module_detection(self) -> None:
         class Embedding:
-            pass
+            def __init__(self, n_params: int = 100):
+                self.weight = _MockTensor((n_params,), [], ds_numel=n_params)
+                self.weight.numel = lambda: n_params  # type: ignore[method-assign]
 
         class Linear:
             pass
@@ -547,13 +552,21 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
                 "model.language_model.layers.2.ple.ple_embedding.ngram_embedding.shard_0", Embedding()
             )
         )
+        # Size-based fallback catches a >=1B-param nn.Embedding even under an arbitrary submodule name
+        self.assertTrue(
+            trainer_mod.is_ple_embedding_module(
+                "model.layers.2.custom_lookup_table", Embedding(n_params=20_480_458_752)
+            )
+        )
         self.assertFalse(
             trainer_mod.is_ple_embedding_module(
                 "model.language_model.layers.2.ple.proj", Linear()
             )
         )
         self.assertFalse(
-            trainer_mod.is_ple_embedding_module("model.language_model.embed_tokens", Embedding())
+            trainer_mod.is_ple_embedding_module(
+                "model.language_model.embed_tokens", Embedding(n_params=20_480_458_752)
+            )
         )
 
     def test_safetensors_index_summary(self) -> None:
@@ -726,6 +739,7 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("-m") + 1], "480G")
         inner_cmd = argv[argv.index("--cmd") + 1]
         self.assertIn("STRATEGY='fsdp'", inner_cmd)
+        self.assertIn("PLE_CPU_OFFLOAD='1'", inner_cmd)
         self.assertIn("LOSS_CHUNK_SIZE='512'", inner_cmd)
         self.assertIn("GRAD_ACCUM='2'", inner_cmd)
         self.assertIn("PROMPT_ENCODING_MODE='auto'", inner_cmd)
@@ -761,7 +775,7 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertIn("LORA_RANK='32'", ple_inner)
         self.assertIn("LORA_ALPHA='64'", ple_inner)
 
-        # 8-NPU scaling (1:20:120 -> -g 8 -c 160 -m 960G, grad_accum=1)
+        # 8-NPU scaling (1:20:120 -> -g 8 -c 160 -m 960G, grad_accum=1, DeepSpeed auto-disables PLE CPU offload)
         proc_8 = subprocess.run(
             ["bash", submit, "--npu-count", "8", "--strategy", "deepspeed", "--ds-offload", "--dry-run"],
             capture_output=True,
@@ -772,8 +786,20 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertIn("-g 8 -c 160 -m 960G", proc_8.stdout)
         ds_inner = self._extract_vc_argv(proc_8.stdout)[-1]
         self.assertIn("STRATEGY='deepspeed'", ds_inner)
+        self.assertIn("PLE_CPU_OFFLOAD='0'", ds_inner)
         self.assertIn("DS_OFFLOAD='1'", ds_inner)
         self.assertIn("GRAD_ACCUM='1'", ds_inner)
+
+        # Explicit --no-ple-cpu-offload on FSDP
+        proc_no_ple = subprocess.run(
+            ["bash", submit, "--no-ple-cpu-offload", "--dry-run"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc_no_ple.returncode, 0, proc_no_ple.stderr)
+        no_ple_inner = self._extract_vc_argv(proc_no_ple.stdout)[-1]
+        self.assertIn("PLE_CPU_OFFLOAD='0'", no_ple_inner)
 
         # Invalid combination: --strategy deepspeed --ple-cpu-offload must fail fast
         proc_bad = subprocess.run(
