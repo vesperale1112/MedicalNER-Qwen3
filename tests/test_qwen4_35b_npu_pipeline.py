@@ -427,7 +427,14 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
     def test_configure_local_triton_cache_isolates_ranks(self) -> None:
         saved = {
             k: os.environ.get(k)
-            for k in ("TRITON_HOME", "TRITON_CACHE_DIR", "TORCHINDUCTOR_CACHE_DIR", "JobID")
+            for k in (
+                "TRITON_HOME",
+                "TRITON_CACHE_DIR",
+                "TRITON_DUMP_DIR",
+                "TRITON_OVERRIDE_DIR",
+                "TORCHINDUCTOR_CACHE_DIR",
+                "JobID",
+            )
         }
         try:
             os.environ["JobID"] = "job-test-12345"
@@ -437,12 +444,16 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
 
                 self.assertNotEqual(r0["TRITON_CACHE_DIR"], r1["TRITON_CACHE_DIR"])
                 self.assertNotEqual(r0["TRITON_HOME"], r1["TRITON_HOME"])
+                self.assertNotEqual(r0["TRITON_DUMP_DIR"], r1["TRITON_DUMP_DIR"])
+                self.assertNotEqual(r0["TRITON_OVERRIDE_DIR"], r1["TRITON_OVERRIDE_DIR"])
                 self.assertNotEqual(r0["TORCHINDUCTOR_CACHE_DIR"], r1["TORCHINDUCTOR_CACHE_DIR"])
                 self.assertIn("job-test-12345", r0["TRITON_CACHE_DIR"])
                 self.assertIn("rank0", r0["TRITON_CACHE_DIR"])
                 self.assertIn("rank1", r1["TRITON_CACHE_DIR"])
                 self.assertTrue(Path(r0["TRITON_CACHE_DIR"]).is_dir())
                 self.assertTrue(Path(r1["TRITON_CACHE_DIR"]).is_dir())
+                self.assertTrue(Path(r1["TRITON_DUMP_DIR"]).is_dir())
+                self.assertTrue(Path(r1["TRITON_OVERRIDE_DIR"]).is_dir())
                 self.assertTrue(Path(r1["TORCHINDUCTOR_CACHE_DIR"]).is_dir())
                 self.assertEqual(os.environ["TRITON_CACHE_DIR"], r1["TRITON_CACHE_DIR"])
         finally:
@@ -451,6 +462,111 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+    def test_build_training_arguments_kwargs_transformers_v5_and_npu_safe(self) -> None:
+        # Simulate transformers 5.27 TrainingArguments.__init__ (save_safetensors & warmup_ratio removed)
+        tf527_params = {
+            "self",
+            "output_dir",
+            "num_train_epochs",
+            "max_steps",
+            "learning_rate",
+            "per_device_train_batch_size",
+            "gradient_accumulation_steps",
+            "bf16",
+            "tf32",
+            "optim",
+            "lr_scheduler_type",
+            "warmup_steps",
+            "weight_decay",
+            "max_grad_norm",
+            "logging_steps",
+            "logging_first_step",
+            "logging_nan_inf_filter",
+            "report_to",
+            "save_strategy",
+            "save_total_limit",
+            "save_only_model",
+            "dataloader_num_workers",
+            "dataloader_drop_last",
+            "remove_unused_columns",
+            "seed",
+            "data_seed",
+            "disable_tqdm",
+            "ddp_timeout",
+            "ddp_find_unused_parameters",
+            "ddp_backend",
+            "activation_checkpointing",
+            "activation_checkpointing_kwargs",
+            "train_sampling_strategy",
+            "fsdp",
+            "fsdp_config",
+            "deepspeed",
+        }
+        fsdp_cfg = json.loads((CONFIGS_DIR / "fsdp_full_shard_bf16.json").read_text(encoding="utf-8"))
+        args = self._make_args()
+        kwargs = trainer_mod.build_training_arguments_kwargs(
+            args,
+            output_dir="/tmp/qwen4_out",
+            device_type="npu",
+            world_size=4,
+            ds_config_path=None,
+            fsdp_config_dict=fsdp_cfg,
+            ta_params=tf527_params,
+        )
+        self.assertNotIn("save_safetensors", kwargs)
+        self.assertNotIn("tf32", kwargs)
+        self.assertEqual(kwargs["warmup_steps"], args.warmup_ratio)
+        self.assertNotIn("warmup_ratio", kwargs)
+        self.assertNotIn("activation_checkpointing", kwargs)  # handled by FSDP config
+        self.assertTrue(kwargs["bf16"])
+        self.assertEqual(kwargs["fsdp"], "full_shard auto_wrap")
+        self.assertTrue(set(kwargs.keys()).issubset(tf527_params))
+
+        # DeepSpeed fallback (fsdp_handles_ckpt=False) should set activation_checkpointing + kwargs
+        ds_args = self._make_args(strategy="deepspeed", group_by_length=True)
+        ds_kwargs = trainer_mod.build_training_arguments_kwargs(
+            ds_args,
+            output_dir="/tmp/qwen4_ds",
+            device_type="npu",
+            world_size=4,
+            ds_config_path=CONFIGS_DIR / "ds_zero3_bf16.json",
+            fsdp_config_dict=None,
+            ta_params=tf527_params,
+        )
+        self.assertNotIn("save_safetensors", ds_kwargs)
+        self.assertTrue(ds_kwargs["activation_checkpointing"])
+        self.assertEqual(ds_kwargs["activation_checkpointing_kwargs"], {"use_reentrant": False})
+        self.assertEqual(ds_kwargs["train_sampling_strategy"], "group_by_length")
+        self.assertTrue(set(ds_kwargs.keys()).issubset(tf527_params))
+
+        # CUDA should enable tf32=True
+        cuda_kwargs = trainer_mod.build_training_arguments_kwargs(
+            args,
+            output_dir="/tmp/qwen4_cuda",
+            device_type="cuda",
+            world_size=4,
+            ds_config_path=None,
+            fsdp_config_dict=fsdp_cfg,
+            ta_params=tf527_params,
+        )
+        self.assertTrue(cuda_kwargs["tf32"])
+
+    def test_checkpoint_has_trainer_state_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ckpt = Path(tmp) / "checkpoint-100"
+            ckpt.mkdir()
+            (ckpt / "adapter_model.safetensors").write_bytes(b"dummy")
+            (ckpt / "adapter_config.json").write_text("{}", encoding="utf-8")
+            (ckpt / "training_manifest.json").write_text("{}", encoding="utf-8")
+            self.assertFalse(trainer_mod._checkpoint_has_trainer_state(ckpt))
+
+            (ckpt / "trainer_state.json").write_text("{}", encoding="utf-8")
+            # trainer_state.json alone (save_only_model=True) is still NOT a full optimizer checkpoint
+            self.assertFalse(trainer_mod._checkpoint_has_trainer_state(ckpt))
+
+            (ckpt / "optimizer.pt").write_bytes(b"dummy")
+            self.assertTrue(trainer_mod._checkpoint_has_trainer_state(ckpt))
 
     def test_find_huge_parameters(self) -> None:
         small = _MockTensor((64, 64), [0.0] * 4)
@@ -776,15 +892,22 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
 
         p_a = _MockDTensor("A", (2, 2), [0.1, 0.2, 0.3, 0.4])
         p_b = _MockDTensor("B", (2, 2), [0.5, 0.6, 0.7, 0.8])
+        # Simulate FSDP2 + activation_checkpointing: true injecting _checkpoint_wrapped_module into layer paths!
         peft_model = _MockQwen4Model(
             modules=[],
             params=[
-                ("base_model.model.model.layers.0.linear_attn.in_proj_a.lora_A.default.weight", p_a),
-                ("base_model.model.model.layers.0.linear_attn.in_proj_a.lora_B.default.weight", p_b),
+                (
+                    "base_model.model.model.layers.0._checkpoint_wrapped_module.linear_attn.in_proj_a.lora_A.default.weight",
+                    p_a,
+                ),
+                (
+                    "base_model.model.model.layers.0._checkpoint_wrapped_module._fsdp_wrapped_module.linear_attn.in_proj_a.lora_B.default.weight",
+                    p_b,
+                ),
             ],
         )
         self.assertTrue(trainer_mod._has_fsdp2_dtensor_lora(peft_model, adapter="default"))
-        # Rank 0 collects both tensors via collective full_tensor()
+        # Rank 0 collects both tensors via collective full_tensor() AND strips all wrapper segments
         out0 = trainer_mod._gather_lora_cpu_state_dict(peft_model, adapter="default", rank=0)
         self.assertIsNotNone(out0)
         self.assertEqual(
@@ -794,11 +917,43 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
                 "base_model.model.model.layers.0.linear_attn.in_proj_a.lora_B.weight",
             ],
         )
+        # Canonical fingerprint must also match between unwrapped pre-FSDP and checkpoint-wrapped FSDP2 keys
+        raw_fp = trainer_mod.state_dict_adapter_fingerprint(
+            {k: v for k, v in peft_model.named_parameters()}, adapter="default"
+        )
+        clean_fp = trainer_mod.state_dict_adapter_fingerprint(out0)
+        self.assertEqual(raw_fp, clean_fp)
         # Non-zero rank still participates in collective full_tensor() and returns None
         gathered_calls.clear()
         out1 = trainer_mod._gather_lora_cpu_state_dict(peft_model, adapter="default", rank=1)
         self.assertIsNone(out1)
         self.assertEqual(gathered_calls, ["A", "B"])
+
+    def test_chunked_causal_lm_loss_checkpointed_matches_standard_ce(self) -> None:
+        try:
+            import torch
+            import torch.nn.functional as F
+        except ImportError:
+            self.skipTest("torch not installed on this host")
+
+        gen = torch.Generator(device="cpu").manual_seed(1234)
+        logits_ref = torch.randn((1, 20, 64), generator=gen, dtype=torch.float32, requires_grad=True)
+        logits_chk = logits_ref.detach().clone().requires_grad_(True)
+        labels = torch.tensor([[-100] * 7 + [1, 5, 12, 0, 33, 63, 2, 19, 44, 7, 8, 9, 10]], dtype=torch.long)
+
+        ref_loss = F.cross_entropy(
+            logits_ref[:, :-1, :].reshape(-1, 64),
+            labels[:, 1:].reshape(-1),
+            ignore_index=-100,
+            reduction="mean",
+        )
+        ref_loss.backward()
+
+        chk_loss = trainer_mod.chunked_causal_lm_loss(logits_chk, labels, chunk_size=4)
+        chk_loss.backward()
+
+        self.assertTrue(torch.allclose(chk_loss, ref_loss, atol=1e-6))
+        self.assertTrue(torch.allclose(logits_chk.grad, logits_ref.grad, atol=1e-6))
 
 
 class ShellAndDryRunTest(unittest.TestCase):

@@ -74,20 +74,29 @@ def _quantiles(values: list[int]) -> dict[str, int]:
 
 
 def _probe_grouped_mm(torch_module: Any, device: str) -> dict[str, Any]:
-    """Check whether ``torch._grouped_mm`` / ``F.grouped_mm`` works on the target device."""
+    """Check whether ``torch._grouped_mm`` / ``F.grouped_mm`` forward + input backward work on device."""
     fn = getattr(torch_module.nn.functional, "grouped_mm", None) or getattr(
         torch_module, "_grouped_mm", None
     )
     if fn is None:
         return {"available": False, "recommended_experts_impl": "eager", "reason": "op_not_in_torch"}
     try:
-        a = torch_module.randn((8, 16), dtype=torch_module.bfloat16, device=device)
+        a = torch_module.randn((8, 16), dtype=torch_module.bfloat16, device=device, requires_grad=True)
         b = torch_module.randn((2, 16, 16), dtype=torch_module.bfloat16, device=device)
         offs = torch_module.tensor([4, 8], dtype=torch_module.int32, device=device)
         out = fn(a, b, offs=offs)
-        ok = tuple(out.shape) == (8, 16) and bool(torch_module.isfinite(out).all().item())
+        fwd_ok = tuple(out.shape) == (8, 16) and bool(torch_module.isfinite(out).all().item())
+        out.float().sum().backward()
+        bwd_ok = (
+            a.grad is not None
+            and tuple(a.grad.shape) == (8, 16)
+            and bool(torch_module.isfinite(a.grad).all().item())
+        )
+        ok = fwd_ok and bwd_ok
         return {
             "available": ok,
+            "forward_ok": fwd_ok,
+            "backward_ok": bwd_ok,
             "callable": getattr(fn, "__name__", str(fn)),
             "recommended_experts_impl": "grouped_mm" if ok else "eager",
         }

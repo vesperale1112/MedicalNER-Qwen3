@@ -44,12 +44,17 @@ EXP_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-$(cd "${EXP_DIR}/../.." && pwd)}"
 cd "${PROJECT_DIR}"
 
-# 若基础镜像未自动导出 Ascend CANN 环境变量，兜底加载 set_env.sh（避免 nounset 误伤）
-if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]]; then
-    set +u
-    # shellcheck disable=SC1091
-    source /usr/local/Ascend/ascend-toolkit/set_env.sh
-    set -u
+# 若基础镜像未自动导出 Ascend CANN 环境变量，兜底加载 set_env.sh（避免 nounset 误伤；兼容 CANN 8.x 与 CANN 9.x 路径）
+if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -z "${ASCEND_HOME_PATH:-}" ]]; then
+    for _ascend_env in /usr/local/Ascend/cann/set_env.sh /usr/local/Ascend/ascend-toolkit/set_env.sh; do
+        if [[ -f "${_ascend_env}" ]]; then
+            set +u
+            # shellcheck disable=SC1090
+            source "${_ascend_env}"
+            set -u
+            break
+        fi
+    done
 fi
 
 # 缓存放共享存储，TMPDIR 与 Triton/Inductor 编译缓存必须留在容器本地 /tmp（避免共享存储 .__dpc* 清理报错与多 rank 并发写 .npubin 竞态）
@@ -515,6 +520,10 @@ if [[ "${SKIP_SMOKE}" != "1" && "${RESUME}" != "1" ]]; then
         if [[ "${SMOKE_ONLY}" != "1" && -f "${smoke_dir}/training_manifest.json" ]] && verify_stage_manifest "${s}" "${smoke_dir}" 1 >/dev/null 2>&1; then
             echo "[smoke] Reusing already-verified ${smoke_dir}"
         else
+            if [[ -d "${smoke_dir}" ]]; then
+                echo "[smoke] Removing stale/incomplete smoke directory before re-run: ${smoke_dir}"
+                rm -rf "${smoke_dir}"
+            fi
             launch_stage "${s}" 1
         fi
     done

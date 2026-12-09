@@ -29,14 +29,18 @@ Hyper-Connection + custom anti-injection ``Qwen4Tokenizer``) on 4x / 8x Ascend 9
 from __future__ import annotations
 
 import argparse
+from array import array
 from collections import Counter
+import gc
 import hashlib
 import importlib.metadata
+import inspect
 import json
 import math
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import time
 from typing import Any
@@ -136,16 +140,25 @@ def configure_local_triton_cache(
     Must be invoked BEFORE importing ``torch``, ``triton``, ``fla``, or ``transformers``.
     """
     base_tmp = Path(tmp_dir) if tmp_dir is not None else Path(os.environ.get("TMPDIR") or "/tmp")
-    raw_scope = os.environ.get("JobID") or f"ppid{os.getppid()}"
+    raw_scope = (
+        os.environ.get("JobID")
+        or os.environ.get("VC_JOB_ID")
+        or os.environ.get("HOSTNAME")
+        or f"ppid{os.getppid()}"
+    )
     scope = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_scope).strip("_") or "default"
     triton_home = base_tmp / f"qwen4_triton_{scope}" / f"rank{local_rank}"
     triton_cache = triton_home / "cache"
+    triton_dump = triton_home / "dump"
+    triton_override = triton_home / "override"
     inductor_cache = base_tmp / f"qwen4_inductor_{scope}" / f"rank{local_rank}"
-    triton_cache.mkdir(parents=True, exist_ok=True)
-    inductor_cache.mkdir(parents=True, exist_ok=True)
+    for directory in (triton_cache, triton_dump, triton_override, inductor_cache):
+        directory.mkdir(parents=True, exist_ok=True)
     env_updates = {
         "TRITON_HOME": str(triton_home),
         "TRITON_CACHE_DIR": str(triton_cache),
+        "TRITON_DUMP_DIR": str(triton_dump),
+        "TRITON_OVERRIDE_DIR": str(triton_override),
         "TORCHINDUCTOR_CACHE_DIR": str(inductor_cache),
     }
     os.environ.update(env_updates)
@@ -190,16 +203,33 @@ def write_json(path: str | Path, value: Any, *, rank: int | None = None) -> bool
     return True
 
 
+DISTRIBUTED_WRAPPER_SEGMENTS: tuple[str, ...] = (
+    "_fsdp_wrapped_module.",
+    "_checkpoint_wrapped_module.",
+    "_orig_mod.",
+)
+
+
+def strip_distributed_wrapper_keys(key: str) -> str:
+    """Remove DDP / FSDP / Activation-Checkpointing / torch.compile wrapper segments from a key.
+
+    PyTorch ``apply_activation_checkpointing`` (enabled via FSDP ``activation_checkpointing: true``)
+    injects ``._checkpoint_wrapped_module.`` into ``named_parameters()`` inside every decoder layer.
+    Stripping those wrapper segments ensures saved PEFT ``adapter_model.safetensors`` keys and
+    fingerprints remain 100% loadable by standard ``PeftModel.from_pretrained()``.
+    """
+    cleaned = key
+    while cleaned.startswith("module."):
+        cleaned = cleaned[len("module."):]
+    for seg in DISTRIBUTED_WRAPPER_SEGMENTS:
+        while seg in cleaned:
+            cleaned = cleaned.replace(seg, "")
+    return cleaned
+
+
 def canonical_lora_key(key: str, adapter: str | None = None) -> str:
     """Normalize a LoRA parameter key to match ``agent/generative/train.py::adapter_fingerprint``."""
-    cleaned = key
-    while True:
-        for prefix in ("module.", "_fsdp_wrapped_module."):
-            if cleaned.startswith(prefix):
-                cleaned = cleaned[len(prefix):]
-                break
-        else:
-            break
+    cleaned = strip_distributed_wrapper_keys(key)
     if adapter and f".{adapter}." in cleaned:
         return cleaned.replace(f".{adapter}.", ".ADAPTER.")
     if ".ADAPTER." in cleaned:
@@ -905,10 +935,14 @@ def chunked_causal_lm_loss(
     """Pure-PyTorch chunked shifted cross-entropy loss (NPU/CUDA/CPU compatible, no Triton).
 
     Skips chunks whose shifted labels are all ``-100`` (prompt tokens) and computes FP32
-    cross-entropy in slices of ``chunk_size`` tokens to bound logit HBM peak on 248K vocab.
+    cross-entropy in slices of ``chunk_size`` tokens. When gradients are enabled, each chunk
+    is wrapped in non-reentrant activation checkpointing so autograd does not retain FP32
+    log-softmax buffers for all target chunks simultaneously (~0.5 GB peak even for 3,870-token
+    relation completions on 248,320 vocab).
     """
     import torch
     import torch.nn.functional as F
+    from torch.utils.checkpoint import checkpoint as torch_checkpoint
 
     if chunk_size < 1:
         raise ValueError("chunk_size must be a positive integer")
@@ -918,19 +952,37 @@ def chunked_causal_lm_loss(
     valid_mask = shift_labels.ne(-100)
     local_valid = valid_mask.sum()
 
+    def _chunk_ce(chunk_logits_slice: Any, chunk_labels_slice: Any) -> Any:
+        return F.cross_entropy(
+            chunk_logits_slice.float(),
+            chunk_labels_slice,
+            ignore_index=-100,
+            reduction="sum",
+        )
+
+    use_ckpt = bool(torch.is_grad_enabled() and getattr(logits, "requires_grad", False))
     loss_sum = torch.zeros((), dtype=torch.float32, device=logits.device)
+    any_valid_chunk = False
     for start in range(0, total_tokens, chunk_size):
         end = min(start + chunk_size, total_tokens)
         chunk_labels = shift_labels[start:end]
         if not bool(valid_mask[start:end].any().item()):
             continue
-        chunk_logits = shift_logits[start:end].float()
-        loss_sum = loss_sum + F.cross_entropy(
-            chunk_logits,
-            chunk_labels,
-            ignore_index=-100,
-            reduction="sum",
-        )
+        any_valid_chunk = True
+        chunk_logits_slice = shift_logits[start:end]
+        if use_ckpt:
+            chunk_loss = torch_checkpoint(
+                _chunk_ce,
+                chunk_logits_slice,
+                chunk_labels,
+                use_reentrant=False,
+            )
+        else:
+            chunk_loss = _chunk_ce(chunk_logits_slice, chunk_labels)
+        loss_sum = loss_sum + chunk_loss
+
+    if not any_valid_chunk and use_ckpt and total_tokens > 0:
+        loss_sum = loss_sum + shift_logits[:1, :1].float().sum() * 0.0
 
     if num_items_in_batch is not None:
         denom = (
@@ -1178,6 +1230,136 @@ def _device_memory_stats_gb(torch_module: Any, device_type: str) -> dict[str, fl
     return stats
 
 
+def _host_memory_gb() -> dict[str, float]:
+    """Read current process RSS and peak HWM in GiB from ``/proc/self/status`` (Linux)."""
+    status_path = Path("/proc/self/status")
+    if not status_path.is_file():
+        return {}
+    stats: dict[str, float] = {}
+    try:
+        for line in status_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("VmRSS:"):
+                kb = int(line.split()[1])
+                stats["rss_gb"] = round(kb / (1024**2), 2)
+            elif line.startswith("VmHWM:"):
+                kb = int(line.split()[1])
+                stats["hwm_gb"] = round(kb / (1024**2), 2)
+    except Exception:
+        return {}
+    return stats
+
+
+def _checkpoint_has_trainer_state(ckpt_dir: Path) -> bool:
+    """Return True if ``ckpt_dir`` contains full Trainer optimizer/scheduler state for exact resume."""
+    if not (ckpt_dir / "trainer_state.json").is_file():
+        return False
+    optimizer_markers = (
+        ckpt_dir / "optimizer.pt",
+        ckpt_dir / "optimizer.bin",
+        ckpt_dir / "pytorch_model_fsdp_0",
+        ckpt_dir / "optimizer_0",
+        ckpt_dir / ".metadata",
+    )
+    if any(p.exists() for p in optimizer_markers):
+        return True
+    return any(ckpt_dir.glob("global_step*"))
+
+
+def build_training_arguments_kwargs(
+    args: argparse.Namespace,
+    *,
+    output_dir: str | Path,
+    device_type: str,
+    world_size: int,
+    ds_config_path: Path | None,
+    fsdp_config_dict: dict[str, Any] | None,
+    ta_params: set[str] | None = None,
+    num_train_epochs_override: float | None = None,
+    data_seed_override: int | None = None,
+) -> dict[str, Any]:
+    """Build version-safe ``TrainingArguments`` kwargs for ``transformers >= 5.26`` (and NPU).
+
+    Notably omits removed v5 arguments such as ``save_safetensors``, adapts ``warmup_ratio`` vs
+    ``warmup_steps``, ``activation_checkpointing`` vs ``gradient_checkpointing``, and
+    ``train_sampling_strategy`` vs ``group_by_length``, and avoids passing CUDA-only ``tf32``
+    on Ascend NPU.
+    """
+    use_bf16 = device_type in ("npu", "cuda")
+    fsdp_handles_ckpt = bool(fsdp_config_dict and fsdp_config_dict.get("activation_checkpointing"))
+    epochs_val = args.epochs if num_train_epochs_override is None else num_train_epochs_override
+    data_seed_val = args.seed if data_seed_override is None else data_seed_override
+
+    ta_kwargs: dict[str, Any] = dict(
+        output_dir=str(output_dir),
+        num_train_epochs=epochs_val,
+        max_steps=args.max_steps,
+        learning_rate=args.learning_rate,
+        per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=args.gradient_accumulation,
+        bf16=use_bf16,
+        optim="adamw_torch",
+        lr_scheduler_type="cosine",
+        weight_decay=args.weight_decay,
+        max_grad_norm=1.0,
+        logging_steps=args.logging_steps,
+        logging_first_step=True,
+        logging_nan_inf_filter=False,
+        report_to=[],
+        save_strategy=("no" if args.smoke_only else "epoch"),
+        save_total_limit=(1 if args.save_optimizer_state else args.save_total_limit),
+        save_only_model=(not args.save_optimizer_state),
+        dataloader_num_workers=0,
+        dataloader_drop_last=False,
+        remove_unused_columns=False,
+        seed=args.seed,
+        data_seed=data_seed_val,
+        disable_tqdm=True,
+        ddp_timeout=args.ddp_timeout,
+    )
+    if device_type == "cuda" and (ta_params is None or "tf32" in ta_params):
+        ta_kwargs["tf32"] = True
+
+    if ta_params is None:
+        ta_kwargs["warmup_steps"] = args.warmup_ratio
+    elif "warmup_ratio" in ta_params:
+        ta_kwargs["warmup_ratio"] = args.warmup_ratio
+    elif "warmup_steps" in ta_params:
+        ta_kwargs["warmup_steps"] = args.warmup_ratio
+
+    if not fsdp_handles_ckpt:
+        if ta_params is None or "activation_checkpointing" in ta_params:
+            ta_kwargs["activation_checkpointing"] = True
+        elif "gradient_checkpointing" in ta_params:
+            ta_kwargs["gradient_checkpointing"] = True
+        if ta_params is None or "activation_checkpointing_kwargs" in ta_params:
+            ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
+        elif "gradient_checkpointing_kwargs" in ta_params:
+            ta_kwargs["gradient_checkpointing_kwargs"] = {"use_reentrant": False}
+
+    if args.group_by_length:
+        if ta_params is None or "train_sampling_strategy" in ta_params:
+            ta_kwargs["train_sampling_strategy"] = "group_by_length"
+        elif "group_by_length" in ta_params:
+            ta_kwargs["group_by_length"] = True
+        else:
+            raise ValueError("group_by_length / train_sampling_strategy is unsupported in this transformers version")
+
+    if ds_config_path is not None:
+        ta_kwargs["deepspeed"] = str(ds_config_path)
+    elif fsdp_config_dict is not None:
+        ta_kwargs["fsdp"] = "full_shard auto_wrap offload" if args.fsdp_offload else "full_shard auto_wrap"
+        ta_kwargs["fsdp_config"] = fsdp_config_dict
+    elif world_size > 1 and (ta_params is None or "ddp_find_unused_parameters" in ta_params):
+        ta_kwargs["ddp_find_unused_parameters"] = False
+
+    if args.ddp_backend and (ta_params is None or "ddp_backend" in ta_params):
+        ta_kwargs["ddp_backend"] = args.ddp_backend
+
+    if ta_params is not None:
+        ta_kwargs = {k: v for k, v in ta_kwargs.items() if k in ta_params}
+    return ta_kwargs
+
+
 def _gather_lora_cpu_state_dict(
     model: Any,
     *,
@@ -1188,7 +1370,9 @@ def _gather_lora_cpu_state_dict(
 
     Under PyTorch FSDP2, each LoRA parameter is a ``DTensor`` (~42 MB total for Qwen4-35B r=16);
     calling ``param.detach().full_tensor()`` collectively gathers ONLY the tiny LoRA tensors
-    without touching the 55.5B frozen base weights.
+    without touching the 55.5B frozen base weights. Wrapper path segments such as
+    ``_checkpoint_wrapped_module.`` and ``_fsdp_wrapped_module.`` are stripped so the returned
+    keys match standard PEFT ``adapter_model.safetensors`` format.
     """
     unwrapped = _unwrap_model(model)
     lora_items: list[tuple[str, Any]] = [
@@ -1199,6 +1383,13 @@ def _gather_lora_cpu_state_dict(
     if not lora_items:
         raise RuntimeError(f"No LoRA parameters found on model for adapter={adapter!r}")
 
+    def _clean_peft_key(raw_name: str) -> str:
+        return strip_distributed_wrapper_keys(raw_name).replace(f".{adapter}.", ".")
+
+    def _to_cpu_contiguous(tensor: Any) -> Any:
+        out_t = tensor.cpu().clone()
+        return out_t.contiguous() if hasattr(out_t, "contiguous") else out_t
+
     zero3_params = [param for _, param in lora_items if hasattr(param, "ds_id")]
     if zero3_params:
         import deepspeed
@@ -1208,8 +1399,7 @@ def _gather_lora_cpu_state_dict(
                 return None
             out: dict[str, Any] = {}
             for name, param in lora_items:
-                saved_key = name.replace(f".{adapter}.", ".")
-                out[saved_key] = param.detach().cpu().clone()
+                out[_clean_peft_key(name)] = _to_cpu_contiguous(param.detach())
             return out
 
     has_dtensor = any(hasattr(param, "full_tensor") for _, param in lora_items)
@@ -1220,14 +1410,13 @@ def _gather_lora_cpu_state_dict(
             if hasattr(tensor, "full_tensor"):
                 tensor = tensor.full_tensor()
             if rank == 0:
-                saved_key = name.replace(f".{adapter}.", ".")
-                out_dt[saved_key] = tensor.cpu().clone()
+                out_dt[_clean_peft_key(name)] = _to_cpu_contiguous(tensor)
         return out_dt if rank == 0 else None
 
     if rank != 0:
         return None
     return {
-        name.replace(f".{adapter}.", "."): param.detach().cpu().clone()
+        _clean_peft_key(name): _to_cpu_contiguous(param.detach())
         for name, param in lora_items
     }
 
@@ -1242,6 +1431,14 @@ def _save_clean_peft_adapter_dir(
     """Write ``adapter_model.safetensors`` and ``adapter_config.json`` directly from CPU LoRA tensors."""
     from safetensors.torch import save_file
 
+    bad_keys = [
+        k for k in lora_cpu_state_dict if any(seg in k for seg in DISTRIBUTED_WRAPPER_SEGMENTS)
+    ]
+    if bad_keys:
+        raise RuntimeError(
+            f"Refusing to write corrupted PEFT adapter containing distributed/checkpoint wrapper keys: "
+            f"{bad_keys[:5]}"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     save_file(lora_cpu_state_dict, str(output_dir / "adapter_model.safetensors"))
     peft_configs = getattr(unwrapped_peft_model, "peft_config", None) or {}
@@ -1249,6 +1446,21 @@ def _save_clean_peft_adapter_dir(
         peft_configs[adapter].save_pretrained(str(output_dir))
     else:
         unwrapped_peft_model.save_pretrained(str(output_dir), state_dict={}, safe_serialization=True)
+
+
+def _save_tokenizer_with_remote_code(
+    tokenizer: Any,
+    base_model_dir: str | Path,
+    output_dir: Path,
+) -> None:
+    """Save ``Qwen4Tokenizer`` and copy custom remote-code tokenizer files if not emitted automatically."""
+    tokenizer.save_pretrained(str(output_dir))
+    src_root = Path(base_model_dir)
+    for fname in ("tokenization_qwen4.py", "encoding_qwen4.py", "tiktoken.model"):
+        src = src_root / fname
+        dst = output_dir / fname
+        if src.is_file() and not dst.is_file():
+            shutil.copy2(src, dst)
 
 
 def _package_versions() -> dict[str, str]:
@@ -1376,6 +1588,9 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     prior_visits = 0
     prior_microsteps = 0
     prior_supervised_tokens = 0
+    prior_step = 0
+    adapter_only_resume = False
+    remaining_epochs: float | None = None
     if resume_ckpt is not None:
         resume_manifest = json.loads((resume_ckpt / "training_manifest.json").read_text(encoding="utf-8"))
         if (
@@ -1403,13 +1618,27 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         prior_visits = prior_min
         prior_microsteps = int(prior_exp.get("successful_microsteps", 0))
         prior_supervised_tokens = int(prior_exp.get("supervised_tokens", 0))
+        prior_step = int(resume_manifest.get("global_step", 0))
+        adapter_only_resume = not _checkpoint_has_trainer_state(resume_ckpt)
+        if adapter_only_resume:
+            remaining_epochs = float(args.epochs) - float(prior_visits)
+            if remaining_epochs <= 0:
+                raise ValueError(
+                    f"Resume checkpoint {resume_ckpt} already completed {prior_visits} epoch(s) "
+                    f"(requested --epochs {args.epochs})"
+                )
+            log0(
+                f"[qwen4-npu][resume] {resume_ckpt} is a verified adapter-only checkpoint "
+                f"(save_only_model=True; prior_epochs={prior_visits}, prior_step={prior_step}); "
+                f"will load LoRA weights before FSDP wrap and continue for {remaining_epochs:g} remaining epoch(s)."
+            )
 
     # 2. Isolate per-rank Triton-Ascend / Inductor caches on local /tmp BEFORE importing torch/triton/fla
     triton_cache_dirs = configure_local_triton_cache(local_rank)
     log0(f"[qwen4-npu] per-rank local Triton cache: {triton_cache_dirs['TRITON_CACHE_DIR']}")
 
     import torch
-    from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
+    from peft import LoraConfig, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
     from safetensors.torch import load_file
     from transformers import (
         AutoConfig,
@@ -1461,21 +1690,31 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         f"(mode={prompt_encoding_mode}, max_length={args.max_length})..."
     )
     t_enc = time.time()
-    encoded = [
-        encode_qwen4_row(
+    encoded: list[dict[str, Any]] = []
+    lengths: list[int] = []
+    target_counts: list[int] = []
+    for index, row in enumerate(rows):
+        item = encode_qwen4_row(
             row,
             tokenizer,
             args.max_length,
             prompt_encoding_mode=prompt_encoding_mode,
             skip_validate=True,
         )
-        for row in rows
-    ]
-    lengths = [len(item["input_ids"]) for item in encoded]
-    target_counts = [item["_choice_counts"]["completion_tokens"] for item in encoded]
-    for index, item in enumerate(encoded):
-        item.pop("_choice_counts")
-        item["_row_index"] = index
+        lengths.append(len(item["input_ids"]))
+        target_counts.append(int(item["_choice_counts"]["completion_tokens"]))
+        # Store compact int32 arrays (saves ~11 GiB host RAM across 4 ranks vs Python int lists);
+        # drop unused attention_mask (reconstructed on the fly by CausalCollator).
+        encoded.append(
+            {
+                "input_ids": array("i", item["input_ids"]),
+                "labels": array("i", item["labels"]),
+                "_row_index": index,
+            }
+        )
+        row.pop("prompt", None)
+        row.pop("completion", None)
+    gc.collect()
     log0(
         f"[qwen4-npu] encoded {len(encoded)} rows in {time.time() - t_enc:.1f}s "
         f"(max_tokens={max(lengths)}, max_target={max(target_counts)}, total={sum(lengths):,})"
@@ -1486,7 +1725,12 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             return len(encoded)
 
         def __getitem__(self, index: int) -> dict[str, Any]:
-            return encoded[index]
+            row_enc = encoded[index]
+            return {
+                "input_ids": row_enc["input_ids"].tolist(),
+                "labels": row_enc["labels"].tolist(),
+                "_row_index": row_enc["_row_index"],
+            }
 
     collator = CausalCollator(tokenizer)
 
@@ -1497,52 +1741,18 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
 
     # 4. Instantiate TrainingArguments BEFORE from_pretrained() (required for ZeRO-3 & FSDP; transformers >= 5.26)
     use_bf16 = device_type in ("npu", "cuda")
-    fsdp_handles_ckpt = bool(fsdp_config_dict and fsdp_config_dict.get("activation_checkpointing"))
-    ta_kwargs: dict[str, Any] = dict(
-        output_dir=str(output),
-        num_train_epochs=args.epochs,
-        max_steps=args.max_steps,
-        learning_rate=args.learning_rate,
-        per_device_train_batch_size=args.batch_size,
-        gradient_accumulation_steps=args.gradient_accumulation,
-        bf16=use_bf16,
-        tf32=(device_type == "cuda"),
-        optim="adamw_torch",
-        lr_scheduler_type="cosine",
-        warmup_steps=args.warmup_ratio,
-        weight_decay=args.weight_decay,
-        max_grad_norm=1.0,
-        logging_steps=args.logging_steps,
-        logging_first_step=True,
-        logging_nan_inf_filter=False,
-        report_to=[],
-        save_strategy=("no" if args.smoke_only else "epoch"),
-        save_total_limit=(1 if args.save_optimizer_state else args.save_total_limit),
-        save_only_model=(not args.save_optimizer_state),
-        save_safetensors=True,
-        dataloader_num_workers=0,
-        dataloader_drop_last=False,
-        remove_unused_columns=False,
-        seed=args.seed,
-        data_seed=args.seed,
-        disable_tqdm=True,
-        ddp_timeout=args.ddp_timeout,
+    ta_params = set(inspect.signature(TrainingArguments.__init__).parameters)
+    ta_kwargs = build_training_arguments_kwargs(
+        args,
+        output_dir=output,
+        device_type=device_type,
+        world_size=world_size,
+        ds_config_path=ds_config_path,
+        fsdp_config_dict=fsdp_config_dict,
+        ta_params=ta_params,
+        num_train_epochs_override=(remaining_epochs if adapter_only_resume else None),
+        data_seed_override=((args.seed + prior_visits) if adapter_only_resume else None),
     )
-    if not fsdp_handles_ckpt:
-        ta_kwargs["activation_checkpointing"] = True
-        ta_kwargs["activation_checkpointing_kwargs"] = {"use_reentrant": False}
-    if args.group_by_length:
-        ta_kwargs["train_sampling_strategy"] = "group_by_length"
-    if ds_config_path is not None:
-        ta_kwargs["deepspeed"] = str(ds_config_path)
-    elif fsdp_config_dict is not None:
-        ta_kwargs["fsdp"] = "full_shard auto_wrap offload" if args.fsdp_offload else "full_shard auto_wrap"
-        ta_kwargs["fsdp_config"] = fsdp_config_dict
-    elif world_size > 1:
-        ta_kwargs["ddp_find_unused_parameters"] = False
-    if args.ddp_backend:
-        ta_kwargs["ddp_backend"] = args.ddp_backend
-
     training_args = TrainingArguments(**ta_kwargs)
 
     _dist_barrier(torch)
@@ -1585,7 +1795,15 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     t_load = time.time()
     model = AutoModelForCausalLM.from_pretrained(args.base_model, **load_kwargs)
     loaded_model_class = type(model).__name__
-    log0(f"[qwen4-npu] loaded {loaded_model_class} in {time.time() - t_load:.1f}s")
+    rss_after_load = _host_memory_gb()
+    log0(
+        f"[qwen4-npu] loaded {loaded_model_class} in {time.time() - t_load:.1f}s"
+        + (
+            f" (rank0 host RSS={rss_after_load.get('rss_gb')} GiB, HWM={rss_after_load.get('hwm_gb')} GiB)"
+            if rss_after_load
+            else ""
+        )
+    )
 
     # Sync pad_token_id & disable KV cache and router aux loss (router stays frozen)
     model.config.use_cache = False
@@ -1608,6 +1826,12 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             base_model_dir=args.base_model,
             verbose=main_proc,
         )
+        rss_after_ple = _host_memory_gb()
+        if rss_after_ple:
+            log0(
+                f"[qwen4-npu][ple-offload] rank0 host RSS={rss_after_ple.get('rss_gb')} GiB "
+                f"(HWM={rss_after_ple.get('hwm_gb')} GiB)"
+            )
 
     # 6. Dynamic Qwen4 LoRA target discovery + strict PEFT exclude_modules guard
     if args.target_modules:
@@ -1641,6 +1865,20 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     lora_param_tensors = assert_lora_params_clean(
         model, include_qsa_indexer=args.include_qsa_indexer
     )
+    if adapter_only_resume and resume_ckpt is not None:
+        raw_resume_sd = load_file(str(resume_ckpt / "adapter_model.safetensors"), device="cpu")
+        clean_resume_sd = {strip_distributed_wrapper_keys(k): v for k, v in raw_resume_sd.items()}
+        resume_load_res = set_peft_model_state_dict(model, clean_resume_sd, adapter_name="default")
+        unexpected = list(getattr(resume_load_res, "unexpected_keys", None) or [])
+        if unexpected:
+            raise RuntimeError(
+                f"Adapter-only resume from {resume_ckpt} had unexpected LoRA keys ({len(unexpected)}): "
+                f"{unexpected[:5]}"
+            )
+        log0(
+            f"[qwen4-npu][resume] loaded {len(clean_resume_sd)} LoRA weight tensors from {resume_ckpt} "
+            "before FSDP2 wrap"
+        )
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
 
@@ -1649,7 +1887,15 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         synced_lora = _broadcast_lora_weights_from_rank0(
             model, adapter="default", local_device=local_device, torch_module=torch
         )
-        log0(f"[qwen4-npu] synchronized {synced_lora} LoRA init tensors from rank 0 before FSDP2 wrap")
+        if synced_lora == 0:
+            log0(
+                "[qwen4-npu][warn] torch.distributed not yet initialized before FSDP2 wrap; "
+                "relying on deterministic seed for LoRA init parity across ranks"
+            )
+        else:
+            log0(f"[qwen4-npu] synchronized {synced_lora} LoRA init tensors from rank 0 before FSDP2 wrap")
+        if device_type == "npu" and hasattr(torch, "npu"):
+            torch.npu.empty_cache()
 
     trainable_params, total_params = count_model_parameters(model)
     total_with_offloaded_ple = total_params + int(ple_offload_report.get("offloaded_params", 0))
@@ -1670,6 +1916,8 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                 f"[qwen4-npu][info] updated FSDP transformer_layer_cls_to_wrap "
                 f"{configured_wrap!r} -> {resolved_fsdp_wrap_classes!r} from live model"
             )
+            if "FSDP_TRANSFORMER_CLS_TO_WRAP" in os.environ:
+                os.environ["FSDP_TRANSFORMER_CLS_TO_WRAP"] = ",".join(resolved_fsdp_wrap_classes)
         else:
             log0(f"[qwen4-npu] verified FSDP transformer_layer_cls_to_wrap={resolved_fsdp_wrap_classes!r}")
         training_args.fsdp_config["transformer_layer_cls_to_wrap"] = resolved_fsdp_wrap_classes
@@ -1679,6 +1927,13 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     initial_sha256 = (
         state_dict_adapter_fingerprint(initial_lora_cpu) if main_proc and initial_lora_cpu else None
     )
+    if main_proc and adapter_only_resume and resume_manifest is not None:
+        expected_resume_sha = resume_manifest.get("adapter_final_sha256")
+        if expected_resume_sha and initial_sha256 != expected_resume_sha:
+            raise RuntimeError(
+                f"Loaded resume adapter fingerprint ({initial_sha256}) does not match "
+                f"checkpoint manifest ({expected_resume_sha})"
+            )
 
     local_counts: Counter[int] = Counter()
     local_observed = {"successful_microsteps": 0, "supervised_tokens": 0}
@@ -1750,6 +2005,11 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         "started_unix": started,
         "adapter_initial_sha256": initial_sha256,
         "resumed_from_checkpoint": str(resume_ckpt) if resume_ckpt is not None else None,
+        "resumed_mode": (
+            "adapter_only_continuation"
+            if adapter_only_resume
+            else ("full_trainer_state" if resume_ckpt is not None else None)
+        ),
         "resumed_from_step": resume_manifest["global_step"] if resume_manifest is not None else 0,
         "prior_elapsed_seconds": resume_manifest["elapsed_seconds"] if resume_manifest is not None else 0.0,
         "dataset": {
@@ -1771,6 +2031,25 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     write_json(output / "training_manifest.json", receipt, rank=rank)
 
     class ObservedDistributedTrainer(Trainer):
+        def save_model(self, output_dir: str | None = None, _internal_call: bool = False):
+            # Under FSDP2 + PEFT LoRA, default Trainer.save_model either dumps 65.3 GiB of
+            # frozen base-model DCP shards (SHARDED_STATE_DICT) or all-gathers all 65.3 GiB
+            # onto rank 0 (FULL_STATE_DICT -> NPU HBM / host RAM OOM). Collectively gather
+            # ONLY the ~42 MB LoRA DTensors and write clean wrapper-free PEFT adapter files.
+            if fsdp_enabled and _has_fsdp2_dtensor_lora(self.model, adapter="default"):
+                target_dir = Path(output_dir if output_dir is not None else self.args.output_dir)
+                lora_cpu = _gather_lora_cpu_state_dict(self.model, adapter="default", rank=rank)
+                if main_proc and lora_cpu is not None:
+                    _save_clean_peft_adapter_dir(
+                        _unwrap_model(self.model, trainer=self),
+                        target_dir,
+                        lora_cpu,
+                        adapter="default",
+                    )
+                _dist_barrier(torch)
+                return
+            return super().save_model(output_dir=output_dir, _internal_call=_internal_call)
+
         def training_step(self, model_, inputs, num_items_in_batch=None):
             indices = inputs.pop("_row_indices")
             supervised_tokens = int((inputs["labels"][:, 1:] != -100).sum().item())
@@ -1785,27 +2064,35 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
     class DistributedReceiptCallback(TrainerCallback):
         def on_log(self, args_, state, control, logs=None, **kwargs):
             for name in ("loss", "grad_norm", "learning_rate"):
-                if name in (logs or {}) and not math.isfinite(float(logs[name])):
-                    raise RuntimeError(f"Non-finite training statistic on rank {rank}: {name}")
+                val = (logs or {}).get(name)
+                if val is not None and not math.isfinite(float(val)):
+                    raise RuntimeError(f"Non-finite training statistic on rank {rank}: {name}={val!r}")
             if not main_proc:
                 return
             local_summary = exposure_summary(rows, local_counts)
             if world_size > 1:
                 local_summary["scope"] = "rank0_local_progress_unreduced"
             mem_stats = _device_memory_stats_gb(torch, device_type)
-            if mem_stats:
+            host_mem = _host_memory_gb()
+            if mem_stats or host_mem:
                 log0(
                     f"[qwen4-npu] step={state.global_step} HBM: "
                     f"alloc={mem_stats.get('allocated_gb')} GiB, "
                     f"peak={mem_stats.get('max_allocated_gb')} GiB, "
                     f"reserved={mem_stats.get('reserved_gb')} GiB"
+                    + (
+                        f" | host RSS={host_mem.get('rss_gb')} GiB (HWM={host_mem.get('hwm_gb')} GiB)"
+                        if host_mem
+                        else ""
+                    )
                 )
             progress = {
-                "global_step": state.global_step,
-                "epoch": state.epoch,
+                "global_step": state.global_step + (prior_step if adapter_only_resume else 0),
+                "epoch": (state.epoch or 0.0) + (prior_visits if adapter_only_resume else 0.0),
                 "elapsed_seconds": time.time() - started,
                 "logs": logs or {},
                 "device_memory_gb": mem_stats,
+                "host_memory_gb": host_mem,
                 "observed_exposure": {**local_summary, **local_observed},
             }
             write_json(output / "progress.json", progress, rank=rank)
@@ -1824,24 +2111,9 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             ckpt = output / f"checkpoint-{state.global_step}"
             adapter_file = ckpt / "adapter_model.safetensors"
             config_file = ckpt / "adapter_config.json"
-            # Under FSDP2, gather lightweight LoRA DTensors collectively in case checkpoint save wrote sharded DCP
-            ckpt_lora_cpu: dict[str, Any] | None = None
-            if fsdp_enabled and _has_fsdp2_dtensor_lora(trainer.model, adapter="default"):
-                ckpt_lora_cpu = _gather_lora_cpu_state_dict(trainer.model, adapter="default", rank=rank)
             _dist_barrier(torch)
             if not main_proc:
                 return
-            if ckpt.is_dir() and (not adapter_file.is_file() or not config_file.is_file()) and ckpt_lora_cpu is not None:
-                log0(
-                    f"[qwen4-npu][info] checkpoint-{state.global_step} missing safetensors adapter under FSDP2; "
-                    "writing clean PEFT adapter from gathered LoRA DTensors..."
-                )
-                _save_clean_peft_adapter_dir(
-                    _unwrap_model(trainer.model, trainer=trainer),
-                    ckpt,
-                    ckpt_lora_cpu,
-                    adapter="default",
-                )
             if not ckpt.is_dir() or not adapter_file.is_file() or not config_file.is_file():
                 log0(
                     f"[qwen4-npu][warn] checkpoint-{state.global_step} missing adapter files; "
@@ -1852,17 +2124,19 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             if not ckpt_disk or not all(torch.isfinite(t).all().item() for t in ckpt_disk.values()):
                 raise RuntimeError(f"Non-finite or empty checkpoint adapter at {ckpt}")
             ckpt_fp = state_dict_adapter_fingerprint(ckpt_disk)
+            effective_step = state.global_step + (prior_step if adapter_only_resume else 0)
+            effective_epoch = (state.epoch or 0.0) + (prior_visits if adapter_only_resume else 0.0)
             ckpt_receipt = {
                 **receipt,
                 "completed": True,
-                "checkpoint_step": state.global_step,
-                "checkpoint_epoch": state.epoch,
+                "checkpoint_step": effective_step,
+                "checkpoint_epoch": effective_epoch,
                 "finished_unix": time.time(),
                 "elapsed_seconds": time.time() - started,
                 "observed_exposure": global_exp,
                 "adapter_final_sha256": ckpt_fp,
                 "adapter_files_sha256": adapter_files_digest(ckpt),
-                "global_step": state.global_step,
+                "global_step": effective_step,
             }
             write_json(ckpt / "training_manifest.json", ckpt_receipt, rank=rank)
 
@@ -1877,11 +2151,13 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
         trainer_kwargs["compute_loss_func"] = make_chunked_compute_loss_func(args.loss_chunk_size)
 
     trainer = ObservedDistributedTrainer(**trainer_kwargs)
+    gc.collect()
 
     try:
-        result = trainer.train(
-            resume_from_checkpoint=str(resume_ckpt) if resume_ckpt is not None else None
+        trainer_resume_arg = (
+            str(resume_ckpt) if (resume_ckpt is not None and not adapter_only_resume) else None
         )
+        result = trainer.train(resume_from_checkpoint=trainer_resume_arg)
 
         # 7. Collective cross-rank exposure reduction & certification
         global_exposure = _reduce_exposure(
@@ -1941,7 +2217,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                     }
                 _save_clean_peft_adapter_dir(unwrapped, output, live_lora_cpu, adapter="default")
 
-            tokenizer.save_pretrained(str(output))
+            _save_tokenizer_with_remote_code(tokenizer, args.base_model, output)
 
             disk = load_file(str(adapter_file), device="cpu")
             if not disk:
@@ -1980,6 +2256,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
             if resume_manifest is not None and final_sha256 == resume_manifest.get("adapter_final_sha256"):
                 raise RuntimeError("Resumed adapter weights did not change after checkpoint")
 
+            final_global_step = trainer.state.global_step + (prior_step if adapter_only_resume else 0)
             receipt.update(
                 {
                     "completed": True,
@@ -1991,7 +2268,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                     "saved_weights_bitwise_verified": bitwise_verified,
                     "saved_weights_dtype_cast_verified": dtype_cast_verified,
                     "metrics": result.metrics,
-                    "global_step": trainer.state.global_step,
+                    "global_step": final_global_step,
                 }
             )
             write_json(output / "training_manifest.json", receipt, rank=rank)
@@ -2001,7 +2278,7 @@ def train(args: argparse.Namespace) -> dict[str, Any] | None:
                         "completed": True,
                         "output_dir": str(output),
                         "stage": args.stage,
-                        "global_step": trainer.state.global_step,
+                        "global_step": final_global_step,
                         "adapter_final_sha256": final_sha256,
                         "exposure": global_exposure,
                         "elapsed_seconds": receipt["elapsed_seconds"],
