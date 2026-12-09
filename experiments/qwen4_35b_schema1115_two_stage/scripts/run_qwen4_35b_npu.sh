@@ -8,7 +8,6 @@
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --stage both
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --stage relations --resume
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --no-ple-cpu-offload --npu-count 8
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/run_qwen4_35b_npu.sh --strategy deepspeed --ds-offload
 #
 # 常用环境变量 / CLI 参数：
 #   --stage both|entities|relations       训练阶段（默认 both）
@@ -17,11 +16,7 @@
 #   --smoke-only                          仅运行 2-step 多卡冒烟验证
 #   --skip-smoke                          跳过冒烟直接正式训练
 #   --resume                              从输出目录下最新已验证 checkpoint-* 断点续训
-#   --strategy fsdp|deepspeed             分布式切分策略（默认 fsdp FULL_SHARD BF16）
-#   --fsdp-offload                        FSDP 开启 CPU 参数卸载兜底
-#   --ple-cpu-offload / --no-ple-cpu-offload  Layer-2 冻结 PLE 表卸载至主机 CPU 内存（FSDP 默认开启，DeepSpeed 默认关闭）
-#   --ds-offload                          DeepSpeed ZeRO-3 启用 CPU 优化器卸载
-#   --ds-param-offload                    DeepSpeed ZeRO-3 启用 CPU 参数 + 优化器卸载
+#   --ple-cpu-offload / --no-ple-cpu-offload  Layer-2 冻结 PLE 表卸载至主机 CPU 内存（默认开启；8 卡可关闭）
 #   --npu-count N                         NPU 卡数（默认 4）
 #   --lr FLOAT                            学习率（默认 5e-5）
 #   --epochs INT                          训练轮数（默认 2）
@@ -30,9 +25,9 @@
 #   --batch-size INT                      每卡 micro-batch size（默认 1）
 #   --grad-accum INT                      梯度累积步数（默认按 8 // (NPU_COUNT * BATCH_SIZE) 自动计算）
 #   --max-length INT                      最大 token 预算（默认 5600）
-#   --loss-chunk-size INT                 纯 PyTorch 分块 CE 显存优化块大小（默认 512；0=标准 loss）
+#   --loss-chunk-size INT                 分块 CE 显存优化块大小（默认 512；0=标准 loss）
 #   --attn-impl auto|sdpa|eager           注意力实现（默认 auto，先跑 NPU SDPA 数学自检）
-#   --experts-impl auto|eager|grouped_mm  MoE 专家计算实现（默认 auto）
+#   --experts-impl grouped_mm|eager|auto  MoE 专家计算实现（默认 grouped_mm）
 #   --base-model PATH                     Qwen4-35B-A3B 本地权重路径
 #   --data-dir PATH                       Schema 1115 合并数据集目录（含 STAGE_RELEASE.json）
 #   --output-root PATH                    输出根目录（默认 outputs/qwen4_35b_schema1115_two_stage）
@@ -81,8 +76,8 @@ export WANDB_MODE=disabled
 export HCCL_CONNECT_TIMEOUT="${HCCL_CONNECT_TIMEOUT:-1800}"
 export HCCL_EXEC_TIMEOUT="${HCCL_EXEC_TIMEOUT:-7200}"
 export PYTORCH_NPU_ALLOC_CONF="${PYTORCH_NPU_ALLOC_CONF:-expandable_segments:True}"
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
-export MKL_NUM_THREADS="${MKL_NUM_THREADS:-8}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-16}"
+export MKL_NUM_THREADS="${MKL_NUM_THREADS:-16}"
 
 # 默认超参与路径（支持环境变量或 CLI 覆盖）
 STAGE="${STAGE:-both}"
@@ -91,11 +86,7 @@ SKIP_SMOKE="${SKIP_SMOKE:-0}"
 PREFLIGHT_ONLY="${PREFLIGHT_ONLY:-0}"
 SKIP_PREFLIGHT="${SKIP_PREFLIGHT:-0}"
 RESUME="${RESUME:-0}"
-STRATEGY="${STRATEGY:-fsdp}"
-FSDP_OFFLOAD="${FSDP_OFFLOAD:-0}"
-PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-auto}"
-DS_OFFLOAD="${DS_OFFLOAD:-0}"
-DS_PARAM_OFFLOAD="${DS_PARAM_OFFLOAD:-0}"
+PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-1}"
 NPU_COUNT="${NPU_COUNT:-${GPU_PER_TASK:-4}}"
 LR="${LR:-5e-5}"
 EPOCHS="${EPOCHS:-2}"
@@ -106,8 +97,7 @@ GRAD_ACCUM="${GRAD_ACCUM:-}"
 MAX_LENGTH="${MAX_LENGTH:-5600}"
 LOSS_CHUNK_SIZE="${LOSS_CHUNK_SIZE:-512}"
 ATTN_IMPL="${ATTN_IMPL:-auto}"
-EXPERTS_IMPL="${EXPERTS_IMPL:-auto}"
-DEVICE="${DEVICE:-auto}"
+EXPERTS_IMPL="${EXPERTS_IMPL:-grouped_mm}"
 SEED="${SEED:-42}"
 LOGGING_STEPS="${LOGGING_STEPS:-10}"
 BASE_MODEL="${BASE_MODEL:-/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen4-35B-A3B}"
@@ -142,28 +132,12 @@ while [[ $# -gt 0 ]]; do
             RESUME=1
             shift
             ;;
-        --strategy)
-            STRATEGY="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --fsdp-offload)
-            FSDP_OFFLOAD=1
-            shift
-            ;;
         --ple-cpu-offload)
             PLE_CPU_OFFLOAD=1
             shift
             ;;
         --no-ple-cpu-offload)
             PLE_CPU_OFFLOAD=0
-            shift
-            ;;
-        --ds-offload)
-            DS_OFFLOAD=1
-            shift
-            ;;
-        --ds-param-offload)
-            DS_PARAM_OFFLOAD=1
             shift
             ;;
         --npu-count)
@@ -210,10 +184,6 @@ while [[ $# -gt 0 ]]; do
             EXPERTS_IMPL="${2:?missing value for $1}"
             shift 2
             ;;
-        --device)
-            DEVICE="${2:?missing value for $1}"
-            shift 2
-            ;;
         --seed)
             SEED="${2:?missing value for $1}"
             shift 2
@@ -239,7 +209,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,39p' "${BASH_SOURCE[0]}"
+            sed -n '2,35p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -256,35 +226,6 @@ case "${STAGE}" in
         exit 1
         ;;
 esac
-
-case "${STRATEGY}" in
-    fsdp|deepspeed) ;;
-    *)
-        echo "ERROR: invalid --strategy '${STRATEGY}' (expected fsdp|deepspeed)" >&2
-        exit 1
-        ;;
-esac
-
-if [[ "${PLE_CPU_OFFLOAD}" == "auto" ]]; then
-    if [[ "${STRATEGY}" == "fsdp" ]]; then
-        PLE_CPU_OFFLOAD=1
-    else
-        PLE_CPU_OFFLOAD=0
-    fi
-fi
-
-if [[ "${STRATEGY}" == "deepspeed" && "${PLE_CPU_OFFLOAD}" == "1" ]]; then
-    echo "ERROR: --ple-cpu-offload requires --strategy fsdp (DeepSpeed ZeRO-3 manages all params inside zero.Init)" >&2
-    exit 1
-fi
-if [[ "${STRATEGY}" == "deepspeed" && "${FSDP_OFFLOAD}" == "1" ]]; then
-    echo "ERROR: --fsdp-offload cannot be combined with --strategy deepspeed" >&2
-    exit 1
-fi
-if [[ "${STRATEGY}" == "fsdp" && ( "${DS_OFFLOAD}" == "1" || "${DS_PARAM_OFFLOAD}" == "1" ) ]]; then
-    echo "ERROR: --ds-offload / --ds-param-offload cannot be combined with --strategy fsdp" >&2
-    exit 1
-fi
 
 if ! [[ "${NPU_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
     echo "ERROR: --npu-count must be a positive integer, got '${NPU_COUNT}'" >&2
@@ -323,7 +264,7 @@ hostname
 date
 echo "PROJECT_DIR       : ${PROJECT_DIR}"
 echo "STAGE             : ${STAGE}"
-echo "STRATEGY          : ${STRATEGY} (fsdp_offload=${FSDP_OFFLOAD}, ple_cpu_offload=${PLE_CPU_OFFLOAD}, ds_offload=${DS_OFFLOAD}, ds_param_offload=${DS_PARAM_OFFLOAD})"
+echo "STRATEGY          : fsdp2 (forward_prefetch=true, ple_cpu_offload=${PLE_CPU_OFFLOAD})"
 echo "NPU_COUNT         : ${NPU_COUNT}"
 echo "BATCH / GA / EFF  : ${BATCH_SIZE} × ${GRAD_ACCUM} × ${NPU_COUNT} = ${EFFECTIVE_BATCH}"
 echo "LR / EPOCHS / LORA: ${LR} / ${EPOCHS} / r=${LORA_RANK}, alpha=${LORA_ALPHA}"
@@ -475,27 +416,15 @@ launch_stage() {
         --max-length "${MAX_LENGTH}"
         --seed "${SEED}"
         --logging-steps "$([[ "${is_smoke}" == "1" ]] && echo 1 || echo "${LOGGING_STEPS}")"
-        --no-group-by-length
-        --strategy "${STRATEGY}"
-        --device "${DEVICE}"
         --attn-implementation "${ATTN_IMPL}"
         --experts-implementation "${EXPERTS_IMPL}"
         --loss-chunk-size "${LOSS_CHUNK_SIZE}"
     )
 
-    if [[ "${FSDP_OFFLOAD}" == "1" ]]; then
-        train_cmd+=(--fsdp-offload)
-    fi
     if [[ "${PLE_CPU_OFFLOAD}" == "1" ]]; then
         train_cmd+=(--ple-cpu-offload)
     else
         train_cmd+=(--no-ple-cpu-offload)
-    fi
-    if [[ "${DS_OFFLOAD}" == "1" ]]; then
-        train_cmd+=(--ds-offload)
-    fi
-    if [[ "${DS_PARAM_OFFLOAD}" == "1" ]]; then
-        train_cmd+=(--ds-param-offload)
     fi
     if [[ "${is_smoke}" == "1" ]]; then
         train_cmd+=(--smoke-only --max-steps 2)

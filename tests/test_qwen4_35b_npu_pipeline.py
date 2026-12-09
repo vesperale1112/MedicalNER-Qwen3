@@ -259,38 +259,23 @@ class DockerAndConfigsTest(unittest.TestCase):
 
     def test_distributed_json_configs(self) -> None:
         fsdp = json.loads((CONFIGS_DIR / "fsdp_full_shard_bf16.json").read_text(encoding="utf-8"))
-        self.assertTrue(fsdp["limit_all_gathers"])
+        self.assertEqual(fsdp["version"], 2)
+        self.assertTrue(fsdp["reshard_after_forward"])
+        self.assertTrue(fsdp["forward_prefetch"])
+        self.assertEqual(fsdp["auto_wrap_policy"], "TRANSFORMER_BASED_WRAP")
         self.assertTrue(fsdp["activation_checkpointing"])
         self.assertFalse(fsdp["sync_module_states"])
         self.assertFalse(fsdp["cpu_ram_efficient_loading"])
-        self.assertTrue(fsdp["use_orig_params"])
         self.assertEqual(fsdp["transformer_layer_cls_to_wrap"], ["Qwen4MoeTextDecoderLayer"])
+        for fsdp1_key in ("use_orig_params", "limit_all_gathers", "backward_prefetch"):
+            self.assertNotIn(fsdp1_key, fsdp)
 
-        ds = json.loads((CONFIGS_DIR / "ds_zero3_bf16.json").read_text(encoding="utf-8"))
-        self.assertTrue(ds["bf16"]["enabled"])
-        self.assertEqual(ds["zero_optimization"]["stage"], 3)
-        self.assertTrue(ds["zero_optimization"]["stage3_gather_16bit_weights_on_model_save"])
-        self.assertNotIn("offload_optimizer", ds["zero_optimization"])
-
-        ds_off = json.loads((CONFIGS_DIR / "ds_zero3_offload_bf16.json").read_text(encoding="utf-8"))
-        self.assertEqual(
-            ds_off["zero_optimization"]["offload_optimizer"],
-            {"device": "cpu", "pin_memory": True},
-        )
-        self.assertFalse(ds_off["zero_force_ds_cpu_optimizer"])
-        self.assertTrue(ds_off["zero_allow_untested_optimizer"])
-
-        ds_param_off = json.loads(
-            (CONFIGS_DIR / "ds_zero3_param_offload_bf16.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(
-            ds_param_off["zero_optimization"]["offload_param"],
-            {"device": "cpu", "pin_memory": True},
-        )
-        self.assertEqual(
-            ds_param_off["zero_optimization"]["offload_optimizer"],
-            {"device": "cpu", "pin_memory": True},
-        )
+        for removed_ds in (
+            "ds_zero3_bf16.json",
+            "ds_zero3_offload_bf16.json",
+            "ds_zero3_param_offload_bf16.json",
+        ):
+            self.assertFalse((CONFIGS_DIR / removed_ds).exists())
 
 
 class Qwen4EncodingAndAntiInjectionTest(unittest.TestCase):
@@ -386,20 +371,18 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
     def test_validate_arguments(self) -> None:
         args = self._make_args()
         trainer_mod.validate_arguments(args)
-        self.assertEqual(args.strategy, "fsdp")
         self.assertEqual(args.learning_rate, 5e-5)
         self.assertEqual(args.epochs, 2.0)
         self.assertEqual(args.loss_chunk_size, 512)
         self.assertEqual(args.ddp_timeout, 7500)
-        self.assertTrue(trainer_mod.resolve_ple_cpu_offload_flag(args))
-        self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(strategy="deepspeed")))
-        self.assertFalse(trainer_mod.resolve_ple_cpu_offload_flag(self._make_args(ple_cpu_offload=False)))
+        self.assertTrue(args.ple_cpu_offload)
+        self.assertEqual(args.experts_implementation, "grouped_mm")
 
         # Qwen3.8 GDN leftovers must not appear in Qwen4 LoRA candidate list
         self.assertNotIn("in_proj_qkvz", trainer_mod.DEFAULT_QWEN4_LORA_CANDIDATES)
         self.assertNotIn("in_proj_ba", trainer_mod.DEFAULT_QWEN4_LORA_CANDIDATES)
 
-        # Removed dead/constant flags must not exist on parser
+        # Removed dead/constant/redundant flags must not exist on parser
         parser = trainer_mod.build_arg_parser()
         for removed_flag in (
             "--quantization-bit",
@@ -407,22 +390,30 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
             "--prompt-encoding-mode",
             "--model-loader",
             "--npu-fast-delta-rule",
+            "--strategy",
+            "--deepspeed",
+            "--ds-offload",
+            "--ds-param-offload",
+            "--fsdp-offload",
+            "--fsdp-config",
+            "--device",
+            "--save-optimizer-state",
+            "--group-by-length",
+            "--ddp-backend",
+            "--target-modules",
+            "--include-qsa-indexer",
+            "--data",
+            "--data-sha256",
         ):
             self.assertNotIn(removed_flag, parser._option_string_actions)
 
-        # Invalid combinations must fail fast
-        with self.assertRaises(ValueError):
-            trainer_mod.validate_arguments(self._make_args(strategy="deepspeed", ple_cpu_offload=True))
-        with self.assertRaises(ValueError):
-            trainer_mod.validate_arguments(self._make_args(strategy="deepspeed", fsdp_offload=True))
-        with self.assertRaises(ValueError):
-            trainer_mod.validate_arguments(self._make_args(strategy="fsdp", ds_offload=True))
-        with self.assertRaises(ValueError):
-            trainer_mod.validate_arguments(self._make_args(strategy="fsdp", ds_param_offload=True))
+        # Invalid configurations must fail fast
         with self.assertRaises(ValueError):
             trainer_mod.validate_arguments(self._make_args(epochs=1.5, smoke_only=False))
         with self.assertRaises(ValueError):
             trainer_mod.validate_arguments(self._make_args(max_steps=2, smoke_only=False))
+        with self.assertRaises(ValueError):
+            trainer_mod.validate_arguments(self._make_args(loss_chunk_size=-1))
 
     def test_configure_local_triton_cache_isolates_ranks(self) -> None:
         saved = {
@@ -508,9 +499,6 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         kwargs = trainer_mod.build_training_arguments_kwargs(
             args,
             output_dir="/tmp/qwen4_out",
-            device_type="npu",
-            world_size=4,
-            ds_config_path=None,
             fsdp_config_dict=fsdp_cfg,
             ta_params=tf527_params,
         )
@@ -518,39 +506,30 @@ class Qwen4TrainerLogicTest(unittest.TestCase):
         self.assertNotIn("tf32", kwargs)
         self.assertEqual(kwargs["warmup_steps"], args.warmup_ratio)
         self.assertNotIn("warmup_ratio", kwargs)
-        self.assertNotIn("activation_checkpointing", kwargs)  # handled by FSDP config
+        self.assertNotIn("activation_checkpointing", kwargs)  # handled by FSDP2 config
         self.assertTrue(kwargs["bf16"])
-        self.assertEqual(kwargs["fsdp"], "full_shard auto_wrap")
+        self.assertTrue(kwargs["save_only_model"])
+        self.assertIs(kwargs["fsdp"], True)
+        self.assertEqual(kwargs["fsdp_config"]["version"], 2)
+        self.assertTrue(kwargs["fsdp_config"]["forward_prefetch"])
+        self.assertEqual(kwargs["fsdp_config"]["auto_wrap_policy"], "TRANSFORMER_BASED_WRAP")
         self.assertTrue(set(kwargs.keys()).issubset(tf527_params))
 
-        # DeepSpeed fallback (fsdp_handles_ckpt=False) should set activation_checkpointing + kwargs
-        ds_args = self._make_args(strategy="deepspeed", group_by_length=True)
-        ds_kwargs = trainer_mod.build_training_arguments_kwargs(
-            ds_args,
-            output_dir="/tmp/qwen4_ds",
-            device_type="npu",
-            world_size=4,
-            ds_config_path=CONFIGS_DIR / "ds_zero3_bf16.json",
-            fsdp_config_dict=None,
-            ta_params=tf527_params,
-        )
-        self.assertNotIn("save_safetensors", ds_kwargs)
-        self.assertTrue(ds_kwargs["activation_checkpointing"])
-        self.assertEqual(ds_kwargs["activation_checkpointing_kwargs"], {"use_reentrant": False})
-        self.assertEqual(ds_kwargs["train_sampling_strategy"], "group_by_length")
-        self.assertTrue(set(ds_kwargs.keys()).issubset(tf527_params))
-
-        # CUDA should enable tf32=True
-        cuda_kwargs = trainer_mod.build_training_arguments_kwargs(
+        # When FSDP activation_checkpointing is False, Trainer-level activation_checkpointing is set
+        no_ckpt_cfg = {**fsdp_cfg, "activation_checkpointing": False}
+        fallback_kwargs = trainer_mod.build_training_arguments_kwargs(
             args,
-            output_dir="/tmp/qwen4_cuda",
-            device_type="cuda",
-            world_size=4,
-            ds_config_path=None,
-            fsdp_config_dict=fsdp_cfg,
+            output_dir="/tmp/qwen4_nockpt",
+            fsdp_config_dict=no_ckpt_cfg,
             ta_params=tf527_params,
+            num_train_epochs_override=1.0,
+            data_seed_override=43,
         )
-        self.assertTrue(cuda_kwargs["tf32"])
+        self.assertTrue(fallback_kwargs["activation_checkpointing"])
+        self.assertEqual(fallback_kwargs["activation_checkpointing_kwargs"], {"use_reentrant": False})
+        self.assertEqual(fallback_kwargs["num_train_epochs"], 1.0)
+        self.assertEqual(fallback_kwargs["data_seed"], 43)
+        self.assertTrue(set(fallback_kwargs.keys()).issubset(tf527_params))
 
     def test_checkpoint_has_trainer_state_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -996,22 +975,31 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("-c") + 1], "80")
         self.assertEqual(argv[argv.index("-m") + 1], "480G")
         inner_cmd = argv[argv.index("--cmd") + 1]
-        self.assertIn("STRATEGY='fsdp'", inner_cmd)
         self.assertIn("PLE_CPU_OFFLOAD='1'", inner_cmd)
+        self.assertIn("EXPERTS_IMPL='grouped_mm'", inner_cmd)
         self.assertIn("LOSS_CHUNK_SIZE='512'", inner_cmd)
         self.assertIn("GRAD_ACCUM='2'", inner_cmd)
-        for removed_env in ("MODEL_LOADER=", "PROMPT_ENCODING_MODE=", "NPU_FAST_DELTA_RULE="):
+        for removed_env in (
+            "MODEL_LOADER=",
+            "PROMPT_ENCODING_MODE=",
+            "NPU_FAST_DELTA_RULE=",
+            "STRATEGY=",
+            "FSDP_OFFLOAD=",
+            "DS_OFFLOAD=",
+            "DS_PARAM_OFFLOAD=",
+        ):
             self.assertNotIn(removed_env, inner_cmd)
 
         run_text = (SCRIPTS_DIR / "run_qwen4_35b_npu.sh").read_text(encoding="utf-8")
         self.assertIn("TRITON_CACHE_DIR", run_text)
         self.assertIn("TRITON_HOME", run_text)
         self.assertIn("TORCHINDUCTOR_CACHE_DIR", run_text)
+        self.assertIn("OMP_NUM_THREADS", run_text)
 
     def test_submit_dry_run_variants_and_guards(self) -> None:
         submit = str(SCRIPTS_DIR / "submit_qwen4_35b_npu.sh")
 
-        # PLE CPU offload + eager experts + lora rank 32
+        # PLE CPU offload + eager experts fallback + lora rank 32
         proc_ple = subprocess.run(
             [
                 "bash",
@@ -1038,41 +1026,43 @@ class ShellAndDryRunTest(unittest.TestCase):
         self.assertIn("LORA_RANK='32'", ple_inner)
         self.assertIn("LORA_ALPHA='64'", ple_inner)
 
-        # 8-NPU scaling (1:20:120 -> -g 8 -c 160 -m 960G, grad_accum=1, DeepSpeed auto-disables PLE CPU offload)
+        # 8-NPU scaling (1:20:120 -> -g 8 -c 160 -m 960G, grad_accum=1, no PLE offload)
         proc_8 = subprocess.run(
-            ["bash", submit, "--npu-count", "8", "--strategy", "deepspeed", "--ds-offload", "--dry-run"],
+            ["bash", submit, "--npu-count", "8", "--no-ple-cpu-offload", "--dry-run"],
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(proc_8.returncode, 0, proc_8.stderr)
         self.assertIn("-g 8 -c 160 -m 960G", proc_8.stdout)
-        ds_inner = self._extract_vc_argv(proc_8.stdout)[-1]
-        self.assertIn("STRATEGY='deepspeed'", ds_inner)
-        self.assertIn("PLE_CPU_OFFLOAD='0'", ds_inner)
-        self.assertIn("DS_OFFLOAD='1'", ds_inner)
-        self.assertIn("GRAD_ACCUM='1'", ds_inner)
+        inner_8 = self._extract_vc_argv(proc_8.stdout)[-1]
+        self.assertIn("PLE_CPU_OFFLOAD='0'", inner_8)
+        self.assertIn("EXPERTS_IMPL='grouped_mm'", inner_8)
+        self.assertIn("GRAD_ACCUM='1'", inner_8)
 
-        # Explicit --no-ple-cpu-offload on FSDP
-        proc_no_ple = subprocess.run(
-            ["bash", submit, "--no-ple-cpu-offload", "--dry-run"],
+        # Entities throughput option: batch-size=2, grad-accum=1 (keeps effective batch=8)
+        proc_bs2 = subprocess.run(
+            ["bash", submit, "--stage", "entities", "--batch-size", "2", "--grad-accum", "1", "--dry-run"],
             capture_output=True,
             text=True,
             check=False,
         )
-        self.assertEqual(proc_no_ple.returncode, 0, proc_no_ple.stderr)
-        no_ple_inner = self._extract_vc_argv(proc_no_ple.stdout)[-1]
-        self.assertIn("PLE_CPU_OFFLOAD='0'", no_ple_inner)
+        self.assertEqual(proc_bs2.returncode, 0, proc_bs2.stderr)
+        bs2_inner = self._extract_vc_argv(proc_bs2.stdout)[-1]
+        self.assertIn("STAGE='entities'", bs2_inner)
+        self.assertIn("BATCH_SIZE='2'", bs2_inner)
+        self.assertIn("GRAD_ACCUM='1'", bs2_inner)
 
-        # Invalid combination: --strategy deepspeed --ple-cpu-offload must fail fast
-        proc_bad = subprocess.run(
-            ["bash", submit, "--strategy", "deepspeed", "--ple-cpu-offload", "--dry-run"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertNotEqual(proc_bad.returncode, 0)
-        self.assertIn("--ple-cpu-offload requires --strategy fsdp", proc_bad.stderr)
+        # Removed DeepSpeed / strategy flags must be rejected cleanly
+        for bad_flag in ("--strategy", "--ds-offload", "--ds-param-offload", "--fsdp-offload"):
+            proc_bad = subprocess.run(
+                ["bash", submit, bad_flag, "--dry-run"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_bad.returncode, 0)
+            self.assertIn("Unknown argument", proc_bad.stderr)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 {
-  "backward_prefetch": "backward_pre",
-  "forward_prefetch": false,
-  "limit_all_gathers": true,
-  "use_orig_params": true,
+  "version": 2,
+  "reshard_after_forward": true,
+  "forward_prefetch": true,
+  "auto_wrap_policy": "TRANSFORMER_BASED_WRAP",
   "activation_checkpointing": true,
   "sync_module_states": false,
   "cpu_ram_efficient_loading": false,

@@ -9,18 +9,17 @@
 #   # 2. 快速预检（环境、Qwen4Moe 类与 decoder layer 名、grouped_mm 探测、防注入模板一致性与全量长度审计）
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --preflight-only
 #
-#   # 3. 4 卡冒烟测试（默认 FSDP2 FULL_SHARD BF16 + Layer-2 PLE CPU 卸载 + loss_chunk_size=512）
+#   # 3. 4 卡冒烟测试（默认 FSDP2 + forward_prefetch + Layer-2 PLE CPU 卸载 + grouped_mm + loss_chunk_size=512）
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --smoke-only --skip-preflight
 #
 #   # 4. 分开并行提交 entities 与 relations 两个独立 4 卡作业
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage entities --skip-preflight --skip-smoke
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage relations --skip-preflight --skip-smoke
 #
-#   # 5. 备选策略与扩容（8 卡免 PLE 卸载 / FSDP CPU offload / DeepSpeed ZeRO-3 / eager 算子兜底）
+#   # 5. 扩容或算子兜底（8 卡免 PLE 卸载 / eager MoE 兜底 / entities bs=2 ga=1 加速）
+#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --stage entities --batch-size 2 --grad-accum 1 --skip-preflight --skip-smoke
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --npu-count 8 --no-ple-cpu-offload --stage relations --skip-smoke
 #   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --experts-impl eager
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --fsdp-offload
-#   bash experiments/qwen4_35b_schema1115_two_stage/scripts/submit_qwen4_35b_npu.sh --strategy deepspeed --ds-offload
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,11 +40,7 @@ MEM_LIMIT="${MEM_LIMIT:-}"
 BASE_MODEL="${BASE_MODEL:-/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen4-35B-A3B}"
 DATA_DIR="${DATA_DIR:-data/schema1115_two_stage/merged_with_gpt62_1000}"
 STAGE="${STAGE:-both}"
-STRATEGY="${STRATEGY:-fsdp}"
-FSDP_OFFLOAD="${FSDP_OFFLOAD:-0}"
-PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-auto}"
-DS_OFFLOAD="${DS_OFFLOAD:-0}"
-DS_PARAM_OFFLOAD="${DS_PARAM_OFFLOAD:-0}"
+PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-1}"
 LR="${LR:-5e-5}"
 EPOCHS="${EPOCHS:-2}"
 LORA_RANK="${LORA_RANK:-16}"
@@ -55,7 +50,7 @@ GRAD_ACCUM="${GRAD_ACCUM:-}"
 MAX_LENGTH="${MAX_LENGTH:-5600}"
 LOSS_CHUNK_SIZE="${LOSS_CHUNK_SIZE:-512}"
 ATTN_IMPL="${ATTN_IMPL:-auto}"
-EXPERTS_IMPL="${EXPERTS_IMPL:-auto}"
+EXPERTS_IMPL="${EXPERTS_IMPL:-grouped_mm}"
 SMOKE_ONLY="${SMOKE_ONLY:-0}"
 SKIP_SMOKE="${SKIP_SMOKE:-0}"
 PREFLIGHT_ONLY="${PREFLIGHT_ONLY:-0}"
@@ -91,28 +86,12 @@ while [[ $# -gt 0 ]]; do
             RESUME=1
             shift
             ;;
-        --strategy)
-            STRATEGY="${2:?missing value for $1}"
-            shift 2
-            ;;
-        --fsdp-offload)
-            FSDP_OFFLOAD=1
-            shift
-            ;;
         --ple-cpu-offload)
             PLE_CPU_OFFLOAD=1
             shift
             ;;
         --no-ple-cpu-offload)
             PLE_CPU_OFFLOAD=0
-            shift
-            ;;
-        --ds-offload)
-            DS_OFFLOAD=1
-            shift
-            ;;
-        --ds-param-offload)
-            DS_PARAM_OFFLOAD=1
             shift
             ;;
         --npu-count)
@@ -184,7 +163,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -n '2,23p' "${BASH_SOURCE[0]}"
+            sed -n '2,22p' "${BASH_SOURCE[0]}"
             exit 0
             ;;
         *)
@@ -201,35 +180,6 @@ case "${STAGE}" in
         exit 1
         ;;
 esac
-
-case "${STRATEGY}" in
-    fsdp|deepspeed) ;;
-    *)
-        echo "ERROR: invalid --strategy '${STRATEGY}' (expected fsdp|deepspeed)" >&2
-        exit 1
-        ;;
-esac
-
-if [[ "${PLE_CPU_OFFLOAD}" == "auto" ]]; then
-    if [[ "${STRATEGY}" == "fsdp" ]]; then
-        PLE_CPU_OFFLOAD=1
-    else
-        PLE_CPU_OFFLOAD=0
-    fi
-fi
-
-if [[ "${STRATEGY}" == "deepspeed" && "${PLE_CPU_OFFLOAD}" == "1" ]]; then
-    echo "ERROR: --ple-cpu-offload requires --strategy fsdp" >&2
-    exit 1
-fi
-if [[ "${STRATEGY}" == "deepspeed" && "${FSDP_OFFLOAD}" == "1" ]]; then
-    echo "ERROR: --fsdp-offload cannot be combined with --strategy deepspeed" >&2
-    exit 1
-fi
-if [[ "${STRATEGY}" == "fsdp" && ( "${DS_OFFLOAD}" == "1" || "${DS_PARAM_OFFLOAD}" == "1" ) ]]; then
-    echo "ERROR: --ds-offload / --ds-param-offload cannot be combined with --strategy fsdp" >&2
-    exit 1
-fi
 
 if ! [[ "${NPU_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
     echo "ERROR: --npu-count must be a positive integer, got '${NPU_COUNT}'" >&2
@@ -279,7 +229,7 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 LOG_PATTERN="${LOG_DIR}/qwen4_35b_${STAGE}${MODE_TAG}${TAG}_${STAMP}.JOB.log"
 LOG_ACTUAL="${LOG_DIR}/qwen4_35b_${STAGE}${MODE_TAG}${TAG}_${STAMP}.1.log"
 
-INNER_ENV="STAGE='${STAGE}' STRATEGY='${STRATEGY}' FSDP_OFFLOAD='${FSDP_OFFLOAD}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DS_OFFLOAD='${DS_OFFLOAD}' DS_PARAM_OFFLOAD='${DS_PARAM_OFFLOAD}' NPU_COUNT='${NPU_COUNT}' LR='${LR}' EPOCHS='${EPOCHS}' LORA_RANK='${LORA_RANK}' LORA_ALPHA='${LORA_ALPHA}' BATCH_SIZE='${BATCH_SIZE}' GRAD_ACCUM='${GRAD_ACCUM}' MAX_LENGTH='${MAX_LENGTH}' LOSS_CHUNK_SIZE='${LOSS_CHUNK_SIZE}' ATTN_IMPL='${ATTN_IMPL}' EXPERTS_IMPL='${EXPERTS_IMPL}' SMOKE_ONLY='${SMOKE_ONLY}' SKIP_SMOKE='${SKIP_SMOKE}' PREFLIGHT_ONLY='${PREFLIGHT_ONLY}' SKIP_PREFLIGHT='${SKIP_PREFLIGHT}' RESUME='${RESUME}' BASE_MODEL='${BASE_MODEL}' DATA_DIR='${DATA_DIR}' RUN_SUFFIX='${CLEAN_SUFFIX}'"
+INNER_ENV="STAGE='${STAGE}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' NPU_COUNT='${NPU_COUNT}' LR='${LR}' EPOCHS='${EPOCHS}' LORA_RANK='${LORA_RANK}' LORA_ALPHA='${LORA_ALPHA}' BATCH_SIZE='${BATCH_SIZE}' GRAD_ACCUM='${GRAD_ACCUM}' MAX_LENGTH='${MAX_LENGTH}' LOSS_CHUNK_SIZE='${LOSS_CHUNK_SIZE}' ATTN_IMPL='${ATTN_IMPL}' EXPERTS_IMPL='${EXPERTS_IMPL}' SMOKE_ONLY='${SMOKE_ONLY}' SKIP_SMOKE='${SKIP_SMOKE}' PREFLIGHT_ONLY='${PREFLIGHT_ONLY}' SKIP_PREFLIGHT='${SKIP_PREFLIGHT}' RESUME='${RESUME}' BASE_MODEL='${BASE_MODEL}' DATA_DIR='${DATA_DIR}' RUN_SUFFIX='${CLEAN_SUFFIX}'"
 if [[ -n "${OUTPUT_ROOT}" ]]; then
     INNER_ENV="${INNER_ENV} OUTPUT_ROOT='${OUTPUT_ROOT}'"
 fi
@@ -301,7 +251,7 @@ echo "QUEUE           : ${QUEUE}"
 echo "IMAGE           : ${IMAGE_FULL}"
 echo "RESOURCES       : NPU=${NPU_COUNT}, CPU=${CPU_COUNT}, MEM=${MEM_LIMIT} (SJTU 1:20:120)"
 echo "STAGE           : ${STAGE}"
-echo "STRATEGY        : ${STRATEGY} (fsdp_offload=${FSDP_OFFLOAD}, ple_cpu_offload=${PLE_CPU_OFFLOAD}, ds_offload=${DS_OFFLOAD}, ds_param_offload=${DS_PARAM_OFFLOAD})"
+echo "STRATEGY        : fsdp2 (forward_prefetch=true, ple_cpu_offload=${PLE_CPU_OFFLOAD})"
 echo "HYPERPARAMS     : lr=${LR}, epochs=${EPOCHS}, lora=r${LORA_RANK}/a${LORA_ALPHA}, bs=${BATCH_SIZE}, ga=${GRAD_ACCUM}, eff_batch=${EFFECTIVE_BATCH}, max_len=${MAX_LENGTH}"
 echo "RUNTIME OPTIONS : loss_chunk_size=${LOSS_CHUNK_SIZE}, attn=${ATTN_IMPL}, experts=${EXPERTS_IMPL}"
 echo "FLAGS           : preflight_only=${PREFLIGHT_ONLY} skip_preflight=${SKIP_PREFLIGHT} smoke_only=${SMOKE_ONLY} skip_smoke=${SKIP_SMOKE} resume=${RESUME}"

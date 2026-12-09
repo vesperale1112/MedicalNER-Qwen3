@@ -121,7 +121,6 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
         "qwen4_moe_decoder_layer_classes": [],
         "grouped_mm_probe": None,
         "npu": {"available": False, "device_count": 0, "devices": []},
-        "cuda": {"available": False, "device_count": 0},
     }
 
     try:
@@ -179,17 +178,8 @@ def _check_environment(*, skip_npu_op_probes: bool = False) -> dict[str, Any]:
             report["npu"] = {"available": True, "device_count": count, "devices": devices}
             probe_device = "npu:0"
 
-        if hasattr(torch, "cuda") and torch.cuda.is_available():
-            report["cuda"] = {
-                "available": True,
-                "device_count": int(torch.cuda.device_count()),
-            }
-            if probe_device is None:
-                probe_device = "cuda:0"
-
         if probe_device is not None and not skip_npu_op_probes:
-            if probe_device.startswith("npu"):
-                torch.npu.set_device(0)
+            torch.npu.set_device(0)
             report["grouped_mm_probe"] = _probe_grouped_mm(torch, probe_device)
     except Exception as exc:
         report["torch_import_error"] = f"{type(exc).__name__}: {exc}"
