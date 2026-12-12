@@ -523,5 +523,577 @@ class NpuGeneratorTests(unittest.TestCase):
             self.assertIn("GPT-6.1-sol", md_text)
 
 
+class MultiModelProfileAndProtocolTests(unittest.TestCase):
+    def test_profile_registry_and_output_stems(self):
+        import model_profiles as mp
+
+        q3 = mp.get_profile("qwen3-8b")
+        q38 = mp.get_profile("qwen38")
+        q4 = mp.get_profile("qwen4-35b-a3b")
+        self.assertEqual(q3.image_tag, "v2.0")
+        self.assertEqual(q3.npu_count, 1)
+        self.assertEqual(q3.lora_output_stem, "kg40_medicalner_lora")
+
+        self.assertEqual(q38.name, "qwen38-27b")
+        self.assertEqual(q38.image_tag, "v3.0")
+        self.assertEqual(q38.npu_count, 2)
+        self.assertEqual(q38.short_chars, 3200)
+        self.assertEqual(q38.window_overlap, 600)
+        self.assertTrue(q38.npu_fast_delta_rule)
+        self.assertEqual(q38.output_stem("lora"), "kg40_qwen38_27b_two_stage_lora")
+        self.assertEqual(q38.output_stem("base"), "kg40_qwen38_27b_base")
+
+        self.assertEqual(q4.name, "qwen4-35b")
+        self.assertEqual(q4.image_tag, "v4.0")
+        self.assertEqual(q4.npu_count, 2)
+        self.assertEqual(q4.short_chars, 3200)
+        self.assertEqual(q4.window_overlap, 600)
+        self.assertTrue(q4.trust_remote_code)
+        self.assertTrue(q4.ple_cpu_offload)
+        self.assertTrue(q4.use_qwen4_encoding)
+        self.assertEqual(q4.experts_implementation, "grouped_mm")
+        self.assertEqual(q4.output_stem("lora"), "kg40_qwen4_35b_two_stage_lora")
+        self.assertEqual(q4.output_stem("base"), "kg40_qwen4_35b_base")
+
+    def test_schema1115_prompt_style_matches_pilot_and_loads_18_types(self):
+        s1115 = sp.load_schema("schema1115")
+        self.assertEqual(len(s1115.entity_labels), 18)
+        self.assertIn("Prognosis", s1115.entity_labels)
+
+        v310 = sp.load_schema("v3.1.0")
+        proto = sp.SchemaSemanticProtocol(v310, prompt_style="schema1115")
+        ent_prompt = proto.build_entity_prompt("Lithium treats bipolar disorder.", {"source_type": "free_text"})
+        self.assertIn("Schema: medical-kg-extraction-v3.1.0; authority source SHA256:", ent_prompt)
+        self.assertIn("For research_article input, clinical entity names must come from the Abstract", ent_prompt)
+        self.assertNotIn("Prognosis", ent_prompt)
+
+        # Verify byte-exact parity with pilot_protocol.py
+        pilot_dir = ROOT / "benchmarks" / "kg40_qwen38_27b_pilot"
+        if str(pilot_dir) not in sys.path:
+            sys.path.insert(0, str(pilot_dir))
+        import pilot_protocol as pp
+
+        pilot_proto = pp.PilotSemanticProtocol(pp.load_pilot_schema("v3.1.0"))
+        self.assertEqual(
+            ent_prompt,
+            pilot_proto.build_entity_prompt("Lithium treats bipolar disorder.", {"source_type": "free_text"}),
+        )
+        ents = [
+            {"id": "e1", "label": "Medication", "name": "Lithium"},
+            {"id": "e2", "label": "Disease", "name": "bipolar disorder"},
+        ]
+        self.assertEqual(
+            proto.build_relation_prompt("Lithium treats bipolar disorder.", ents, {"source_type": "free_text"}, "canonical"),
+            pilot_proto.build_relation_prompt("Lithium treats bipolar disorder.", ents, {"source_type": "free_text"}, "canonical"),
+        )
+
+    def test_base_stage1_and_stage2_sanitization_and_fault_tolerance(self):
+        proto = sp.SchemaSemanticProtocol(sp.load_schema("v3.1.0"), prompt_style="schema1115")
+        text = "Esketamine nasal spray treats treatment-resistant depression (TRD) and may cause nausea."
+        raw_ent = (
+            "<think>silent reasoning should be stripped</think>\n"
+            "```tsv\n"
+            "ENTITY RECORDS:\n"
+            "full_type\tsource_mention\tfull_name\n"
+            "\n"
+            "Medication\tEsketamine nasal spray\tEsketamine nasal spray\n"
+            "Disease\ttreatment-resistant depression (TRD)\ttreatment-resistant depression (TRD)\n"
+            "Prognosis\tremission\tremission\n"
+            "Some trailing prose line.\n"
+            "```\n"
+        )
+        ent_parsed = proto.parse_entities(
+            text, raw_ent, {"source_type": "free_text"},
+            drop_invalid_records=True, sanitize_base_output=True,
+        )
+        self.assertTrue(ent_parsed["valid"])
+        self.assertEqual(len(ent_parsed["filtered_entities"]), 2)
+        self.assertEqual(ent_parsed["dropped_record_count"], 2)  # Prognosis + trailing prose
+        san_ent = ent_parsed["base_output_sanitization"]
+        self.assertEqual(san_ent["think_blocks_stripped"], 1)
+        self.assertEqual(san_ent["fences_stripped"], 2)
+        self.assertEqual(san_ent["header_lines_removed"], 1)
+        self.assertEqual(san_ent["prefix_lines_removed"], 1)
+
+        raw_rel = (
+            "```tsv\n"
+            "RELATION RECORDS:\n"
+            "source_type\tsource_name\trelation_label\ttarget_type\ttarget_name\tevidence_text\n"
+            "Medication\tEsketamine nasal spray\ttherapeutically_indicated_for\tDisease\ttreatment-resistant depression (TRD)\t"
+            "Esketamine nasal spray treats treatment-resistant depression (TRD)\n"
+            "NONE\n"
+            "```\n"
+        )
+        rel_parsed = proto.parse_relations(
+            text, ent_parsed["filtered_entities"], raw_rel, {"source_type": "free_text"},
+            drop_invalid_records=True, sanitize_base_output=True,
+        )
+        self.assertTrue(rel_parsed["valid"])
+        self.assertEqual(len(rel_parsed["filtered_relations"]), 1)
+        self.assertEqual(rel_parsed["base_output_sanitization"]["none_lines_removed"], 1)
+
+    def test_base_mode_preserves_stage1_entities_on_stage2_failure_while_lora_is_strict(self):
+        proto = sp.SchemaSemanticProtocol(sp.load_schema("v3.1.0"), prompt_style="schema1115")
+        text = "Cariprazine treats bipolar I disorder."
+
+        class DualModeMock:
+            batch_size = 2
+            receipts = {"entities": {"variant": "short_source_complete_windows"}}
+
+            def __init__(self):
+                self.prompts_seen = []
+
+            def generate_many(self, prompts, stage, *, deadline=None, use_adapter=True):
+                for p in prompts:
+                    self.prompts_seen.append((stage, use_adapter, p))
+                if stage == "entities":
+                    return [{
+                        "completion_text": "Medication\tCariprazine\tCariprazine\nDisease\tbipolar I disorder\tbipolar I disorder\n",
+                        "trace": {"complete": True, "eos_observed": True, "budget_exhausted": False, "deadline_exhausted": False},
+                    } for _ in prompts]
+                return [{
+                    "completion_text": "truncated",
+                    "trace": {"complete": False, "eos_observed": False, "budget_exhausted": True, "deadline_exhausted": False, "error": "missing_eos"},
+                } for _ in prompts]
+
+        gen = DualModeMock()
+        doc_base = sp.run_document_with_schema(
+            text, {"source_type": "free_text"}, gen, proto,
+            short_chars=3200, window_overlap=600, adapter_mode="base",
+        )
+        self.assertTrue(doc_base["trace"]["entity_complete"])
+        self.assertEqual(doc_base["trace"]["relation_status"], "failed")
+        self.assertTrue(doc_base["trace"]["document_status_complete"])
+        self.assertEqual(len(doc_base["filtered_graph"]["entities"]), 2)
+
+        doc_lora = sp.run_document_with_schema(
+            text, {"source_type": "free_text"}, gen, proto,
+            short_chars=3200, window_overlap=600, adapter_mode="lora",
+        )
+        self.assertFalse(doc_lora["trace"]["document_status_complete"])
+
+        # Exact prompt identity between base and lora!
+        base_ent_prompt = [p for st, ua, p in gen.prompts_seen if st == "entities" and not ua][0]
+        lora_ent_prompt = [p for st, ua, p in gen.prompts_seen if st == "entities" and ua][0]
+        base_rel_prompt = [p for st, ua, p in gen.prompts_seen if st == "relations" and not ua][0]
+        lora_rel_prompt = [p for st, ua, p in gen.prompts_seen if st == "relations" and ua][0]
+        self.assertEqual(base_ent_prompt, lora_ent_prompt)
+        self.assertEqual(base_rel_prompt, lora_rel_prompt)
+
+
+class DualModeAndArchitectureTests(unittest.TestCase):
+    def test_adapter_fingerprint_matches_both_qwen38_and_qwen4_trainers(self):
+        q38_scripts = ROOT / "experiments" / "qwen38_27b_schema1115_two_stage" / "scripts"
+        q4_scripts = ROOT / "experiments" / "qwen4_35b_schema1115_two_stage" / "scripts"
+        for d in (q38_scripts, q4_scripts):
+            if str(d) not in sys.path:
+                sys.path.insert(0, str(d))
+        import train_qwen38_npu
+        import train_qwen4_npu
+
+        class FakeParam:
+            def __init__(self, shape, raw_bytes):
+                self.shape = shape
+                self._bytes = raw_bytes
+            def detach(self): return self
+            def float(self): return self
+            def cpu(self): return self
+            def contiguous(self): return self
+            def numpy(self): return self
+            def tobytes(self): return self._bytes
+
+        sd = {
+            "base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight": FakeParam((4, 8), b"\x01\x02" * 16),
+            "base_model.model.model.layers.0.self_attn.q_proj.lora_B.weight": FakeParam((8, 4), b"\x03\x04" * 16),
+        }
+        fp_q38 = train_qwen38_npu.state_dict_adapter_fingerprint(sd)
+        fp_q4 = train_qwen4_npu.state_dict_adapter_fingerprint(sd)
+
+        class FakeModel:
+            def named_parameters(self):
+                return [
+                    ("base_model.model.model.layers.0.self_attn.q_proj.lora_A.entities.weight", FakeParam((4, 8), b"\x01\x02" * 16)),
+                    ("base_model.model.model.layers.0.self_attn.q_proj.lora_B.entities.weight", FakeParam((8, 4), b"\x03\x04" * 16)),
+                ]
+
+        fp_infer = npu_generator.adapter_fingerprint(FakeModel(), "entities")
+        self.assertEqual(fp_infer, fp_q38)
+        self.assertEqual(fp_infer, fp_q4)
+
+    def test_qwen4_load_ple_offload_balanced_dispatch_direct_encoding_and_disable_adapter(self):
+        from contextlib import contextmanager
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_dir = root / "Qwen4-35B-A3B"
+            base_dir.mkdir()
+            (base_dir / "config.json").write_text('{"model_type": "qwen4_moe"}', encoding="utf-8")
+
+            for stage, name, variant in (
+                ("entities", "ent", "short_source_complete_windows"),
+                ("relations", "rel", "short_canonical"),
+            ):
+                d = root / name
+                d.mkdir()
+                (d / "adapter_config.json").write_text('{"r": 16}', encoding="utf-8")
+                (d / "adapter_model.safetensors").write_bytes(b"qwen4-" + stage.encode())
+                files_sha = npu_generator.adapter_files_digest(d)
+                (d / "training_manifest.json").write_text(json.dumps({
+                    "contract": "semantic-text-v1",
+                    "stage": stage,
+                    "variant": variant,
+                    "completed": True,
+                    "smoke_only": False,
+                    "adapter_files_sha256": files_sha,
+                    "adapter_final_sha256": ("1" if stage == "entities" else "2") * 64,
+                }), encoding="utf-8")
+
+            events = []
+            model_load_kwargs = {}
+            tok_load_kwargs = {}
+
+            class FakeTensor:
+                def __init__(self, rows):
+                    self.rows = [list(r) for r in rows]
+                    self.shape = (len(self.rows), len(self.rows[0]) if self.rows else 0)
+                def __len__(self): return len(self.rows)
+                def to(self, dev):
+                    self.dev = dev
+                    return self
+                def __getitem__(self, key):
+                    row_sel, col_sel = key
+                    return FakeTensor([r[col_sel] for r in self.rows[row_sel]])
+                def tolist(self): return [list(r) for r in self.rows]
+
+            class FakeQwen4Tokenizer:
+                eos_token = "<|im_end|>"
+                eos_token_id = 248046
+                pad_token = "<|endoftext|>"
+                pad_token_id = 248044
+                padding_side = "right"
+                def apply_chat_template(self, messages, **kwargs):
+                    assert kwargs["enable_thinking"] is False
+                    text = messages[0]["content"] + "</think>\n\n"
+                    if kwargs.get("tokenize"):
+                        return [ord(c) for c in text]
+                    return text
+                def encode(self, text, **kwargs):
+                    return [ord(c) for c in text]
+                def decode(self, ids, **kwargs):
+                    return "".join(chr(i) for i in ids)
+
+            class FakeQwen4Model:
+                config = SimpleNamespace(
+                    use_cache=False,
+                    pad_token_id=None,
+                    text_config=SimpleNamespace(max_position_embeddings=262144, use_cache=False, pad_token_id=None),
+                )
+                hf_device_map = {"model.embed_tokens": 0, "model.layers.0": 0, "model.layers.20": 1}
+                def __init__(self):
+                    self.active = None
+                    self.disabled = False
+                def get_input_embeddings(self):
+                    return SimpleNamespace(weight=SimpleNamespace(device="npu:0"))
+                def named_modules(self): return []
+                def named_parameters(self):
+                    return [("model.lora_A.entities.weight", SimpleNamespace())]
+                def parameters(self): return []
+                def buffers(self): return []
+                def load_adapter(self, path, adapter_name, **kwargs):
+                    events.append(("load_adapter", adapter_name))
+                def set_adapter(self, name):
+                    self.active = name
+                    events.append(("set_adapter", name))
+                @contextmanager
+                def disable_adapter(self):
+                    self.disabled = True
+                    events.append(("disable_adapter_enter", None))
+                    try:
+                        yield
+                    finally:
+                        self.disabled = False
+                        events.append(("disable_adapter_exit", None))
+                def eval(self):
+                    events.append(("eval", None))
+                    return self
+                def generate(self, input_ids, attention_mask=None, **kwargs):
+                    events.append(("generate", self.disabled, self.active, input_ids.shape))
+                    # Verify left padding used pad_token_id=248044 and eos_token_id=248046
+                    assert kwargs["generation_config"].eos_token_id == 248046
+                    assert kwargs["generation_config"].pad_token_id == 248044
+                    return FakeTensor([row + [66, 248046] for row in input_ids.rows])
+
+            fake_model = FakeQwen4Model()
+            fake_torch = SimpleNamespace(
+                __version__="2.10.0",
+                bfloat16="bf16",
+                long="int64",
+                tensor=lambda rows, dtype=None: FakeTensor(rows),
+                inference_mode=nullcontext,
+                isfinite=lambda p: SimpleNamespace(all=lambda: SimpleNamespace(item=lambda: True)),
+                cuda=SimpleNamespace(is_available=lambda: False),
+                npu=SimpleNamespace(
+                    is_available=lambda: True,
+                    is_bf16_supported=lambda: True,
+                    device_count=lambda: 2,
+                    set_device=lambda idx: None,
+                    mem_get_info=lambda idx: (int(60.5 * 1024**3), int(64 * 1024**3)),
+                    empty_cache=lambda: None,
+                ),
+            )
+            class FakeGenCfg:
+                def __init__(self, **kw): self.__dict__.update(kw)
+
+            def fake_from_pretrained_model(path, **kw):
+                model_load_kwargs.update(kw)
+                return fake_model
+
+            def fake_from_pretrained_tok(path, **kw):
+                tok_load_kwargs.update(kw)
+                return FakeQwen4Tokenizer()
+
+            fake_transformers = SimpleNamespace(
+                __version__="5.27.0",
+                AutoTokenizer=SimpleNamespace(from_pretrained=fake_from_pretrained_tok),
+                AutoModelForCausalLM=SimpleNamespace(from_pretrained=fake_from_pretrained_model),
+                GenerationConfig=FakeGenCfg,
+                StoppingCriteria=object,
+                StoppingCriteriaList=list,
+            )
+            fake_peft = SimpleNamespace(
+                LoraConfig=object,
+                PeftModel=SimpleNamespace(from_pretrained=lambda *a, **k: (events.append(("peft_first", k.get("adapter_name"))), fake_model)[1]),
+            )
+            fake_npu_fa = SimpleNamespace(
+                verify_and_patch_npu_sdpa=lambda **kw: {
+                    "recommended_attn_implementation": "sdpa",
+                    "patched": False,
+                    "bool_mask_mode": "native",
+                    "gqa_mode": "native",
+                }
+            )
+
+            q4_scripts = ROOT / "experiments" / "qwen4_35b_schema1115_two_stage" / "scripts"
+            if str(q4_scripts) not in sys.path:
+                sys.path.insert(0, str(q4_scripts))
+            import train_qwen4_npu
+
+            with patch.dict(sys.modules, {
+                "torch": fake_torch,
+                "torch_npu": SimpleNamespace(__version__="2.10.0.post4"),
+                "peft": fake_peft,
+                "transformers": fake_transformers,
+                "npu_flash_attn": fake_npu_fa,
+            }), patch.object(
+                train_qwen4_npu, "offload_ple_embedding_to_cpu",
+                return_value={"offloaded": True, "offloaded_gb": 38.15, "sample_modules": ["model.layers.2.ple"]},
+            ), patch.object(
+                npu_generator, "_dispatch_model_balanced",
+                return_value=(fake_model, {"backbone_param_gb": 65.3, "balanced_max_memory": {0: "35GiB", 1: "35GiB"}}),
+            ), patch.object(
+                npu_generator, "adapter_fingerprint",
+                side_effect=lambda m, st: ("1" if st == "entities" else "2") * 64,
+            ):
+                gen = npu_generator.SemanticModelGenerator(
+                    base_dir, root / "ent", root / "rel",
+                    model_profile="qwen4-35b", max_input_tokens=100, max_new_tokens=4, batch_size=2, device="npu",
+                )
+                self.assertTrue(tok_load_kwargs["trust_remote_code"])
+                self.assertTrue(model_load_kwargs["trust_remote_code"])
+                self.assertEqual(model_load_kwargs["experts_implementation"], "grouped_mm")
+                self.assertEqual(model_load_kwargs["dtype"], "bf16")
+                self.assertTrue(gen.use_qwen4_encoding)
+                self.assertTrue(gen.is_sharded)
+                self.assertEqual(gen.ple_offload_report["offloaded_gb"], 38.15)
+                self.assertTrue(fake_model.config.use_cache)
+
+                # LoRA generation
+                out_lora = gen.generate_many(["short", "longer prompt"], "entities", use_adapter=True)
+                self.assertTrue(all(o["trace"]["complete"] for o in out_lora))
+                self.assertEqual(out_lora[0]["trace"]["adapter_mode"], "lora:entities")
+
+                # Base generation via disable_adapter() on same loaded model
+                out_base = gen.generate_many(["short"], "entities", use_adapter=False)
+                self.assertTrue(out_base[0]["trace"]["complete"])
+                self.assertEqual(out_base[0]["trace"]["adapter_mode"], "base:no_adapter")
+                self.assertIn(("disable_adapter_enter", None), events)
+                self.assertIn(("disable_adapter_exit", None), events)
+
+    def test_serial_both_mode_loads_model_once_and_runs_lora_then_base_with_same_prompts(self):
+        data = {
+            "format": FORMAT,
+            "dataset_id": "test-both",
+            "kind": "pilot",
+            "tasks": ["graph"],
+            "records": [
+                {"id": "d1", "text": "Lithium treats bipolar disorder.", "graph": {"entities": [], "relations": []}},
+                {"id": "d2", "text": "Esketamine treats depression.", "graph": {"entities": [], "relations": []}},
+            ],
+        }
+
+        class SharedMockGen:
+            batch_size = 2
+            device_info = {"device": "npu", "device_count": 2, "profile": "qwen4-35b"}
+            sdpa_verification = {"recommended_attn_implementation": "sdpa", "patched": False}
+            ple_offload_report = {"offloaded": True, "offloaded_gb": 38.15}
+            receipts = {"entities": {"variant": "short_source_complete_windows"}, "relations": {"variant": "short_canonical"}}
+            weight_verification = {"entities": {"device_sha256": "1" * 64}, "relations": {"device_sha256": "2" * 64}}
+
+            def __init__(self):
+                self.calls = []
+                self.cache_clears = 0
+
+            def clear_cache(self):
+                self.cache_clears += 1
+
+            def generate_many(self, prompts, stage, *, deadline=None, use_adapter=True):
+                self.calls.append((stage, use_adapter, list(prompts)))
+                out = []
+                for p in prompts:
+                    if stage == "entities":
+                        if "Lithium" in p:
+                            txt = "Medication\tLithium\tLithium\nDisease\tbipolar disorder\tbipolar disorder\n"
+                        else:
+                            txt = "Medication\tEsketamine\tEsketamine\nDisease\tdepression\tdepression\n"
+                        if not use_adapter:
+                            txt = "```tsv\n" + txt + "```\n"
+                    else:
+                        if "Lithium" in p:
+                            txt = "Medication\tLithium\ttherapeutically_indicated_for\tDisease\tbipolar disorder\tLithium treats bipolar disorder.\n"
+                        else:
+                            txt = "Medication\tEsketamine\ttherapeutically_indicated_for\tDisease\tdepression\tEsketamine treats depression.\n"
+                    out.append({
+                        "completion_text": txt,
+                        "trace": {"complete": True, "eos_observed": True, "budget_exhausted": False, "deadline_exhausted": False},
+                    })
+                return out
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            lora_out = tmp_dir / "kg40_qwen4_35b_two_stage_lora.json"
+            base_out = tmp_dir / "kg40_qwen4_35b_base.json"
+            args = inference.build_arg_parser().parse_args([
+                "--profile", "qwen4-35b",
+                "--mode", "both",
+                "--lora-output", str(lora_out),
+                "--base-output", str(base_out),
+                "--resume",
+            ])
+            inference.apply_profile_defaults(args)
+
+            loads = []
+            shared = SharedMockGen()
+            results = inference.run_multi_mode_benchmark(
+                data, args, generator_factory=lambda a: (loads.append(a.profile), shared)[1]
+            )
+            self.assertEqual(loads, ["qwen4-35b"])  # Model loaded ONCE for both LoRA and Base!
+            self.assertEqual(shared.cache_clears, 2)
+            self.assertEqual(results["lora"]["adapter_mode"], "lora")
+            self.assertEqual(results["base"]["adapter_mode"], "base")
+            self.assertEqual(results["lora"]["summary"]["complete_documents"], 2)
+            self.assertEqual(results["base"]["summary"]["complete_documents"], 2)
+            self.assertEqual(results["base"]["dropped_schema_records_summary"]["base_output_sanitization"]["fences_stripped"], 4)
+            self.assertTrue(lora_out.is_file() and base_out.is_file())
+
+            # Verify LoRA and Base received byte-identical Stage 1 and Stage 2 prompts
+            lora_prompts = [(st, ps) for st, ua, ps in shared.calls if ua]
+            base_prompts = [(st, ps) for st, ua, ps in shared.calls if not ua]
+            self.assertEqual(lora_prompts, base_prompts)
+
+            # Second --resume run should load NO model at all
+            loads_resume = []
+            inference.run_multi_mode_benchmark(
+                data, args, generator_factory=lambda a: loads_resume.append(a)
+            )
+            self.assertEqual(loads_resume, [])
+
+    def test_compare_kg40_models_end_to_end_with_delta_gains(self):
+        import compare_kg40_models
+
+        codex_path = ROOT / "benchmarks" / "examples" / "kg40_codex_v3.1.json"
+        gold_path = ROOT / "benchmarks" / "examples" / "kg40_adjudicated_gold_v3.1.json"
+        if not (codex_path.is_file() and gold_path.is_file()):
+            self.skipTest("KG40 example files not present")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            # Use codex_v3.1 as mock "base" and gold_v3.1 as mock "lora" to verify ΔF1 > 0
+            entries = [
+                ("qwen4_35b_base", "Qwen4-35B-A3B (Base, no LoRA)", codex_path),
+                ("qwen4_35b_lora", "Qwen4-35B-A3B (Two-Stage LoRA)", gold_path),
+            ]
+            md_path = tmp_dir / "kg40_model_comparison.md"
+            json_path = tmp_dir / "kg40_model_comparison.json"
+            report = compare_kg40_models.compare_models(
+                entries,
+                result_root=tmp_dir / "result",
+                comparison_md_path=md_path,
+                comparison_json_path=json_path,
+            )
+            self.assertTrue(md_path.is_file() and json_path.is_file())
+            self.assertEqual(len(report["lora_vs_base_deltas"]), 1)
+            self.assertGreater(report["lora_vs_base_deltas"][0]["ent_l2_delta"], 0.0)
+            self.assertGreater(report["lora_vs_base_deltas"][0]["rel_l3_delta"], 0.0)
+            md_text = md_path.read_text(encoding="utf-8")
+            self.assertIn("KG40 多模型评测横向对比汇总", md_text)
+            self.assertIn("Qwen4-35B-A3B (Base, no LoRA)", md_text)
+            self.assertIn("Qwen4-35B-A3B (Two-Stage LoRA)", md_text)
+            self.assertIn("LoRA 微调相对纯基模的收益", md_text)
+
+    def test_shell_scripts_syntax_and_dry_run_profiles(self):
+        for name in ("run_kg40_npu.sh", "submit_kg40_npu.sh"):
+            script = INFERENCE_DIR / name
+            proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, msg=f"bash -n failed for {name}: {proc.stderr}")
+
+        submit = INFERENCE_DIR / "submit_kg40_npu.sh"
+
+        # Qwen4-35B-A3B default (2x NPU, v4.0, serial both)
+        dry_q4 = subprocess.run(
+            ["bash", str(submit), "--profile", "qwen4-35b", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q4.returncode, 0, msg=dry_q4.stderr)
+        self.assertIn(":v4.0", dry_q4.stdout)
+        self.assertIn("NPU=2, CPU=40, MEM=240G", dry_q4.stdout)
+        self.assertIn("PROFILE / MODE   : qwen4-35b / both", dry_q4.stdout)
+        self.assertIn("experts=grouped_mm, ple_offload=1, delta_rule=0", dry_q4.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen4_35b_two_stage_lora.json", dry_q4.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen4_35b_base.json", dry_q4.stdout)
+        self.assertIn(".JOB.log", dry_q4.stdout)
+
+        # Qwen4-35B-A3B 4x NPU scale-up
+        dry_q4_4 = subprocess.run(
+            ["bash", str(submit), "--profile", "qwen4-35b", "--npu-count", "4", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q4_4.returncode, 0, msg=dry_q4_4.stderr)
+        self.assertIn("NPU=4, CPU=80, MEM=480G", dry_q4_4.stdout)
+
+        # Qwen3.8-27B default (2x NPU, v3.0, serial both)
+        dry_q38 = subprocess.run(
+            ["bash", str(submit), "--profile", "qwen38-27b", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q38.returncode, 0, msg=dry_q38.stderr)
+        self.assertIn(":v3.0", dry_q38.stdout)
+        self.assertIn("NPU=2, CPU=40, MEM=240G", dry_q38.stdout)
+        self.assertIn("PROFILE / MODE   : qwen38-27b / both", dry_q38.stdout)
+        self.assertIn("experts=auto, ple_offload=0, delta_rule=1", dry_q38.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen38_27b_two_stage_lora.json", dry_q38.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen38_27b_base.json", dry_q38.stdout)
+
+        # Backward compatibility: legacy Qwen3-8B invocation without --profile
+        dry_q3 = subprocess.run(
+            ["bash", str(submit), "--suffix", "run2", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q3.returncode, 0, msg=dry_q3.stderr)
+        self.assertIn(":v2.0", dry_q3.stdout)
+        self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q3.stdout)
+        self.assertIn("PROFILE / MODE   : qwen3-8b / lora", dry_q3.stdout)
+        self.assertIn("benchmarks/predictions/kg40_medicalner_lora_run2.json", dry_q3.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
