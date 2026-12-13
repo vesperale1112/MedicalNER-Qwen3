@@ -1,0 +1,286 @@
+{
+  "format": "medicalner-benchmark-v1",
+  "dataset_id": "kg40-dhy-pilot",
+  "kind": "prediction",
+  "tasks": [
+    "graph"
+  ],
+  "model": "benchmarks/inference/run_semantic.py",
+  "profile": "qwen4-35b",
+  "display_name": "Qwen4-35B-A3B (LoRA)",
+  "adapter_mode": "lora",
+  "schema_version": "v3.1.0",
+  "schema": {
+    "name": "v3.1.0",
+    "schema_tag": "medical-kg-extraction-v3.1.0",
+    "source": "schemas/v3.1.0/schema1026.xlsx",
+    "workbook_sha256": "6227f580e4e3a208256f495591e3a67ab4db4b0d01453e17c1950a7f0e745e03",
+    "authority_sha256": "6227f580e4e3a208256f495591e3a67ab4db4b0d01453e17c1950a7f0e745e03",
+    "entity_label_count": 16,
+    "entity_labels": [
+      "Disease",
+      "Symptom",
+      "Diagnostic Criterion",
+      "Assessment",
+      "Patient",
+      "Medication",
+      "Treatment",
+      "Treatment Plan",
+      "Examination",
+      "Assessment Scale",
+      "Etiology",
+      "Risk",
+      "Communication Strategy",
+      "Guideline",
+      "Evidence",
+      "Assessment Dimension"
+    ],
+    "relation_rule_count": 60,
+    "valid_triple_count": 103
+  },
+  "model_parameters": {
+    "profile": "qwen4-35b",
+    "adapter_mode": "lora",
+    "enable_thinking": false,
+    "prompt_style": "schema1115",
+    "base_model": "/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen4-35B-A3B",
+    "entity_adapter": "outputs/qwen4_35b_schema1115_two_stage/entities",
+    "relation_adapter": "outputs/qwen4_35b_schema1115_two_stage/relations",
+    "schema": "v3.1.0",
+    "schema_workbook": "/aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3/schemas/v3.1.0/schema1026.xlsx",
+    "drop_invalid_records": true,
+    "drop_invalid_entity_records": true,
+    "drop_invalid_relation_records": true,
+    "sanitize_base_output": false,
+    "strict_stage2_status": true,
+    "variant": "short_canonical",
+    "entity_variant": "short_source",
+    "short_chars": 3200,
+    "window_overlap": 600,
+    "max_input_tokens": 8192,
+    "max_new_tokens": 4096,
+    "batch_size": 2,
+    "timeout_seconds": null,
+    "device": "npu",
+    "attn_implementation": "auto",
+    "experts_implementation": "grouped_mm",
+    "ple_cpu_offload": true,
+    "npu_fast_delta_rule": false,
+    "run_suffix": null,
+    "do_sample": false,
+    "temperature": null,
+    "top_p": null,
+    "seed": null
+  },
+  "runtime_info": {
+    "device_info": {
+      "device": "npu",
+      "torch_version": "2.10.0+cpu",
+      "torch_npu_version": "2.10.0.post4",
+      "device_count": 2,
+      "devices": [
+        {
+          "index": 0,
+          "free_memory_gb": 60.59,
+          "total_memory_gb": 60.96
+        },
+        {
+          "index": 1,
+          "free_memory_gb": 60.6,
+          "total_memory_gb": 60.96
+        }
+      ],
+      "profile": "qwen4-35b",
+      "model_type": "qwen4_moe",
+      "base_model": "/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen4-35B-A3B",
+      "load_adapters": true,
+      "base_input_sha256_check": "disabled",
+      "transformers_version": "5.27.0",
+      "trust_remote_code": true,
+      "ple_cpu_offload_requested": true,
+      "experts_implementation_requested": "grouped_mm",
+      "decoding": {
+        "do_sample": false,
+        "temperature": null,
+        "top_p": null,
+        "seed": null
+      },
+      "attn_implementation": "sdpa",
+      "prompt_encoding": {
+        "mode": "direct_chat_template",
+        "eos_token": "<|im_end|>",
+        "eos_token_id": 248046,
+        "pad_token": "<|endoftext|>",
+        "pad_token_id": 248044,
+        "ends_with_close_think": true,
+        "anti_injection_mismatches": 4
+      },
+      "ple_offload": {
+        "offloaded": true,
+        "module_count": 1,
+        "offloaded_params": 20480458752,
+        "offloaded_gb": 38.15,
+        "sample_modules": [
+          "model.layers.1.ple.ple_embedding.ngram_embedding"
+        ]
+      },
+      "load_strategy": "cpu_ple_offload_then_balanced_dispatch",
+      "dispatch_meta": {
+        "backbone_param_gb": 65.26,
+        "no_split_module_classes": [
+          "Qwen4MoeTextDecoderLayer"
+        ],
+        "balanced_max_memory": {
+          "0": 37580963840,
+          "1": 37580963840,
+          "cpu": 171798691840
+        }
+      },
+      "device_map_summary": {
+        "sharded": true,
+        "devices": {
+          "0": 21,
+          "1": 23
+        },
+        "offloaded_to_cpu": false
+      },
+      "input_device": "npu:0"
+    },
+    "sdpa_verification": {
+      "device": "npu:0",
+      "dtype": "torch.bfloat16",
+      "npu_available": true,
+      "patched": false,
+      "bool_mask_mode": "native",
+      "gqa_mode": "native",
+      "recommended_attn_implementation": "sdpa",
+      "checks": {
+        "causal_prefill": {
+          "ok": true,
+          "max_err": 0.0078125
+        },
+        "kv_decode_no_mask": {
+          "ok": true,
+          "max_err": 0.00390625
+        },
+        "float_mask": {
+          "ok": true,
+          "max_err": 0.0
+        },
+        "bool_mask_probes": {
+          "native": {
+            "ok": true,
+            "max_err": 0.0078125
+          },
+          "bool_to_float": {
+            "ok": true,
+            "max_err": 0.0
+          },
+          "bool_invert": {
+            "ok": false,
+            "max_err": 4.34375
+          }
+        },
+        "gqa_native": {
+          "ok": true,
+          "max_err": 0.015625
+        }
+      }
+    },
+    "weight_verification": {
+      "entities": {
+        "expected_sha256": "2b6f9289ce2ff971e17f549af6706b4afb0a2b768cadc452e57a8f2061d816d2",
+        "loaded_sha256": "2b6f9289ce2ff971e17f549af6706b4afb0a2b768cadc452e57a8f2061d816d2",
+        "load_attempts": 1,
+        "device_sha256": "2b6f9289ce2ff971e17f549af6706b4afb0a2b768cadc452e57a8f2061d816d2",
+        "npu_sha256": "2b6f9289ce2ff971e17f549af6706b4afb0a2b768cadc452e57a8f2061d816d2"
+      },
+      "relations": {
+        "expected_sha256": "cabda781e62b524734daad32f0a718128207c285015af3cb710b50a62700ab94",
+        "loaded_sha256": "cabda781e62b524734daad32f0a718128207c285015af3cb710b50a62700ab94",
+        "load_attempts": 1,
+        "device_sha256": "cabda781e62b524734daad32f0a718128207c285015af3cb710b50a62700ab94",
+        "npu_sha256": "cabda781e62b524734daad32f0a718128207c285015af3cb710b50a62700ab94"
+      }
+    },
+    "ple_offload_report": {
+      "offloaded": true,
+      "module_count": 1,
+      "offloaded_params": 20480458752,
+      "offloaded_gb": 38.15,
+      "sample_modules": [
+        "model.layers.1.ple.ple_embedding.ngram_embedding"
+      ]
+    },
+    "prompt_encoding_info": {
+      "mode": "direct_chat_template",
+      "eos_token": "<|im_end|>",
+      "eos_token_id": 248046,
+      "pad_token": "<|endoftext|>",
+      "pad_token_id": 248044,
+      "ends_with_close_think": true,
+      "anti_injection_mismatches": 4
+    }
+  },
+  "mention_policy": "Entity-stage body anchors, including all matching source occurrences.",
+  "ner_unavailable_documents": [],
+  "summary": {
+    "total_documents": 2,
+    "processed_documents": 2,
+    "complete_documents": 0,
+    "failed_documents": 2,
+    "entity_complete_documents": 0,
+    "relation_status_counts": {
+      "skipped_entity_failed": 2
+    },
+    "total_entities": 0,
+    "total_relations": 0
+  },
+  "dropped_schema_records_summary": {
+    "total_dropped_records": 0,
+    "by_stage": {},
+    "by_reason": {},
+    "unknown_entity_types": {},
+    "unknown_or_wrong_source_relations": {}
+  },
+  "records": [
+    {
+      "id": "131854",
+      "text": "Esketamine Monotherapy in Adults With Treatment-Resistant Depression: A Randomized Clinical Trial\n\nIMPORTANCE: Esketamine nasal spray, administered in conjunction with an oral antidepressant, is approved for treatment-resistant depression (TRD). However, the efficacy of esketamine nasal spray administered as monotherapy for patients with TRD has not yet been evaluated. OBJECTIVE: To assess the efficacy and safety of esketamine monotherapy compared to placebo in reducing depressive symptoms in patients with TRD. DESIGN, SETTING, AND PARTICIPANTS: This phase 4, double-blind, placebo-controlled randomized clinical trial was conducted from November 2020 to January 2024 at 51 outpatient centers in the US. Adults with major depressive disorder (DSM-5 criteria) without psychotic features who experienced inadequate response (≤25% improvement) to 2 or more oral antidepressants during the current depressive episode were eligible for inclusion. Data analyses were conducted from March 1, 2024, to July 8, 2024. INTERVENTIONS: After a 2-week or longer antidepressant-free period, participants were randomized at a 1:1:2 ratio to fixed-dose intranasal esketamine (56 mg or 84 mg) or matching intranasal placebo, administered twice weekly for 4 weeks. MAIN OUTCOMES AND MEASURES: Change in Montgomery-Åsberg Depression Rating Scale (MADRS) score from baseline to day 28 (primary efficacy end point) and to 24 hours post-first dose (day 2; key secondary efficacy end point) were analyzed by a mixed-effects model using repeated measures. RESULTS: In this multicenter randomized clinical trial, 378 participants who met prerandomization MADRS severity criteria received 1 or more study drug doses (esketamine, 56 mg [n = 86]; esketamine, 84 mg [n = 95]; or placebo [n = 197]). Mean (SD) participant age was 45.4 (14.1) years, 231 participants (61.1%) were female, and baseline mean (range) MADRS total score was 37.3 (28-50). At day 28, the least-square (LS) mean difference (SE) between esketamine and placebo was -5.1 (1.42) (95% CI, -7.91 to -2.33) for the 56-mg dose and -6.8 (1.38) (95% CI, -9.48 to -4.07) for the 84-mg dose (for each, 2-sided P < .001). Observed effect sizes were 0.48 and 0.63 for the 56-mg and 84-mg dose groups, respectively. At day 2 (approximately 24 hours post-first dose), the between-group difference was significant for both esketamine doses: -3.8 (1.29) (95% CI, -6.29 to -1.22; 2-sided P = .004) for 56 mg and -3.4 (1.24) (95% CI, -5.89 to -1.00; 2-sided P = .006) for 84 mg. The most common treatment-emergent adverse events reported for esketamine (combined doses) were nausea (56 participants [24.8%]), dissociation (55 [24.3%]), dizziness (49 [21.7%]), and headache (43 [19.0%]). CONCLUSIONS AND RELEVANCE: According to results of this multicenter, double-blind randomized clinical trial, esketamine monotherapy may expand treatment options for adult patients with TRD by addressing an unmet need of patients experiencing treatment-limiting tolerability concerns and nonresponse with oral antidepressants. TRIAL REGISTRATION: ClinicalTrials.gov Identifier: NCT04599855.",
+      "status": "failed",
+      "entity_status": "failed",
+      "relation_status": "skipped_entity_failed",
+      "graph": null,
+      "error": "incomplete_generation_or_invalid_semantic_records",
+      "seconds": 0.093,
+      "source_type": "free_text",
+      "dropped_records": {
+        "total_dropped_records": 0,
+        "by_stage": {},
+        "by_reason": {},
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {}
+      },
+      "trace_file": "benchmarks/predictions/kg40_qwen4_35b_two_stage_lora_smoke_run/traces/00001.json"
+    },
+    {
+      "id": "705",
+      "text": "Lamotrigine in the maintenance treatment of bipolar disorder\n\nBackground Bipolar disorder is a chronic mental disorder with repetitive mania/hypomania as well as depressive episodes, which eventually results in marked impairment in overall functioning and health‐related quality of life. A worldwide prevalence rate of 2.4% has been reported. The risk of suicide is higher in people with bipolar disorder than those with other mental disorders. Therefore, effective management of bipolar disorder in the maintenance period is warranted to minimize the risk of relapse or recurrence. Although lithium has been the standard treatment of bipolar disorder for many years, it is associated with adverse effects and teratogenicity. Lamotrigine is approved to be expected for prevention of recurrence for the maintenance treatment of bipolar disorder. In addition, lamotrigine is as effective as lithium. Therefore, we performed a systematic review to confirm the efficacy and safety of lamotrigine in the maintenance treatment of bipolar disorder. Objectives To assess the efficacy and tolerability of lamotrigine in the maintenance treatment of bipolar disorder. Search methods We searched Ovid MEDLINE, Embase, PsycINFO, the Cochrane Common Mental Disorders Group's Specialized Register (CCMDCTR) and the Cochrane Central Register of Controlled Trials (CENTRAL) from inception to 21 May 2021. We also searched international trial registries and contacted experts in the field. Selection criteria We included randomized controlled trials enrolling adults with bipolar disorder who were treated with lamotrigine, placebo or lithium. Data collection and analysis Two reviews authors independently checked the eligibility of studies and extracted data using a standardized form. Data extracted included study characteristics, participant characteristics, intervention details, settings, and outcome measures in the term of efficacy and tolerability. Study information were then entered into RevMan web. Main results We included 11 studies with a total of 2314 participants in this review; 1146 were randomized to lamotrigine, 869 were randomized to placebo and, 299 to lithium. We rated all studies as having an unclear risk of bias in at least one domain of Cochrane's tool for assessing risk of bias, with the most commonly observed weakness being selection bias (random sequence generation and allocation concealment). We judged five studies to be at a high risk of detection bias (blinding of outcome assessment). These potential biases pose as major threat to the validity of the included studies in this review. Outcomes of efficacy showed a possible advantage of lamotrigine over placebo. The estimated risk ratio (RR) for recurrence of manic symptom at one year as measured by the Young Mania Rating Scale (YMRS) was 0.67, (95% confidence interval (CI) 0.51 to 0.87; 3 studies, 663 participants; low‐certainty evidence) in favor of lamotrigine. The RR of clinical worsening with the need for additional psychotropic treatment (RR 0.82, 95% CI 0.70 to 0.98; 4 studies, 756 participants) based on moderate‐certainty evidence. The possible benefits of lamotrigine were also seen for the outcome of treatment withdrawal due to any reason at 6‐12 months after treatment (RR 0.88, 95% CI 0.78 to 0.99; 4 studies, 700 participants; moderate‐certainty evidence). Regarding tolerability, our analyses showed that the incidence rates of adverse effects were similar between the lamotrigine group and the placebo group (short‐term effect: RR 1.07, 95% CI 0.81 to 1.42; 5 studies, 1138 participants; very low‐certainty evidence; long‐term effect: RR 0.97, 95% CI 0.77 to 1.23; 4 studies, 756 participants; moderate‐certainty evidence). In the comparison between lamotrigine and lithium, efficacy was similar between groups except for recurrence of mania episode at one year. Recurrence of manic symptoms was higher in the lamotrigine group than that of the lithium group (RR 2.13, 95% CI 1.32 to 3.44; 3 studies, 602 participants; moderate‐certainty evidence). Analysis of adverse effects at 6‐12 months showed that a lower proportion of participants experienced at least one adverse effect when treated with lamotrigine compared to lithium (RR 0.70, 95% CI 0.51 to 0.96; 4 studies, 691 participants; moderate‐certainty evidence). Authors' conclusions Low‐ to moderate‐certainty evidence collectively suggests that lamotrigine may be superior to placebo as a treatment modality for bipolar disorder. In comparison to lithium, people with bipolar disorder seem to tolerate lamotrigine better in the long run; however, the demonstrated efficacy in the maintenance of bipolar disorder was similar between the two groups. Plain language summary Lamotrigine as a treatment for prevention of recurrence of bipolar disorder Review question To investigate the clinical effectiveness (benefits and harms) of lamotrigine for maintenance therapy of bipolar disorder in comparison with placebo, combination therapy or existing drugs (e.g. lithium, olanzapine). Background Lamotrigine is approved for the maintenance treatment (treatment for prevention of recurrence) of bipolar disorder. It could be a viable and effective treatment strategy for the maintenance of bipolar disorder, where it demonstrated a lower risk of recurrence than placebo. In addition, it has been reported to be as effective as lithium. Therefore, we performed a systematic review to investigate the efficacy and safety of lamotrigine in the maintenance treatment (treatment for prevention of recurrence) of bipolar disorder. Key findings The evidence is current to May 2021. We included 11 studies in this review with a total 2314 participants. 1146 participants were assigned to lamotrigine, and 1168 participants were assigned to control intervention (869 received placebo and 299 received lithium). Our review identified the following. Lamotrigine versus placeb o Benefits: lamotrigine was found to be superior over placebo in the following outcomes. 1) Reduced the rate of recurrence of manic symptoms 2) Suppressed depressive symptoms 3) Less need for additional therapeutic agents for the recurrence of all symptoms 4) Reduction in the withdrawal rate due to any causes six months or more after the initiating of intervention Harms: adverse‐event profile of lamotrigine was similar to that of placebo. Lamotrigine versus lithium Benefits: lamotrigine was as effective as lithium, except for the recurrence of manic symptoms, for which the rate was higher in people who received lamotrigine than people treated with lithium. Harms: the rate of adverse events associated with lamotrigine was lower than that of lithium. Certainty of the evidence We assessed the certainty of our included evidence to be very low to moderate. This is because majority of the included trials did not describe how treatment allocation was concealed. Given that we were unable to identify high‐confidence evidence the overall findings of this systematic review should be interpreted carefully. Conclusions Lamotrigine may be superior to placebo in efficacy and may be comparable in safety. And then, lamotrigine was as effective as lithium except for its recurrence rate of mania, and was superior to lithium in terms of safety. Future studies in this field with robust methods and transparent reporting are needed to confirm our results and to fully answer our pre‐specified review question.",
+      "status": "failed",
+      "entity_status": "failed",
+      "relation_status": "skipped_entity_failed",
+      "graph": null,
+      "error": "incomplete_generation_or_invalid_semantic_records",
+      "seconds": 0.161,
+      "source_type": "free_text",
+      "dropped_records": {
+        "total_dropped_records": 0,
+        "by_stage": {},
+        "by_reason": {},
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {}
+      },
+      "trace_file": "benchmarks/predictions/kg40_qwen4_35b_two_stage_lora_smoke_run/traces/00002.json"
+    }
+  ]
+}
