@@ -1,10 +1,8 @@
-# MedicalNER-Qwen3 LoRA KG40 推理与一致性评测报告
+# MedicalNER-Qwen3 LoRA 40 篇推理与一致性评测报告
 
-> 生成时间：2026-12-12 22:30:45  
-> 预测文件：`/aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_medicalner_lora.json`  
-> 底座模型：`/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B`  
-> 推理模式：两阶段 LoRA（`entities`: `models/medicalner-lora/adapters/entity_short_complete_lr1e4_r16_e2`，`relations`: `models/medicalner-lora/adapters/relation_short_canonical_complete_lr1e4_r16_e2`）  
-> 推理 Schema：`v3.1.0`（来源：`schemas/v3.1.0/schema1026.xlsx`，prompt_style=`legacy`，切窗：`2400`）  
+> 生成时间：2026-11-29 14:39:18  
+> 预测文件：`benchmarks/predictions/kg40_medicalner_lora.json`  
+> 推理 Schema：`v3.1.0`（来源：`schemas/v3.1.0/schema1026.xlsx`）  
 > 完成情况：36 / 40 篇 complete，失败 4 篇，共抽取 294 个实体、294 条关系。
 
 ## 1. 一致性对比汇总（Micro F1，括号内为 Precision / Recall）
@@ -18,11 +16,11 @@
 | Codex/GPT 银标 (v3.1.0, 40篇) | 40 | 0.3531 (35.4% / 35.3%) | **0.3754 (37.8% / 37.3%)** | 0.0754 (6.5% / 9.0%) | 0.0916 (7.9% / 11.0%) | **0.0929 (8.1% / 11.0%)** | `19 → 23 → 23` |
 | GPT-6.1-sol 银标 (v3.0.0, 前20篇) | 20 | 0.3221 (56.7% / 22.5%) | **0.3685 (65.6% / 25.6%)** | 0.0553 (10.2% / 3.8%) | 0.0859 (16.0% / 5.9%) | **0.0859 (16.0% / 5.9%)** | `11 → 17 → 17` |
 
-## 2. 被过滤记录与格式清洗诊断
+## 2. 跨 Schema（v3.0 训练 LoRA → v3.1.0 推理 Prompt）被过滤记录诊断
 
 - 被丢弃的非法/超纲行总数：**35**（按阶段：`{'relations': 35}`）
 - 按原因分布：`{'relations:unknown_or_wrong_source_relation': 11, 'relations:unknown_entity_reference': 24}`
-- 尝试输出的超纲/源类型不匹配关系标签（Top 20）：`{'Disease::therapeutically_indicated_for': 5, 'Treatment::differentiates_from': 2, 'Symptom::preceded_by': 2, 'Medication::combined_with': 1, 'Disease::is_symptom_of': 1}`
+- 尝试输出的超纲/旧版关系标签（Top 20）：`{'Disease::therapeutically_indicated_for': 5, 'Treatment::differentiates_from': 2, 'Symptom::preceded_by': 2, 'Medication::combined_with': 1, 'Disease::is_symptom_of': 1}`
 
 ## 3. 硬件与推理环境记录
 
