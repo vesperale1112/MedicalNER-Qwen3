@@ -768,10 +768,11 @@ def run_benchmark(
         ent_n = len(graph["entities"]) if isinstance(graph, dict) else 0
         rel_n = len(graph["relations"]) if isinstance(graph, dict) else 0
         drop_n = (dropped or {}).get("total_dropped_records", 0)
+        err_suffix = f", err={error_msg}" if entry["status"] != "complete" and error_msg else ""
         print(
             f"[{mode} {index}/{len(ordered_doc_ids)}] {doc_id}: {entry['status']} "
             f"(ent={ent_n}, rel={rel_n}, rel_stage={entry['relation_status']}, "
-            f"dropped={drop_n}, {elapsed:.1f}s)",
+            f"dropped={drop_n}, {elapsed:.1f}s{err_suffix})",
             flush=True,
         )
 

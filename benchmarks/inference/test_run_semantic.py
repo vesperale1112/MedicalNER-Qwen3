@@ -817,6 +817,10 @@ class DualModeAndArchitectureTests(unittest.TestCase):
                     events.append(("eval", None))
                     return self
                 def generate(self, input_ids, attention_mask=None, **kwargs):
+                    if "use_model_defaults" in kwargs:
+                        raise ValueError(
+                            "The following model_kwargs are not used by the model: ['use_model_defaults']"
+                        )
                     events.append(("generate", self.disabled, self.active, input_ids.shape))
                     # Verify left padding used pad_token_id=248044 and eos_token_id=248046
                     assert kwargs["generation_config"].eos_token_id == 248046
@@ -1093,6 +1097,75 @@ class DualModeAndArchitectureTests(unittest.TestCase):
         self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q3.stdout)
         self.assertIn("PROFILE / MODE   : qwen3-8b / lora", dry_q3.stdout)
         self.assertIn("benchmarks/predictions/kg40_medicalner_lora_run2.json", dry_q3.stdout)
+
+    def test_supports_use_model_defaults_unwraps_peft_and_rejects_var_keyword_only(self):
+        class TransformersV5Base:
+            def generate(self, inputs=None, generation_config=None, **kwargs):
+                if "use_model_defaults" in kwargs:
+                    raise ValueError(
+                        "The following model_kwargs are not used by the model: ['use_model_defaults']"
+                    )
+                return inputs
+
+        class TransformersV45Base:
+            def generate(self, inputs=None, generation_config=None, use_model_defaults=None, **kwargs):
+                return inputs
+
+        class FakePeftWrapper:
+            def __init__(self, base):
+                self._base = base
+
+            def get_base_model(self):
+                return self._base
+
+            def generate(self, *args, **kwargs):
+                return self._base.generate(*args, **kwargs)
+
+        self.assertFalse(npu_generator._supports_use_model_defaults(TransformersV5Base()))
+        self.assertFalse(npu_generator._supports_use_model_defaults(FakePeftWrapper(TransformersV5Base())))
+        self.assertTrue(npu_generator._supports_use_model_defaults(TransformersV45Base()))
+        self.assertTrue(npu_generator._supports_use_model_defaults(FakePeftWrapper(TransformersV45Base())))
+
+    def test_window_generation_error_surfaces_in_doc_trace_and_prediction_record(self):
+        data = {
+            "format": FORMAT,
+            "dataset_id": "test-err",
+            "kind": "pilot",
+            "tasks": ["graph"],
+            "records": [{"id": "d1", "text": "Lithium treats bipolar disorder."}],
+        }
+
+        class FailingGen:
+            batch_size = 2
+            receipts = {"entities": {"variant": "short_source_complete_windows"}}
+            device_info = {"device": "npu"}
+            sdpa_verification = {}
+            weight_verification = {}
+
+            def generate_many(self, prompts, stage, *, deadline=None, use_adapter=True):
+                return [{
+                    "completion_text": "",
+                    "trace": {
+                        "complete": False,
+                        "eos_observed": False,
+                        "budget_exhausted": False,
+                        "deadline_exhausted": False,
+                        "error": "ValueError: The following model_kwargs are not used by the model: ['use_model_defaults']",
+                    },
+                } for _ in prompts]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_json = Path(tmp) / "pred.json"
+            run_dir = Path(tmp) / "pred_run"
+            res = inference.run_benchmark(
+                data,
+                make_options(output_path=out_json, run_dir=run_dir),
+                generator_factory=lambda a: FailingGen(),
+                adapter_mode="lora",
+            )
+            self.assertEqual(res["summary"]["complete_documents"], 0)
+            self.assertEqual(res["summary"]["failed_documents"], 1)
+            self.assertIn("use_model_defaults", res["records"][0]["error"])
 
 
 if __name__ == "__main__":

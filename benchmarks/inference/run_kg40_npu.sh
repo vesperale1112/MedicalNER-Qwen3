@@ -463,6 +463,49 @@ echo
 echo "===== Inference Finished ====="
 date
 
+CHECK_PRED_FILES=()
+if [[ "${MODE}" == "lora" || "${MODE}" == "both" ]]; then
+    CHECK_PRED_FILES+=("lora:${LORA_OUTPUT_JSON}")
+fi
+if [[ "${MODE}" == "base" || "${MODE}" == "both" ]]; then
+    CHECK_PRED_FILES+=("base:${BASE_OUTPUT_JSON}")
+fi
+
+python3 - "${CHECK_PRED_FILES[@]}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+failed_passes = []
+for item in sys.argv[1:]:
+    label, raw_path = item.split(":", 1)
+    path = Path(raw_path)
+    if not path.is_file():
+        print(f"[ERROR] Missing prediction file for {label}: {path}", file=sys.stderr)
+        failed_passes.append(label)
+        continue
+    data = json.loads(path.read_text(encoding="utf-8"))
+    summary = data.get("summary") or {}
+    total = int(summary.get("total_documents", 0))
+    complete = int(summary.get("complete_documents", 0))
+    ent_n = int(summary.get("total_entities", 0))
+    rel_n = int(summary.get("total_relations", 0))
+    print(f"[summary:{label}] complete={complete}/{total}, entities={ent_n}, relations={rel_n} ({path})")
+    if total > 0 and complete == 0:
+        sample_err = next(
+            (r.get("error") for r in (data.get("records") or []) if r.get("error")),
+            "unknown",
+        )
+        print(
+            f"[ERROR] {label} pass produced 0/{total} complete documents (sample_error={sample_err!r}); "
+            "aborting before evaluation to avoid overwriting benchmark tables with empty results.",
+            file=sys.stderr,
+        )
+        failed_passes.append(label)
+if failed_passes:
+    sys.exit(1)
+PY
+
 if [[ -z "${LIMIT}" && "${RUN_EVAL}" == "1" ]]; then
     echo "===== Start Consistency Evaluation (Gold / Human / Codex / GPT) ====="
     if [[ "${MODE}" == "lora" || "${MODE}" == "both" ]]; then

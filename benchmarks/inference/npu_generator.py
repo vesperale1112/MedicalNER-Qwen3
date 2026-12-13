@@ -618,6 +618,52 @@ def _read_model_type(base_path: Path) -> str | None:
         return None
 
 
+def _unwrap_generation_model(model: Any) -> Any:
+    """Unwrap PEFT wrappers to inspect the underlying GenerationMixin.generate signature."""
+    current = model
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        get_base = getattr(current, "get_base_model", None)
+        if callable(get_base):
+            try:
+                candidate = get_base()
+                if candidate is not None and candidate is not current:
+                    current = candidate
+                    continue
+            except Exception:
+                pass
+        base = getattr(current, "base_model", None)
+        if base is not None and base is not current:
+            inner = getattr(base, "model", None)
+            if inner is not None and inner is not base and inner is not current:
+                current = inner
+                continue
+            current = base
+            continue
+        break
+    return current
+
+
+def _supports_use_model_defaults(model: Any) -> bool:
+    """Return True only when the unwrapped model's generate() explicitly declares ``use_model_defaults``.
+
+    Transformers >= 5.0 removed ``use_model_defaults`` from ``GenerationMixin.generate()``;
+    never infer support from ``**kwargs`` (VAR_KEYWORD), because both ``PeftModel.generate``
+    and ``GenerationMixin.generate`` accept ``**kwargs`` and then raise ``ValueError`` in
+    ``_validate_model_kwargs`` for unsupported keys.
+    """
+    target = _unwrap_generation_model(model)
+    gen_fn = getattr(target, "generate", None)
+    if gen_fn is None:
+        return False
+    try:
+        params = inspect.signature(gen_fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return "use_model_defaults" in params
+
+
 class SemanticModelGenerator:
     """Multi-architecture deterministic or sampled generator for Ascend NPU and CUDA.
 
@@ -984,14 +1030,10 @@ class SemanticModelGenerator:
         self.input_device = _resolve_input_device(self.model, f"{self.device_type}:0")
         self.device_info["input_device"] = str(self.input_device)
 
-        try:
-            gen_params = inspect.signature(self.model.generate).parameters
-            self._generate_accepts_use_model_defaults = (
-                "use_model_defaults" in gen_params
-                or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_params.values())
-            )
-        except (TypeError, ValueError):
-            self._generate_accepts_use_model_defaults = False
+        self._generate_accepts_use_model_defaults = _supports_use_model_defaults(self.model)
+        self.device_info["decoding"]["use_model_defaults_supported"] = (
+            self._generate_accepts_use_model_defaults
+        )
 
         self.max_input_tokens = max_input_tokens
         self.max_new_tokens = max_new_tokens
@@ -1190,11 +1232,18 @@ class SemanticModelGenerator:
                 if _is_oom_error(self.torch, exc) and len(batch) > 1:
                     retry_smaller = True
                 else:
+                    err_text = f"{type(exc).__name__}: {exc}"
+                    print(
+                        f"[{self.profile_name}][ERROR] stage={stage} mode={adapter_mode_label} "
+                        f"batch_size={len(batch)} generation failed: {err_text}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     for length, index, _, _ in batch:
                         outputs[index] = self._failure(
                             prompts[index],
                             stage,
-                            f"{type(exc).__name__}: {exc}",
+                            err_text,
                             use_adapter=use_adapter,
                             prompt_tokens=length,
                             oom_retries=retries,

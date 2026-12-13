@@ -1004,6 +1004,7 @@ def run_document_with_schema(
 
     runs = entity_runs + relation_runs
     failed = [run for run in runs if run["status"] != "complete"]
+    first_error = next((run["error"] for run in failed if run.get("error")), None)
     dropped_summary = summarize_dropped_records(runs)
 
     generation_complete = entity_complete and relation_complete
@@ -1051,6 +1052,7 @@ def run_document_with_schema(
             "relation_entity_table_scope": "complete_filtered_entity_stage_table",
             "generation_calls": len(runs),
             "failed_calls": len(failed),
+            "error": first_error if not document_status_complete else None,
             "generation_complete": generation_complete,
             "document_status_complete": document_status_complete,
             "invalid_entity_attempts": sum(run["invalid_attempt_records"] for run in entity_runs),
