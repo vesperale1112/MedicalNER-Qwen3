@@ -9,6 +9,7 @@ from .alignment import (
     align_document_graphs,
     compute_ontology_closure_relations,
     extract_aligned_relations,
+    reconcile_ontology_closure_pair,
 )
 from .formats import FORMAT
 
@@ -234,11 +235,14 @@ def evaluate(reference, predictions, tasks, *, include_errors=False, alias_map=N
                 reference=False, doc_id=doc_id, metric_name="graph_aligned_relation",
             )
             pred_invalid_rels = {k: v for k, v in pred_rel_items.items() if k[0] == "invalid"}
-            ref_closure_items, ref_closure_prov = compute_ontology_closure_relations(
-                ref_valid_edges, {}, rules=closure_rules,
-            )
-            pred_closure_items, pred_closure_prov = compute_ontology_closure_relations(
-                pred_valid_edges, pred_invalid_rels, rules=closure_rules,
+            ref_closure_items, pred_closure_items, ref_closure_prov, pred_closure_prov = (
+                reconcile_ontology_closure_pair(
+                    ref_valid_edges,
+                    pred_valid_edges,
+                    ref_invalid_items={},
+                    pred_invalid_items=pred_invalid_rels,
+                    rules=closure_rules,
+                )
             )
             aligned_cache = {
                 "graph_aligned_entity": (
@@ -303,8 +307,8 @@ def evaluate(reference, predictions, tasks, *, include_errors=False, alias_map=N
             "prediction_input_unverified": unverified,
             "definitions": {
                 "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
-                "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes), conservative singular/dash/article normalization, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-                "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), and safe has_subsymptom property-chain projection (has_subsymptom+is_symptom_of, presents_with+has_subsymptom). No cross-type merging or unsafe compound-component propagation.",
+                "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
+                "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
                 "ner": "Exact section, start/end character offsets, source text and entity label.",
                 "nel": "NER match plus the same supplied concept ID.",
                 "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",

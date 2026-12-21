@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from framework.alignment import DEFAULT_CLOSURE_RULES, OntologyClosureRules
 from framework.evaluate import evaluate
 from framework.formats import FORMAT, import_mdiec, import_project, read_json
 from framework.review import sample_evidence, summarize_evidence
@@ -363,6 +364,165 @@ class BenchmarkTests(unittest.TestCase):
             micro(res_rev, "graph_closure_relation")["f1"],
             places=12,
         )
+
+    def test_l2_rule_20261221_wrappers_brackets_pharma_moiety_and_non_contrast_guard(self):
+        text = (
+            "Concentrated exposure and response prevention (ERP) was studied. "
+            "17-item Hamilton Depression Rating Scale [HDRS-17] and 36-item Short Form Survey, version 2 [SF-36v2] were used. "
+            "KarXT combines xanomeline with trospium chloride; xanomeline-trospium reduced psychosis. "
+            "Esketamine nasal spray monotherapy was tested alongside prior oral antidepressant history."
+        )
+        ref = {
+            "id": "d_l2_new", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "as1", "label": "Assessment Scale", "name": "Clinical Global Impression-Severity score"},
+                    {"id": "as2", "label": "Assessment Scale", "name": "General Well‐Being Schedule scores"},
+                    {"id": "as3", "label": "Assessment Scale", "name": "17-item Hamilton Depression Rating Scale [HDRS-17]"},
+                    {"id": "as4", "label": "Assessment Scale", "name": "36-item Short Form Survey, version 2 [SF-36v2]"},
+                    {"id": "as5", "label": "Assessment Scale", "name": "Positive and Negative Syndrome Scale (PANSS)"},
+                    {"id": "ad1", "label": "Assessment Dimension", "name": "General mental state endpoint scores"},
+                    {"id": "t1", "label": "Treatment", "name": "concentrated exposure and response prevention (ERP)"},
+                    {"id": "tp1", "label": "Treatment Plan", "name": "brexpiprazole and sertraline combination treatment"},
+                    {"id": "m1", "label": "Medication", "name": "xanomeline-trospium chloride (KarXT)"},
+                    {"id": "m2", "label": "Medication", "name": "trospium chloride"},
+                    {"id": "m3", "label": "Medication", "name": "esketamine nasal spray"},
+                    {"id": "m4", "label": "Medication", "name": "oral antidepressant"},
+                ],
+                "relations": [
+                    {"source": "m1", "target": "as1", "relation": "dummy_efficacy"},
+                    {"source": "m1", "target": "as2", "relation": "dummy_side_effect"},
+                    {"source": "m3", "target": "ad1", "relation": "dummy_esketamine"},
+                ],
+            },
+        }
+        pred = {
+            "id": "d_l2_new", "text": text, "status": "complete",
+            "graph": {
+                "entities": [
+                    {"id": "pas1", "label": "Assessment Scale", "name": "Clinical Global Impression-Severity"},
+                    {"id": "pas2", "label": "Assessment Scale", "name": "General Well-Being Schedule"},
+                    {"id": "pas3", "label": "Assessment Scale", "name": "17-item Hamilton Depression Rating Scale"},
+                    {"id": "pas4", "label": "Assessment Scale", "name": "SF-36v2"},
+                    # Subscale must NOT merge with full PANSS scale:
+                    {"id": "pas5", "label": "Assessment Scale", "name": "PANSS positive subscale"},
+                    {"id": "pad1", "label": "Assessment Dimension", "name": "General mental state"},
+                    {"id": "pt1", "label": "Treatment", "name": "concentrated ERP"},
+                    {"id": "ptp1", "label": "Treatment Plan", "name": "brexpiprazole + sertraline"},
+                    # Split nodes for KarXT in prediction must merge into one slot and align with m1:
+                    {"id": "pm1a", "label": "Medication", "name": "xanomeline-trospium chloride"},
+                    {"id": "pm1b", "label": "Medication", "name": "xanomeline-trospium"},
+                    {"id": "pm2", "label": "Medication", "name": "trospium chloride"},
+                    # Split nodes for esketamine must merge and align with esketamine nasal spray:
+                    {"id": "pm3a", "label": "Medication", "name": "esketamine"},
+                    {"id": "pm3b", "label": "Medication", "name": "fixed-dose intranasal esketamine"},
+                    # Generic class "antidepressant" must NOT merge with "oral antidepressant":
+                    {"id": "pm4", "label": "Medication", "name": "antidepressant"},
+                ],
+                "relations": [
+                    {"source": "pm1a", "target": "pas1", "relation": "dummy_efficacy"},
+                    {"source": "pm1b", "target": "pas2", "relation": "dummy_side_effect"},
+                    {"source": "pm3a", "target": "pad1", "relation": "dummy_esketamine"},
+                ],
+            },
+        }
+        res = evaluate(dataset([ref], tasks=["graph"]), dataset([pred], "prediction", tasks=["graph"]), ["graph_aligned"])
+        # 10 matched entities (as1..as4, ad1, t1, tp1, m1, m2, m3); as5/pas5 and m4/pm4 stay distinct (2 FP, 2 FN).
+        self.assertEqual([micro(res, "graph_aligned_entity")[k] for k in ("tp", "fp", "fn")], [10, 2, 2])
+        # Both split KarXT edges and esketamine edge align cleanly (3 TP, 0 FP, 0 FN).
+        self.assertEqual([micro(res, "graph_aligned_relation")[k] for k in ("tp", "fp", "fn")], [3, 0, 0])
+
+        # Non-contrast guard: competing routes of the same active moiety in one document must NOT merge.
+        contrast_ref = {
+            "id": "d_contrast", "text": "Oral ketorolac versus intranasal ketorolac.", "status": "complete",
+            "graph": {"entities": [{"id": "a", "label": "Medication", "name": "oral ketorolac"}], "relations": []},
+        }
+        contrast_pred = {
+            "id": "d_contrast", "text": "Oral ketorolac versus intranasal ketorolac.", "status": "complete",
+            "graph": {"entities": [{"id": "b", "label": "Medication", "name": "intranasal ketorolac"}], "relations": []},
+        }
+        res_c = evaluate(
+            dataset([contrast_ref], tasks=["graph"]),
+            dataset([contrast_pred], "prediction", tasks=["graph"]),
+            ["graph_aligned"],
+        )
+        self.assertEqual(micro(res_c, "graph_aligned_entity")["tp"], 0)
+
+    def test_l3_rule_20261221_multihop_redundancy_and_reversible_symptom_relief(self):
+        text = "Cariprazine improved depressive symptoms on MADRS in bipolar I depression."
+        base_entities = [
+            {"id": "as", "label": "Assessment Scale", "name": "MADRS"},
+            {"id": "sym", "label": "Symptom", "name": "depressive symptoms"},
+            {"id": "dis", "label": "Disease", "name": "bipolar I depression"},
+            {"id": "med", "label": "Medication", "name": "cariprazine"},
+        ]
+        # Pred has BOTH 2-hop (MADRS->sym + sym->dis) AND redundant 1-hop (MADRS->dis),
+        # plus Medication -> Symptom indication and investigational -> Disease.
+        pred = {
+            "id": "214128_like", "text": text, "status": "complete",
+            "graph": {
+                "entities": deepcopy(base_entities),
+                "relations": [
+                    {"source": "as", "target": "sym", "relation": "evaluates"},
+                    {"source": "sym", "target": "dis", "relation": "is_symptom_of"},
+                    {"source": "as", "target": "dis", "relation": "evaluates"},
+                    {"source": "med", "target": "sym", "relation": "therapeutically_indicated_for"},
+                    {"source": "med", "target": "dis", "relation": "therapeutically_indicated_for"},
+                ],
+            },
+        }
+        # Ref A (Annotator style): 2-hop MADRS->sym + sym->dis, Symptom --relieved_by--> Med, investigational -> Disease.
+        ref_fine = {
+            "id": "214128_like", "text": text, "status": "complete",
+            "graph": {
+                "entities": deepcopy(base_entities),
+                "relations": [
+                    {"source": "as", "target": "sym", "relation": "evaluates"},
+                    {"source": "sym", "target": "dis", "relation": "is_symptom_of"},
+                    {"source": "sym", "target": "med", "relation": "relieved_by"},
+                    {"source": "med", "target": "dis", "relation": "investigational_treatment_for"},
+                ],
+            },
+        }
+        res_fine = evaluate(
+            dataset([ref_fine], tasks=["graph"]),
+            dataset([pred], "prediction", tasks=["graph"]),
+            ["graph_closure"],
+        )
+        # Redundant 1-hop MADRS->dis is NOT penalized as FP; Med->Sym matches Sym--relieved_by-->Med;
+        # ONLY therapeutically_indicated_for vs investigational_treatment_for on Disease remains 1 FP + 1 FN!
+        self.assertEqual([micro(res_fine, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [3, 1, 1])
+
+        # Ref B (Youya coarse style): only 1-hop MADRS->dis and therapeutically_indicated_for -> Disease.
+        ref_coarse = {
+            "id": "214128_like", "text": text, "status": "complete",
+            "graph": {
+                "entities": [e for e in deepcopy(base_entities) if e["id"] != "sym"],
+                "relations": [
+                    {"source": "as", "target": "dis", "relation": "evaluates"},
+                    {"source": "med", "target": "dis", "relation": "therapeutically_indicated_for"},
+                ],
+            },
+        }
+        res_coarse = evaluate(
+            dataset([ref_coarse], tasks=["graph"]),
+            dataset([pred], "prediction", tasks=["graph"]),
+            ["graph_closure"],
+        )
+        # MADRS->sym folds into MADRS->dis, and Med->sym folds via symptom_relief_triangles;
+        # only sym->dis remains 1 FP (2 TP, 1 FP, 0 FN).
+        self.assertEqual([micro(res_coarse, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 1, 0])
+
+        # Reversibility check: removing typed_edge_rewrites and symptom_relief_triangles disables symptom-relief rules cleanly.
+        strict_rules = OntologyClosureRules(typed_edge_rewrites=(), symptom_relief_triangles=())
+        res_no_relief = evaluate(
+            dataset([ref_fine], tasks=["graph"]),
+            dataset([pred], "prediction", tasks=["graph"]),
+            ["graph_closure"],
+            closure_rules=strict_rules,
+        )
+        # Without symptom-relief equivalence, Med->Sym vs Sym--relieved_by-->Med becomes an additional FP + FN (2 TP, 2 FP, 2 FN).
+        self.assertEqual([micro(res_no_relief, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 2, 2])
 
 
 if __name__ == "__main__":

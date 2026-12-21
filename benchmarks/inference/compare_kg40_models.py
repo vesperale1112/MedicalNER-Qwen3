@@ -27,8 +27,10 @@ sys.path.insert(0, str(INFERENCE_DIR))
 from evaluate_kg40 import evaluate_all, reference_targets
 from model_profiles import DEFAULT_PREDICTIONS_DIR, DEFAULT_RESULT_DIR
 
-DEFAULT_COMPARISON_MD = DEFAULT_RESULT_DIR / "kg40_model_comparison.md"
-DEFAULT_COMPARISON_JSON = DEFAULT_RESULT_DIR / "kg40_model_comparison.json"
+DEFAULT_RULE_SUBDIR = "rule_20261221"
+DEFAULT_ACTIVE_RESULT_DIR = DEFAULT_RESULT_DIR / DEFAULT_RULE_SUBDIR
+DEFAULT_COMPARISON_MD = DEFAULT_ACTIVE_RESULT_DIR / "kg40_model_comparison.md"
+DEFAULT_COMPARISON_JSON = DEFAULT_ACTIVE_RESULT_DIR / "kg40_model_comparison.json"
 
 
 def default_model_entries(*, include_pilot: bool = False) -> list[tuple[str, str, Path]]:
@@ -38,6 +40,51 @@ def default_model_entries(*, include_pilot: bool = False) -> list[tuple[str, str
             "qwen3_8b_lora",
             "Qwen3-8B (LoRA, v3.0 train)",
             DEFAULT_PREDICTIONS_DIR / "kg40_medicalner_lora.json",
+        ),
+        (
+            "qwen3_8b_lora_run2",
+            "Qwen3-8B (LoRA, v3.0 train, run2)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_medicalner_lora_run2.json",
+        ),
+        (
+            "qwen3_8b_lora_run3",
+            "Qwen3-8B (LoRA, v3.0 train, run3)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_medicalner_lora_run3.json",
+        ),
+        (
+            "qwen3_8b_schema1019",
+            "Qwen3-8B (LoRA, Schema 1019)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen3_8b_schema1019.json",
+        ),
+        (
+            "qwen3_8b_schema1026",
+            "Qwen3-8B (Two-Stage LoRA, Schema 1026)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen3_8b_schema1026.json",
+        ),
+        (
+            "qwen3_8b_schema1115_v1",
+            "Qwen3-8B (Two-Stage LoRA, Schema 1115 v1)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen3_8b_schema1115_v1.json",
+        ),
+        (
+            "qwen3_8b_v2_ep1",
+            "Qwen3-8B (Two-Stage LoRA, Schema 1115 v2 ep1)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen3_8b_schema1115_v2_fixed_ep1.json",
+        ),
+        (
+            "qwen3_8b_v2_ep2",
+            "Qwen3-8B (Two-Stage LoRA, Schema 1115 v2 ep2)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen3_8b_schema1115_v2_fixed_ep2.json",
+        ),
+        (
+            "qwen35_9b_ep1",
+            "Qwen3.5-9B (Two-Stage LoRA, Schema 1115 v2 ep1)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen35_9b_schema1115_v2_ep1.json",
+        ),
+        (
+            "qwen35_9b_ep2",
+            "Qwen3.5-9B (Two-Stage LoRA, Schema 1115 v2 ep2)",
+            DEFAULT_PREDICTIONS_DIR / "kg40_qwen35_9b_schema1115_v2_ep2.json",
         ),
         (
             "qwen38_27b_base",
@@ -61,8 +108,12 @@ def default_model_entries(*, include_pilot: bool = False) -> list[tuple[str, str
         ),
     ]
     if include_pilot:
+        pilot_idx = next(
+            (i for i, item in enumerate(entries) if item[0] == "qwen38_27b_lora"),
+            len(entries),
+        )
         entries.insert(
-            2,
+            pilot_idx,
             (
                 "qwen38_27b_pilot",
                 "Qwen3.8-27B (Pilot: Ent LoRA + Rel Base)",
@@ -283,20 +334,23 @@ def main(argv=None):
     )
     parser.add_argument(
         "--result-root",
-        default=str(DEFAULT_RESULT_DIR),
-        help="Root directory for per-model eval outputs (default: benchmarks/result)",
+        default=str(DEFAULT_ACTIVE_RESULT_DIR),
+        help="Root directory for per-model eval outputs (default: benchmarks/result/rule_20261221)",
     )
     parser.add_argument(
         "--output-md",
-        default=str(DEFAULT_COMPARISON_MD),
-        help="Comparison Markdown output path (default: benchmarks/result/kg40_model_comparison.md)",
+        default=None,
+        help="Comparison Markdown output path (default: <result-root>/kg40_model_comparison.md)",
     )
     parser.add_argument(
         "--output-json",
-        default=str(DEFAULT_COMPARISON_JSON),
-        help="Comparison JSON output path (default: benchmarks/result/kg40_model_comparison.json)",
+        default=None,
+        help="Comparison JSON output path (default: <result-root>/kg40_model_comparison.json)",
     )
     args = parser.parse_args(argv)
+    res_root_path = Path(args.result_root)
+    output_md = args.output_md or str(res_root_path / "kg40_model_comparison.md")
+    output_json = args.output_json or str(res_root_path / "kg40_model_comparison.json")
 
     entries = (
         [_parse_model_arg(raw) for raw in args.models]
@@ -305,12 +359,12 @@ def main(argv=None):
     )
     report = compare_models(
         entries,
-        result_root=args.result_root,
-        comparison_md_path=args.output_md,
-        comparison_json_path=args.output_json,
+        result_root=res_root_path,
+        comparison_md_path=output_md,
+        comparison_json_path=output_json,
     )
     print(f"Comparison Markdown written to: {report['comparison_md']}")
-    print(f"Comparison JSON written to    : {args.output_json}")
+    print(f"Comparison JSON written to    : {output_json}")
     for item in report["evaluated_models"]:
         gold = item["by_ref"].get("gold_v3.1")
         if gold:

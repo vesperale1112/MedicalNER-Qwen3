@@ -25,9 +25,10 @@ from framework.evaluate import evaluate
 from framework.formats import import_project, read_json
 from model_profiles import ADAPTER_MODES, DEFAULT_PREDICTIONS_DIR, DEFAULT_RESULT_DIR, get_profile
 
+DEFAULT_ACTIVE_RESULT_DIR = DEFAULT_RESULT_DIR / "rule_20261221"
 DEFAULT_PREDICTIONS = DEFAULT_PREDICTIONS_DIR / "kg40_medicalner_lora.json"
-DEFAULT_OUT_DIR = DEFAULT_RESULT_DIR / "kg40_medicalner_lora_eval"
-DEFAULT_SUMMARY_MD = DEFAULT_RESULT_DIR / "kg40_medicalner_lora_evaluation.md"
+DEFAULT_OUT_DIR = DEFAULT_ACTIVE_RESULT_DIR / "kg40_medicalner_lora_eval"
+DEFAULT_SUMMARY_MD = DEFAULT_ACTIVE_RESULT_DIR / "kg40_medicalner_lora_evaluation.md"
 
 TASKS = ["graph", "graph_aligned", "graph_closure"]
 
@@ -296,8 +297,8 @@ def main(argv=None):
         pred_stem = f"{profile.output_stem(args.mode)}{tag}"
         predictions_path = str(DEFAULT_PREDICTIONS_DIR / f"{pred_stem}.json")
 
-    out_dir = args.out_dir or str(DEFAULT_RESULT_DIR / f"{pred_stem}_eval")
-    summary_md = args.summary_md or str(DEFAULT_RESULT_DIR / f"{pred_stem}_evaluation.md")
+    out_dir = args.out_dir or str(DEFAULT_ACTIVE_RESULT_DIR / f"{pred_stem}_eval")
+    summary_md = args.summary_md or str(DEFAULT_ACTIVE_RESULT_DIR / f"{pred_stem}_evaluation.md")
 
     summary = evaluate_all(predictions_path, out_dir, summary_md)
     print(f"Summary report written to: {summary['summary_md']}")

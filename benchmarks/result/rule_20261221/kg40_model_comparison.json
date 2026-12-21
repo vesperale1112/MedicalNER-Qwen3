@@ -1,0 +1,5228 @@
+{
+  "generated_at": "2026-12-21T20:29:56",
+  "evaluated_models": [
+    {
+      "key": "qwen3_8b_lora",
+      "label": "Qwen3-8B (LoRA, v3.0 train)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_medicalner_lora.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_medicalner_lora_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 36,
+        "failed_documents": 4,
+        "total_entities": 294,
+        "total_relations": 294
+      },
+      "dropped_summary": {
+        "total_dropped_records": 35,
+        "by_stage": {
+          "relations": 35
+        },
+        "by_reason": {
+          "relations:unknown_or_wrong_source_relation": 11,
+          "relations:unknown_entity_reference": 24
+        },
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {
+          "Disease::therapeutically_indicated_for": 5,
+          "Treatment::differentiates_from": 2,
+          "Symptom::preceded_by": 2,
+          "Medication::combined_with": 1,
+          "Disease::is_symptom_of": 1
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 36,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 147,
+            "fp": 147,
+            "fn": 362,
+            "support": 509,
+            "precision": 0.5,
+            "recall": 0.2888015717092338,
+            "f1": 0.36612702366127026
+          },
+          "ent_l2": {
+            "tp": 161,
+            "fp": 128,
+            "fn": 348,
+            "support": 509,
+            "precision": 0.5570934256055363,
+            "recall": 0.3163064833005894,
+            "f1": 0.4035087719298246
+          },
+          "rel_l1": {
+            "tp": 56,
+            "fp": 238,
+            "fn": 569,
+            "support": 625,
+            "precision": 0.19047619047619047,
+            "recall": 0.0896,
+            "f1": 0.12187159956474426
+          },
+          "rel_l2": {
+            "tp": 65,
+            "fp": 225,
+            "fn": 560,
+            "support": 625,
+            "precision": 0.22413793103448276,
+            "recall": 0.104,
+            "f1": 0.14207650273224043
+          },
+          "rel_l3": {
+            "tp": 67,
+            "fp": 213,
+            "fn": 542,
+            "support": 609,
+            "precision": 0.2392857142857143,
+            "recall": 0.11001642036124795,
+            "f1": 0.15073115860517436
+          },
+          "json_file": "kg40_medicalner_lora_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 36,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 124,
+            "fp": 170,
+            "fn": 355,
+            "support": 479,
+            "precision": 0.4217687074829932,
+            "recall": 0.2588726513569937,
+            "f1": 0.3208279430789133
+          },
+          "ent_l2": {
+            "tp": 158,
+            "fp": 131,
+            "fn": 321,
+            "support": 479,
+            "precision": 0.5467128027681661,
+            "recall": 0.3298538622129436,
+            "f1": 0.41145833333333337
+          },
+          "rel_l1": {
+            "tp": 39,
+            "fp": 255,
+            "fn": 425,
+            "support": 464,
+            "precision": 0.1326530612244898,
+            "recall": 0.08405172413793104,
+            "f1": 0.1029023746701847
+          },
+          "rel_l2": {
+            "tp": 61,
+            "fp": 229,
+            "fn": 403,
+            "support": 464,
+            "precision": 0.2103448275862069,
+            "recall": 0.1314655172413793,
+            "f1": 0.16180371352785147
+          },
+          "rel_l3": {
+            "tp": 64,
+            "fp": 219,
+            "fn": 401,
+            "support": 465,
+            "precision": 0.22614840989399293,
+            "recall": 0.13763440860215054,
+            "f1": 0.1711229946524064
+          },
+          "json_file": "kg40_medicalner_lora_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 36,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 93,
+            "fp": 201,
+            "fn": 242,
+            "support": 335,
+            "precision": 0.3163265306122449,
+            "recall": 0.27761194029850744,
+            "f1": 0.29570747217806037
+          },
+          "ent_l2": {
+            "tp": 126,
+            "fp": 163,
+            "fn": 209,
+            "support": 335,
+            "precision": 0.4359861591695502,
+            "recall": 0.3761194029850746,
+            "f1": 0.40384615384615385
+          },
+          "rel_l1": {
+            "tp": 17,
+            "fp": 277,
+            "fn": 282,
+            "support": 299,
+            "precision": 0.05782312925170068,
+            "recall": 0.056856187290969896,
+            "f1": 0.05733558178752108
+          },
+          "rel_l2": {
+            "tp": 31,
+            "fp": 259,
+            "fn": 268,
+            "support": 299,
+            "precision": 0.10689655172413794,
+            "recall": 0.10367892976588629,
+            "f1": 0.10526315789473684
+          },
+          "rel_l3": {
+            "tp": 42,
+            "fp": 238,
+            "fn": 257,
+            "support": 299,
+            "precision": 0.15,
+            "recall": 0.14046822742474915,
+            "f1": 0.14507772020725387
+          },
+          "json_file": "kg40_medicalner_lora_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 36,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 107,
+            "fp": 187,
+            "fn": 322,
+            "support": 429,
+            "precision": 0.36394557823129253,
+            "recall": 0.2494172494172494,
+            "f1": 0.29598893499308443
+          },
+          "ent_l2": {
+            "tp": 138,
+            "fp": 151,
+            "fn": 291,
+            "support": 429,
+            "precision": 0.47750865051903113,
+            "recall": 0.32167832167832167,
+            "f1": 0.38440111420612816
+          },
+          "rel_l1": {
+            "tp": 33,
+            "fp": 261,
+            "fn": 503,
+            "support": 536,
+            "precision": 0.11224489795918367,
+            "recall": 0.061567164179104475,
+            "f1": 0.07951807228915662
+          },
+          "rel_l2": {
+            "tp": 47,
+            "fp": 243,
+            "fn": 489,
+            "support": 536,
+            "precision": 0.16206896551724137,
+            "recall": 0.08768656716417911,
+            "f1": 0.11380145278450364
+          },
+          "rel_l3": {
+            "tp": 50,
+            "fp": 230,
+            "fn": 470,
+            "support": 520,
+            "precision": 0.17857142857142858,
+            "recall": 0.09615384615384616,
+            "f1": 0.125
+          },
+          "json_file": "kg40_medicalner_lora_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 36,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 104,
+            "fp": 190,
+            "fn": 191,
+            "support": 295,
+            "precision": 0.35374149659863946,
+            "recall": 0.3525423728813559,
+            "f1": 0.3531409168081494
+          },
+          "ent_l2": {
+            "tp": 111,
+            "fp": 178,
+            "fn": 184,
+            "support": 295,
+            "precision": 0.38408304498269896,
+            "recall": 0.376271186440678,
+            "f1": 0.3801369863013699
+          },
+          "rel_l1": {
+            "tp": 19,
+            "fp": 275,
+            "fn": 191,
+            "support": 210,
+            "precision": 0.06462585034013606,
+            "recall": 0.09047619047619047,
+            "f1": 0.07539682539682539
+          },
+          "rel_l2": {
+            "tp": 24,
+            "fp": 266,
+            "fn": 186,
+            "support": 210,
+            "precision": 0.08275862068965517,
+            "recall": 0.11428571428571428,
+            "f1": 0.096
+          },
+          "rel_l3": {
+            "tp": 24,
+            "fp": 256,
+            "fn": 182,
+            "support": 206,
+            "precision": 0.08571428571428572,
+            "recall": 0.11650485436893204,
+            "f1": 0.09876543209876543
+          },
+          "json_file": "kg40_medicalner_lora_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 18,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 72,
+            "fp": 55,
+            "fn": 248,
+            "support": 320,
+            "precision": 0.5669291338582677,
+            "recall": 0.225,
+            "f1": 0.32214765100671144
+          },
+          "ent_l2": {
+            "tp": 82,
+            "fp": 41,
+            "fn": 238,
+            "support": 320,
+            "precision": 0.6666666666666666,
+            "recall": 0.25625,
+            "f1": 0.37020316027088035
+          },
+          "rel_l1": {
+            "tp": 11,
+            "fp": 97,
+            "fn": 279,
+            "support": 290,
+            "precision": 0.10185185185185185,
+            "recall": 0.03793103448275862,
+            "f1": 0.055276381909547735
+          },
+          "rel_l2": {
+            "tp": 17,
+            "fp": 87,
+            "fn": 273,
+            "support": 290,
+            "precision": 0.16346153846153846,
+            "recall": 0.05862068965517241,
+            "f1": 0.08629441624365482
+          },
+          "rel_l3": {
+            "tp": 17,
+            "fp": 87,
+            "fn": 273,
+            "support": 290,
+            "precision": 0.16346153846153846,
+            "recall": 0.05862068965517241,
+            "f1": 0.08629441624365482
+          },
+          "json_file": "kg40_medicalner_lora_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_lora_run2",
+      "label": "Qwen3-8B (LoRA, v3.0 train, run2)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_medicalner_lora_run2.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_medicalner_lora_run2_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 38,
+        "failed_documents": 2,
+        "total_entities": 297,
+        "total_relations": 337
+      },
+      "dropped_summary": {
+        "total_dropped_records": 67,
+        "by_stage": {
+          "relations": 67
+        },
+        "by_reason": {
+          "relations:unknown_entity_reference": 57,
+          "relations:unknown_or_wrong_source_relation": 10
+        },
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {
+          "Disease::therapeutically_indicated_for": 7,
+          "Disease::is_symptom_of": 2,
+          "Medication::combined_with": 1
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 132,
+            "fp": 165,
+            "fn": 377,
+            "support": 509,
+            "precision": 0.4444444444444444,
+            "recall": 0.2593320235756385,
+            "f1": 0.3275434243176179
+          },
+          "ent_l2": {
+            "tp": 142,
+            "fp": 152,
+            "fn": 367,
+            "support": 509,
+            "precision": 0.48299319727891155,
+            "recall": 0.27897838899803534,
+            "f1": 0.35367372353673715
+          },
+          "rel_l1": {
+            "tp": 42,
+            "fp": 295,
+            "fn": 583,
+            "support": 625,
+            "precision": 0.12462908011869436,
+            "recall": 0.0672,
+            "f1": 0.08731808731808731
+          },
+          "rel_l2": {
+            "tp": 44,
+            "fp": 292,
+            "fn": 581,
+            "support": 625,
+            "precision": 0.13095238095238096,
+            "recall": 0.0704,
+            "f1": 0.09157127991675339
+          },
+          "rel_l3": {
+            "tp": 51,
+            "fp": 284,
+            "fn": 558,
+            "support": 609,
+            "precision": 0.15223880597014924,
+            "recall": 0.08374384236453201,
+            "f1": 0.10805084745762712
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 113,
+            "fp": 184,
+            "fn": 366,
+            "support": 479,
+            "precision": 0.38047138047138046,
+            "recall": 0.2359081419624217,
+            "f1": 0.2912371134020618
+          },
+          "ent_l2": {
+            "tp": 138,
+            "fp": 156,
+            "fn": 341,
+            "support": 479,
+            "precision": 0.46938775510204084,
+            "recall": 0.2881002087682672,
+            "f1": 0.35705045278137126
+          },
+          "rel_l1": {
+            "tp": 34,
+            "fp": 303,
+            "fn": 430,
+            "support": 464,
+            "precision": 0.10089020771513353,
+            "recall": 0.07327586206896551,
+            "f1": 0.08489388264669162
+          },
+          "rel_l2": {
+            "tp": 40,
+            "fp": 296,
+            "fn": 424,
+            "support": 464,
+            "precision": 0.11904761904761904,
+            "recall": 0.08620689655172414,
+            "f1": 0.09999999999999999
+          },
+          "rel_l3": {
+            "tp": 47,
+            "fp": 288,
+            "fn": 422,
+            "support": 469,
+            "precision": 0.14029850746268657,
+            "recall": 0.10021321961620469,
+            "f1": 0.11691542288557215
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 85,
+            "fp": 212,
+            "fn": 250,
+            "support": 335,
+            "precision": 0.28619528619528617,
+            "recall": 0.2537313432835821,
+            "f1": 0.2689873417721519
+          },
+          "ent_l2": {
+            "tp": 111,
+            "fp": 183,
+            "fn": 224,
+            "support": 335,
+            "precision": 0.37755102040816324,
+            "recall": 0.33134328358208953,
+            "f1": 0.3529411764705882
+          },
+          "rel_l1": {
+            "tp": 17,
+            "fp": 320,
+            "fn": 282,
+            "support": 299,
+            "precision": 0.050445103857566766,
+            "recall": 0.056856187290969896,
+            "f1": 0.05345911949685535
+          },
+          "rel_l2": {
+            "tp": 23,
+            "fp": 313,
+            "fn": 276,
+            "support": 299,
+            "precision": 0.06845238095238096,
+            "recall": 0.07692307692307693,
+            "f1": 0.07244094488188976
+          },
+          "rel_l3": {
+            "tp": 37,
+            "fp": 298,
+            "fn": 263,
+            "support": 300,
+            "precision": 0.11044776119402985,
+            "recall": 0.12333333333333334,
+            "f1": 0.11653543307086614
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 98,
+            "fp": 199,
+            "fn": 331,
+            "support": 429,
+            "precision": 0.32996632996632996,
+            "recall": 0.22843822843822845,
+            "f1": 0.2699724517906336
+          },
+          "ent_l2": {
+            "tp": 124,
+            "fp": 170,
+            "fn": 305,
+            "support": 429,
+            "precision": 0.4217687074829932,
+            "recall": 0.289044289044289,
+            "f1": 0.343015214384509
+          },
+          "rel_l1": {
+            "tp": 30,
+            "fp": 307,
+            "fn": 506,
+            "support": 536,
+            "precision": 0.08902077151335312,
+            "recall": 0.055970149253731345,
+            "f1": 0.06872852233676975
+          },
+          "rel_l2": {
+            "tp": 33,
+            "fp": 303,
+            "fn": 503,
+            "support": 536,
+            "precision": 0.09821428571428571,
+            "recall": 0.061567164179104475,
+            "f1": 0.07568807339449542
+          },
+          "rel_l3": {
+            "tp": 39,
+            "fp": 293,
+            "fn": 482,
+            "support": 521,
+            "precision": 0.11746987951807229,
+            "recall": 0.07485604606525911,
+            "f1": 0.0914419695193435
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 101,
+            "fp": 196,
+            "fn": 194,
+            "support": 295,
+            "precision": 0.3400673400673401,
+            "recall": 0.3423728813559322,
+            "f1": 0.3412162162162162
+          },
+          "ent_l2": {
+            "tp": 105,
+            "fp": 189,
+            "fn": 190,
+            "support": 295,
+            "precision": 0.35714285714285715,
+            "recall": 0.3559322033898305,
+            "f1": 0.3565365025466893
+          },
+          "rel_l1": {
+            "tp": 17,
+            "fp": 320,
+            "fn": 193,
+            "support": 210,
+            "precision": 0.050445103857566766,
+            "recall": 0.08095238095238096,
+            "f1": 0.06215722120658135
+          },
+          "rel_l2": {
+            "tp": 17,
+            "fp": 319,
+            "fn": 193,
+            "support": 210,
+            "precision": 0.050595238095238096,
+            "recall": 0.08095238095238096,
+            "f1": 0.06227106227106228
+          },
+          "rel_l3": {
+            "tp": 19,
+            "fp": 313,
+            "fn": 188,
+            "support": 207,
+            "precision": 0.0572289156626506,
+            "recall": 0.09178743961352658,
+            "f1": 0.07050092764378478
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 71,
+            "fp": 66,
+            "fn": 249,
+            "support": 320,
+            "precision": 0.5182481751824818,
+            "recall": 0.221875,
+            "f1": 0.31072210065645517
+          },
+          "ent_l2": {
+            "tp": 81,
+            "fp": 53,
+            "fn": 239,
+            "support": 320,
+            "precision": 0.6044776119402985,
+            "recall": 0.253125,
+            "f1": 0.3568281938325991
+          },
+          "rel_l1": {
+            "tp": 10,
+            "fp": 103,
+            "fn": 280,
+            "support": 290,
+            "precision": 0.08849557522123894,
+            "recall": 0.034482758620689655,
+            "f1": 0.04962779156327544
+          },
+          "rel_l2": {
+            "tp": 13,
+            "fp": 99,
+            "fn": 277,
+            "support": 290,
+            "precision": 0.11607142857142858,
+            "recall": 0.04482758620689655,
+            "f1": 0.06467661691542288
+          },
+          "rel_l3": {
+            "tp": 13,
+            "fp": 99,
+            "fn": 277,
+            "support": 290,
+            "precision": 0.11607142857142858,
+            "recall": 0.04482758620689655,
+            "f1": 0.06467661691542288
+          },
+          "json_file": "kg40_medicalner_lora_run2_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_lora_run3",
+      "label": "Qwen3-8B (LoRA, v3.0 train, run3)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_medicalner_lora_run3.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_medicalner_lora_run3_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 38,
+        "failed_documents": 2,
+        "total_entities": 313,
+        "total_relations": 231
+      },
+      "dropped_summary": {
+        "total_dropped_records": 79,
+        "by_stage": {
+          "relations": 79
+        },
+        "by_reason": {
+          "relations:unknown_or_wrong_source_relation": 36,
+          "relations:unknown_entity_reference": 43
+        },
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {
+          "Disease::therapeutically_indicated_for": 16,
+          "Disease::is_symptom_of": 8,
+          "Medication::relates_to": 4,
+          "Assessment Scale::used_in": 4,
+          "Medication::used_in": 2,
+          "Disease::relates_to": 1,
+          "Disease::causes_side_effect": 1
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 129,
+            "fp": 184,
+            "fn": 380,
+            "support": 509,
+            "precision": 0.41214057507987223,
+            "recall": 0.25343811394891946,
+            "f1": 0.31386861313868614
+          },
+          "ent_l2": {
+            "tp": 144,
+            "fp": 167,
+            "fn": 365,
+            "support": 509,
+            "precision": 0.4630225080385852,
+            "recall": 0.2829076620825147,
+            "f1": 0.351219512195122
+          },
+          "rel_l1": {
+            "tp": 35,
+            "fp": 196,
+            "fn": 590,
+            "support": 625,
+            "precision": 0.15151515151515152,
+            "recall": 0.056,
+            "f1": 0.08177570093457945
+          },
+          "rel_l2": {
+            "tp": 40,
+            "fp": 189,
+            "fn": 585,
+            "support": 625,
+            "precision": 0.17467248908296942,
+            "recall": 0.064,
+            "f1": 0.09367681498829039
+          },
+          "rel_l3": {
+            "tp": 45,
+            "fp": 178,
+            "fn": 567,
+            "support": 612,
+            "precision": 0.20179372197309417,
+            "recall": 0.07352941176470588,
+            "f1": 0.10778443113772457
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 103,
+            "fp": 210,
+            "fn": 376,
+            "support": 479,
+            "precision": 0.329073482428115,
+            "recall": 0.2150313152400835,
+            "f1": 0.2601010101010101
+          },
+          "ent_l2": {
+            "tp": 139,
+            "fp": 172,
+            "fn": 340,
+            "support": 479,
+            "precision": 0.44694533762057875,
+            "recall": 0.29018789144050106,
+            "f1": 0.35189873417721523
+          },
+          "rel_l1": {
+            "tp": 27,
+            "fp": 204,
+            "fn": 437,
+            "support": 464,
+            "precision": 0.11688311688311688,
+            "recall": 0.05818965517241379,
+            "f1": 0.0776978417266187
+          },
+          "rel_l2": {
+            "tp": 37,
+            "fp": 192,
+            "fn": 427,
+            "support": 464,
+            "precision": 0.1615720524017467,
+            "recall": 0.07974137931034483,
+            "f1": 0.10678210678210678
+          },
+          "rel_l3": {
+            "tp": 43,
+            "fp": 180,
+            "fn": 423,
+            "support": 466,
+            "precision": 0.19282511210762332,
+            "recall": 0.09227467811158799,
+            "f1": 0.12481857764876633
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 88,
+            "fp": 225,
+            "fn": 247,
+            "support": 335,
+            "precision": 0.28115015974440893,
+            "recall": 0.2626865671641791,
+            "f1": 0.271604938271605
+          },
+          "ent_l2": {
+            "tp": 123,
+            "fp": 188,
+            "fn": 212,
+            "support": 335,
+            "precision": 0.3954983922829582,
+            "recall": 0.36716417910447763,
+            "f1": 0.38080495356037153
+          },
+          "rel_l1": {
+            "tp": 13,
+            "fp": 218,
+            "fn": 286,
+            "support": 299,
+            "precision": 0.05627705627705628,
+            "recall": 0.043478260869565216,
+            "f1": 0.0490566037735849
+          },
+          "rel_l2": {
+            "tp": 18,
+            "fp": 211,
+            "fn": 281,
+            "support": 299,
+            "precision": 0.07860262008733625,
+            "recall": 0.06020066889632107,
+            "f1": 0.06818181818181818
+          },
+          "rel_l3": {
+            "tp": 36,
+            "fp": 187,
+            "fn": 264,
+            "support": 300,
+            "precision": 0.16143497757847533,
+            "recall": 0.12,
+            "f1": 0.13766730401529634
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 94,
+            "fp": 219,
+            "fn": 335,
+            "support": 429,
+            "precision": 0.3003194888178914,
+            "recall": 0.2191142191142191,
+            "f1": 0.2533692722371968
+          },
+          "ent_l2": {
+            "tp": 128,
+            "fp": 183,
+            "fn": 301,
+            "support": 429,
+            "precision": 0.4115755627009646,
+            "recall": 0.29836829836829837,
+            "f1": 0.34594594594594597
+          },
+          "rel_l1": {
+            "tp": 24,
+            "fp": 207,
+            "fn": 512,
+            "support": 536,
+            "precision": 0.1038961038961039,
+            "recall": 0.04477611940298507,
+            "f1": 0.06258148631029987
+          },
+          "rel_l2": {
+            "tp": 31,
+            "fp": 198,
+            "fn": 505,
+            "support": 536,
+            "precision": 0.13537117903930132,
+            "recall": 0.05783582089552239,
+            "f1": 0.08104575163398693
+          },
+          "rel_l3": {
+            "tp": 34,
+            "fp": 189,
+            "fn": 490,
+            "support": 524,
+            "precision": 0.15246636771300448,
+            "recall": 0.0648854961832061,
+            "f1": 0.09103078982597054
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 106,
+            "fp": 207,
+            "fn": 189,
+            "support": 295,
+            "precision": 0.33865814696485624,
+            "recall": 0.3593220338983051,
+            "f1": 0.34868421052631576
+          },
+          "ent_l2": {
+            "tp": 113,
+            "fp": 198,
+            "fn": 182,
+            "support": 295,
+            "precision": 0.3633440514469453,
+            "recall": 0.38305084745762713,
+            "f1": 0.37293729372937295
+          },
+          "rel_l1": {
+            "tp": 16,
+            "fp": 215,
+            "fn": 194,
+            "support": 210,
+            "precision": 0.06926406926406926,
+            "recall": 0.0761904761904762,
+            "f1": 0.072562358276644
+          },
+          "rel_l2": {
+            "tp": 18,
+            "fp": 211,
+            "fn": 192,
+            "support": 210,
+            "precision": 0.07860262008733625,
+            "recall": 0.08571428571428572,
+            "f1": 0.08200455580865604
+          },
+          "rel_l3": {
+            "tp": 20,
+            "fp": 203,
+            "fn": 187,
+            "support": 207,
+            "precision": 0.08968609865470852,
+            "recall": 0.0966183574879227,
+            "f1": 0.09302325581395349
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 18,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 62,
+            "fp": 78,
+            "fn": 258,
+            "support": 320,
+            "precision": 0.44285714285714284,
+            "recall": 0.19375,
+            "f1": 0.26956521739130435
+          },
+          "ent_l2": {
+            "tp": 75,
+            "fp": 63,
+            "fn": 245,
+            "support": 320,
+            "precision": 0.5434782608695652,
+            "recall": 0.234375,
+            "f1": 0.3275109170305677
+          },
+          "rel_l1": {
+            "tp": 10,
+            "fp": 88,
+            "fn": 280,
+            "support": 290,
+            "precision": 0.10204081632653061,
+            "recall": 0.034482758620689655,
+            "f1": 0.05154639175257731
+          },
+          "rel_l2": {
+            "tp": 11,
+            "fp": 85,
+            "fn": 279,
+            "support": 290,
+            "precision": 0.11458333333333333,
+            "recall": 0.03793103448275862,
+            "f1": 0.056994818652849735
+          },
+          "rel_l3": {
+            "tp": 11,
+            "fp": 82,
+            "fn": 279,
+            "support": 290,
+            "precision": 0.11827956989247312,
+            "recall": 0.03793103448275862,
+            "f1": 0.05744125326370757
+          },
+          "json_file": "kg40_medicalner_lora_run3_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_schema1019",
+      "label": "Qwen3-8B (LoRA, Schema 1019)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen3_8b_schema1019.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen3_8b_schema1019_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 22,
+        "failed_documents": 18,
+        "total_entities": 206,
+        "total_relations": 172,
+        "total_seconds": 5301.4
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 22,
+          "failed": 18,
+          "ent_l1": {
+            "tp": 88,
+            "fp": 118,
+            "fn": 421,
+            "support": 509,
+            "precision": 0.42718446601941745,
+            "recall": 0.17288801571709234,
+            "f1": 0.24615384615384617
+          },
+          "ent_l2": {
+            "tp": 93,
+            "fp": 108,
+            "fn": 416,
+            "support": 509,
+            "precision": 0.4626865671641791,
+            "recall": 0.18271119842829076,
+            "f1": 0.2619718309859155
+          },
+          "rel_l1": {
+            "tp": 21,
+            "fp": 151,
+            "fn": 604,
+            "support": 625,
+            "precision": 0.12209302325581395,
+            "recall": 0.0336,
+            "f1": 0.05269761606022584
+          },
+          "rel_l2": {
+            "tp": 23,
+            "fp": 148,
+            "fn": 602,
+            "support": 625,
+            "precision": 0.13450292397660818,
+            "recall": 0.0368,
+            "f1": 0.057788944723618084
+          },
+          "rel_l3": {
+            "tp": 23,
+            "fp": 145,
+            "fn": 589,
+            "support": 612,
+            "precision": 0.13690476190476192,
+            "recall": 0.03758169934640523,
+            "f1": 0.05897435897435897
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 22,
+          "failed": 18,
+          "ent_l1": {
+            "tp": 68,
+            "fp": 138,
+            "fn": 411,
+            "support": 479,
+            "precision": 0.3300970873786408,
+            "recall": 0.1419624217118998,
+            "f1": 0.19854014598540143
+          },
+          "ent_l2": {
+            "tp": 93,
+            "fp": 108,
+            "fn": 386,
+            "support": 479,
+            "precision": 0.4626865671641791,
+            "recall": 0.1941544885177453,
+            "f1": 0.2735294117647059
+          },
+          "rel_l1": {
+            "tp": 12,
+            "fp": 160,
+            "fn": 452,
+            "support": 464,
+            "precision": 0.06976744186046512,
+            "recall": 0.02586206896551724,
+            "f1": 0.03773584905660377
+          },
+          "rel_l2": {
+            "tp": 24,
+            "fp": 147,
+            "fn": 440,
+            "support": 464,
+            "precision": 0.14035087719298245,
+            "recall": 0.05172413793103448,
+            "f1": 0.07559055118110236
+          },
+          "rel_l3": {
+            "tp": 24,
+            "fp": 144,
+            "fn": 445,
+            "support": 469,
+            "precision": 0.14285714285714285,
+            "recall": 0.0511727078891258,
+            "f1": 0.07535321821036106
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 22,
+          "failed": 18,
+          "ent_l1": {
+            "tp": 35,
+            "fp": 171,
+            "fn": 300,
+            "support": 335,
+            "precision": 0.16990291262135923,
+            "recall": 0.1044776119402985,
+            "f1": 0.12939001848428835
+          },
+          "ent_l2": {
+            "tp": 59,
+            "fp": 142,
+            "fn": 276,
+            "support": 335,
+            "precision": 0.2935323383084577,
+            "recall": 0.1761194029850746,
+            "f1": 0.22014925373134328
+          },
+          "rel_l1": {
+            "tp": 8,
+            "fp": 164,
+            "fn": 291,
+            "support": 299,
+            "precision": 0.046511627906976744,
+            "recall": 0.026755852842809364,
+            "f1": 0.03397027600849257
+          },
+          "rel_l2": {
+            "tp": 14,
+            "fp": 157,
+            "fn": 285,
+            "support": 299,
+            "precision": 0.08187134502923976,
+            "recall": 0.046822742474916385,
+            "f1": 0.05957446808510638
+          },
+          "rel_l3": {
+            "tp": 18,
+            "fp": 150,
+            "fn": 282,
+            "support": 300,
+            "precision": 0.10714285714285714,
+            "recall": 0.06,
+            "f1": 0.07692307692307691
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 22,
+          "failed": 18,
+          "ent_l1": {
+            "tp": 52,
+            "fp": 154,
+            "fn": 377,
+            "support": 429,
+            "precision": 0.2524271844660194,
+            "recall": 0.12121212121212122,
+            "f1": 0.16377952755905512
+          },
+          "ent_l2": {
+            "tp": 76,
+            "fp": 125,
+            "fn": 353,
+            "support": 429,
+            "precision": 0.3781094527363184,
+            "recall": 0.17715617715617715,
+            "f1": 0.24126984126984122
+          },
+          "rel_l1": {
+            "tp": 16,
+            "fp": 156,
+            "fn": 520,
+            "support": 536,
+            "precision": 0.09302325581395349,
+            "recall": 0.029850746268656716,
+            "f1": 0.04519774011299435
+          },
+          "rel_l2": {
+            "tp": 22,
+            "fp": 149,
+            "fn": 514,
+            "support": 536,
+            "precision": 0.1286549707602339,
+            "recall": 0.041044776119402986,
+            "f1": 0.06223479490806223
+          },
+          "rel_l3": {
+            "tp": 22,
+            "fp": 146,
+            "fn": 502,
+            "support": 524,
+            "precision": 0.13095238095238096,
+            "recall": 0.04198473282442748,
+            "f1": 0.06358381502890174
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 22,
+          "failed": 18,
+          "ent_l1": {
+            "tp": 68,
+            "fp": 138,
+            "fn": 227,
+            "support": 295,
+            "precision": 0.3300970873786408,
+            "recall": 0.2305084745762712,
+            "f1": 0.2714570858283433
+          },
+          "ent_l2": {
+            "tp": 69,
+            "fp": 132,
+            "fn": 226,
+            "support": 295,
+            "precision": 0.34328358208955223,
+            "recall": 0.23389830508474577,
+            "f1": 0.2782258064516129
+          },
+          "rel_l1": {
+            "tp": 12,
+            "fp": 160,
+            "fn": 198,
+            "support": 210,
+            "precision": 0.06976744186046512,
+            "recall": 0.05714285714285714,
+            "f1": 0.06282722513089005
+          },
+          "rel_l2": {
+            "tp": 12,
+            "fp": 159,
+            "fn": 198,
+            "support": 210,
+            "precision": 0.07017543859649122,
+            "recall": 0.05714285714285714,
+            "f1": 0.06299212598425197
+          },
+          "rel_l3": {
+            "tp": 12,
+            "fp": 156,
+            "fn": 195,
+            "support": 207,
+            "precision": 0.07142857142857142,
+            "recall": 0.057971014492753624,
+            "f1": 0.06399999999999999
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 12,
+          "failed": 8,
+          "ent_l1": {
+            "tp": 43,
+            "fp": 47,
+            "fn": 277,
+            "support": 320,
+            "precision": 0.4777777777777778,
+            "recall": 0.134375,
+            "f1": 0.20975609756097563
+          },
+          "ent_l2": {
+            "tp": 54,
+            "fp": 31,
+            "fn": 266,
+            "support": 320,
+            "precision": 0.6352941176470588,
+            "recall": 0.16875,
+            "f1": 0.2666666666666667
+          },
+          "rel_l1": {
+            "tp": 5,
+            "fp": 62,
+            "fn": 285,
+            "support": 290,
+            "precision": 0.07462686567164178,
+            "recall": 0.017241379310344827,
+            "f1": 0.028011204481792715
+          },
+          "rel_l2": {
+            "tp": 8,
+            "fp": 58,
+            "fn": 282,
+            "support": 290,
+            "precision": 0.12121212121212122,
+            "recall": 0.027586206896551724,
+            "f1": 0.0449438202247191
+          },
+          "rel_l3": {
+            "tp": 8,
+            "fp": 56,
+            "fn": 282,
+            "support": 290,
+            "precision": 0.125,
+            "recall": 0.027586206896551724,
+            "f1": 0.04519774011299435
+          },
+          "json_file": "kg40_qwen3_8b_schema1019_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_schema1026",
+      "label": "Qwen3-8B (Two-Stage LoRA, Schema 1026)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen3_8b_schema1026.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen3_8b_schema1026_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 27,
+        "failed_documents": 13,
+        "total_entities": 359,
+        "total_relations": 211,
+        "total_seconds": 6827.9
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 27,
+          "failed": 13,
+          "ent_l1": {
+            "tp": 155,
+            "fp": 204,
+            "fn": 354,
+            "support": 509,
+            "precision": 0.43175487465181056,
+            "recall": 0.3045186640471513,
+            "f1": 0.3571428571428571
+          },
+          "ent_l2": {
+            "tp": 190,
+            "fp": 164,
+            "fn": 319,
+            "support": 509,
+            "precision": 0.536723163841808,
+            "recall": 0.37328094302554027,
+            "f1": 0.440324449594438
+          },
+          "rel_l1": {
+            "tp": 43,
+            "fp": 168,
+            "fn": 582,
+            "support": 625,
+            "precision": 0.2037914691943128,
+            "recall": 0.0688,
+            "f1": 0.1028708133971292
+          },
+          "rel_l2": {
+            "tp": 68,
+            "fp": 143,
+            "fn": 557,
+            "support": 625,
+            "precision": 0.3222748815165877,
+            "recall": 0.1088,
+            "f1": 0.16267942583732056
+          },
+          "rel_l3": {
+            "tp": 79,
+            "fp": 130,
+            "fn": 512,
+            "support": 591,
+            "precision": 0.37799043062200954,
+            "recall": 0.13367174280879865,
+            "f1": 0.19749999999999998
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 27,
+          "failed": 13,
+          "ent_l1": {
+            "tp": 146,
+            "fp": 213,
+            "fn": 333,
+            "support": 479,
+            "precision": 0.40668523676880225,
+            "recall": 0.3048016701461378,
+            "f1": 0.34844868735083534
+          },
+          "ent_l2": {
+            "tp": 182,
+            "fp": 172,
+            "fn": 297,
+            "support": 479,
+            "precision": 0.5141242937853108,
+            "recall": 0.37995824634655534,
+            "f1": 0.4369747899159664
+          },
+          "rel_l1": {
+            "tp": 29,
+            "fp": 182,
+            "fn": 435,
+            "support": 464,
+            "precision": 0.13744075829383887,
+            "recall": 0.0625,
+            "f1": 0.08592592592592593
+          },
+          "rel_l2": {
+            "tp": 60,
+            "fp": 151,
+            "fn": 404,
+            "support": 464,
+            "precision": 0.2843601895734597,
+            "recall": 0.12931034482758622,
+            "f1": 0.17777777777777776
+          },
+          "rel_l3": {
+            "tp": 69,
+            "fp": 140,
+            "fn": 396,
+            "support": 465,
+            "precision": 0.33014354066985646,
+            "recall": 0.14838709677419354,
+            "f1": 0.20474777448071216
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 27,
+          "failed": 13,
+          "ent_l1": {
+            "tp": 112,
+            "fp": 247,
+            "fn": 223,
+            "support": 335,
+            "precision": 0.31197771587743733,
+            "recall": 0.33432835820895523,
+            "f1": 0.32276657060518726
+          },
+          "ent_l2": {
+            "tp": 151,
+            "fp": 203,
+            "fn": 184,
+            "support": 335,
+            "precision": 0.4265536723163842,
+            "recall": 0.4507462686567164,
+            "f1": 0.4383164005805515
+          },
+          "rel_l1": {
+            "tp": 19,
+            "fp": 192,
+            "fn": 280,
+            "support": 299,
+            "precision": 0.09004739336492891,
+            "recall": 0.06354515050167224,
+            "f1": 0.07450980392156863
+          },
+          "rel_l2": {
+            "tp": 51,
+            "fp": 160,
+            "fn": 248,
+            "support": 299,
+            "precision": 0.24170616113744076,
+            "recall": 0.1705685618729097,
+            "f1": 0.2
+          },
+          "rel_l3": {
+            "tp": 60,
+            "fp": 148,
+            "fn": 241,
+            "support": 301,
+            "precision": 0.28846153846153844,
+            "recall": 0.19933554817275748,
+            "f1": 0.2357563850687623
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 27,
+          "failed": 13,
+          "ent_l1": {
+            "tp": 113,
+            "fp": 246,
+            "fn": 316,
+            "support": 429,
+            "precision": 0.3147632311977716,
+            "recall": 0.2634032634032634,
+            "f1": 0.2868020304568529
+          },
+          "ent_l2": {
+            "tp": 153,
+            "fp": 201,
+            "fn": 276,
+            "support": 429,
+            "precision": 0.4322033898305085,
+            "recall": 0.35664335664335667,
+            "f1": 0.39080459770114945
+          },
+          "rel_l1": {
+            "tp": 28,
+            "fp": 183,
+            "fn": 508,
+            "support": 536,
+            "precision": 0.13270142180094788,
+            "recall": 0.05223880597014925,
+            "f1": 0.0749665327978581
+          },
+          "rel_l2": {
+            "tp": 55,
+            "fp": 156,
+            "fn": 481,
+            "support": 536,
+            "precision": 0.26066350710900477,
+            "recall": 0.10261194029850747,
+            "f1": 0.14725568942436415
+          },
+          "rel_l3": {
+            "tp": 65,
+            "fp": 145,
+            "fn": 456,
+            "support": 521,
+            "precision": 0.30952380952380953,
+            "recall": 0.12476007677543186,
+            "f1": 0.17783857729138164
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 27,
+          "failed": 13,
+          "ent_l1": {
+            "tp": 127,
+            "fp": 232,
+            "fn": 168,
+            "support": 295,
+            "precision": 0.35376044568245124,
+            "recall": 0.43050847457627117,
+            "f1": 0.38837920489296635
+          },
+          "ent_l2": {
+            "tp": 147,
+            "fp": 207,
+            "fn": 148,
+            "support": 295,
+            "precision": 0.4152542372881356,
+            "recall": 0.49830508474576274,
+            "f1": 0.4530046224961479
+          },
+          "rel_l1": {
+            "tp": 28,
+            "fp": 183,
+            "fn": 182,
+            "support": 210,
+            "precision": 0.13270142180094788,
+            "recall": 0.13333333333333333,
+            "f1": 0.1330166270783848
+          },
+          "rel_l2": {
+            "tp": 44,
+            "fp": 167,
+            "fn": 166,
+            "support": 210,
+            "precision": 0.20853080568720378,
+            "recall": 0.20952380952380953,
+            "f1": 0.20902612826603326
+          },
+          "rel_l3": {
+            "tp": 52,
+            "fp": 156,
+            "fn": 156,
+            "support": 208,
+            "precision": 0.25,
+            "recall": 0.25,
+            "f1": 0.25
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 16,
+          "failed": 4,
+          "ent_l1": {
+            "tp": 120,
+            "fp": 71,
+            "fn": 200,
+            "support": 320,
+            "precision": 0.6282722513089005,
+            "recall": 0.375,
+            "f1": 0.46966731898238745
+          },
+          "ent_l2": {
+            "tp": 144,
+            "fp": 43,
+            "fn": 176,
+            "support": 320,
+            "precision": 0.7700534759358288,
+            "recall": 0.45,
+            "f1": 0.5680473372781065
+          },
+          "rel_l1": {
+            "tp": 8,
+            "fp": 117,
+            "fn": 282,
+            "support": 290,
+            "precision": 0.064,
+            "recall": 0.027586206896551724,
+            "f1": 0.038554216867469876
+          },
+          "rel_l2": {
+            "tp": 18,
+            "fp": 107,
+            "fn": 272,
+            "support": 290,
+            "precision": 0.144,
+            "recall": 0.06206896551724138,
+            "f1": 0.08674698795180724
+          },
+          "rel_l3": {
+            "tp": 25,
+            "fp": 99,
+            "fn": 265,
+            "support": 290,
+            "precision": 0.20161290322580644,
+            "recall": 0.08620689655172414,
+            "f1": 0.12077294685990338
+          },
+          "json_file": "kg40_qwen3_8b_schema1026_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_schema1115_v1",
+      "label": "Qwen3-8B (Two-Stage LoRA, Schema 1115 v1)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen3_8b_schema1115_v1.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen3_8b_schema1115_v1_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 29,
+        "failed_documents": 11,
+        "total_entities": 376,
+        "total_relations": 216,
+        "total_seconds": 7021.7
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 29,
+          "failed": 11,
+          "ent_l1": {
+            "tp": 175,
+            "fp": 201,
+            "fn": 334,
+            "support": 509,
+            "precision": 0.4654255319148936,
+            "recall": 0.343811394891945,
+            "f1": 0.39548022598870053
+          },
+          "ent_l2": {
+            "tp": 219,
+            "fp": 151,
+            "fn": 290,
+            "support": 509,
+            "precision": 0.5918918918918918,
+            "recall": 0.4302554027504912,
+            "f1": 0.49829351535836175
+          },
+          "rel_l1": {
+            "tp": 51,
+            "fp": 165,
+            "fn": 574,
+            "support": 625,
+            "precision": 0.2361111111111111,
+            "recall": 0.0816,
+            "f1": 0.12128418549346018
+          },
+          "rel_l2": {
+            "tp": 70,
+            "fp": 145,
+            "fn": 555,
+            "support": 625,
+            "precision": 0.32558139534883723,
+            "recall": 0.112,
+            "f1": 0.16666666666666669
+          },
+          "rel_l3": {
+            "tp": 78,
+            "fp": 136,
+            "fn": 526,
+            "support": 604,
+            "precision": 0.3644859813084112,
+            "recall": 0.1291390728476821,
+            "f1": 0.19070904645476772
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 29,
+          "failed": 11,
+          "ent_l1": {
+            "tp": 169,
+            "fp": 207,
+            "fn": 310,
+            "support": 479,
+            "precision": 0.449468085106383,
+            "recall": 0.35281837160751567,
+            "f1": 0.3953216374269006
+          },
+          "ent_l2": {
+            "tp": 208,
+            "fp": 162,
+            "fn": 271,
+            "support": 479,
+            "precision": 0.5621621621621622,
+            "recall": 0.4342379958246347,
+            "f1": 0.48998822143698467
+          },
+          "rel_l1": {
+            "tp": 34,
+            "fp": 182,
+            "fn": 430,
+            "support": 464,
+            "precision": 0.1574074074074074,
+            "recall": 0.07327586206896551,
+            "f1": 0.1
+          },
+          "rel_l2": {
+            "tp": 61,
+            "fp": 154,
+            "fn": 403,
+            "support": 464,
+            "precision": 0.2837209302325581,
+            "recall": 0.1314655172413793,
+            "f1": 0.1796759941089838
+          },
+          "rel_l3": {
+            "tp": 73,
+            "fp": 140,
+            "fn": 391,
+            "support": 464,
+            "precision": 0.3427230046948357,
+            "recall": 0.15732758620689655,
+            "f1": 0.21565731166912852
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 29,
+          "failed": 11,
+          "ent_l1": {
+            "tp": 134,
+            "fp": 242,
+            "fn": 201,
+            "support": 335,
+            "precision": 0.35638297872340424,
+            "recall": 0.4,
+            "f1": 0.37693389592123777
+          },
+          "ent_l2": {
+            "tp": 172,
+            "fp": 198,
+            "fn": 163,
+            "support": 335,
+            "precision": 0.4648648648648649,
+            "recall": 0.5134328358208955,
+            "f1": 0.4879432624113475
+          },
+          "rel_l1": {
+            "tp": 23,
+            "fp": 193,
+            "fn": 276,
+            "support": 299,
+            "precision": 0.10648148148148148,
+            "recall": 0.07692307692307693,
+            "f1": 0.08932038834951456
+          },
+          "rel_l2": {
+            "tp": 43,
+            "fp": 172,
+            "fn": 256,
+            "support": 299,
+            "precision": 0.2,
+            "recall": 0.14381270903010032,
+            "f1": 0.16731517509727628
+          },
+          "rel_l3": {
+            "tp": 53,
+            "fp": 160,
+            "fn": 248,
+            "support": 301,
+            "precision": 0.24882629107981222,
+            "recall": 0.1760797342192691,
+            "f1": 0.20622568093385216
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 29,
+          "failed": 11,
+          "ent_l1": {
+            "tp": 133,
+            "fp": 243,
+            "fn": 296,
+            "support": 429,
+            "precision": 0.3537234042553192,
+            "recall": 0.31002331002331,
+            "f1": 0.3304347826086957
+          },
+          "ent_l2": {
+            "tp": 173,
+            "fp": 197,
+            "fn": 256,
+            "support": 429,
+            "precision": 0.46756756756756757,
+            "recall": 0.40326340326340326,
+            "f1": 0.43304130162703375
+          },
+          "rel_l1": {
+            "tp": 27,
+            "fp": 189,
+            "fn": 509,
+            "support": 536,
+            "precision": 0.125,
+            "recall": 0.05037313432835821,
+            "f1": 0.07180851063829786
+          },
+          "rel_l2": {
+            "tp": 50,
+            "fp": 165,
+            "fn": 486,
+            "support": 536,
+            "precision": 0.23255813953488372,
+            "recall": 0.09328358208955224,
+            "f1": 0.13315579227696403
+          },
+          "rel_l3": {
+            "tp": 61,
+            "fp": 153,
+            "fn": 460,
+            "support": 521,
+            "precision": 0.2850467289719626,
+            "recall": 0.11708253358925144,
+            "f1": 0.16598639455782313
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 29,
+          "failed": 11,
+          "ent_l1": {
+            "tp": 130,
+            "fp": 246,
+            "fn": 165,
+            "support": 295,
+            "precision": 0.34574468085106386,
+            "recall": 0.4406779661016949,
+            "f1": 0.38748137108792846
+          },
+          "ent_l2": {
+            "tp": 154,
+            "fp": 216,
+            "fn": 141,
+            "support": 295,
+            "precision": 0.41621621621621624,
+            "recall": 0.5220338983050847,
+            "f1": 0.46315789473684216
+          },
+          "rel_l1": {
+            "tp": 31,
+            "fp": 185,
+            "fn": 179,
+            "support": 210,
+            "precision": 0.14351851851851852,
+            "recall": 0.14761904761904762,
+            "f1": 0.14553990610328638
+          },
+          "rel_l2": {
+            "tp": 46,
+            "fp": 169,
+            "fn": 164,
+            "support": 210,
+            "precision": 0.21395348837209302,
+            "recall": 0.21904761904761905,
+            "f1": 0.21647058823529408
+          },
+          "rel_l3": {
+            "tp": 53,
+            "fp": 160,
+            "fn": 154,
+            "support": 207,
+            "precision": 0.24882629107981222,
+            "recall": 0.2560386473429952,
+            "f1": 0.2523809523809524
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 15,
+          "failed": 5,
+          "ent_l1": {
+            "tp": 112,
+            "fp": 80,
+            "fn": 208,
+            "support": 320,
+            "precision": 0.5833333333333334,
+            "recall": 0.35,
+            "f1": 0.4375
+          },
+          "ent_l2": {
+            "tp": 132,
+            "fp": 56,
+            "fn": 188,
+            "support": 320,
+            "precision": 0.7021276595744681,
+            "recall": 0.4125,
+            "f1": 0.5196850393700788
+          },
+          "rel_l1": {
+            "tp": 4,
+            "fp": 96,
+            "fn": 286,
+            "support": 290,
+            "precision": 0.04,
+            "recall": 0.013793103448275862,
+            "f1": 0.020512820512820513
+          },
+          "rel_l2": {
+            "tp": 12,
+            "fp": 88,
+            "fn": 278,
+            "support": 290,
+            "precision": 0.12,
+            "recall": 0.041379310344827586,
+            "f1": 0.061538461538461535
+          },
+          "rel_l3": {
+            "tp": 18,
+            "fp": 81,
+            "fn": 272,
+            "support": 290,
+            "precision": 0.18181818181818182,
+            "recall": 0.06206896551724138,
+            "f1": 0.09254498714652956
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v1_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_v2_ep1",
+      "label": "Qwen3-8B (Two-Stage LoRA, Schema 1115 v2 ep1)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen3_8b_schema1115_v2_fixed_ep1.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen3_8b_schema1115_v2_fixed_ep1_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "total_entities": 594,
+        "total_relations": 348,
+        "total_seconds": 2847.9
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 273,
+            "fp": 321,
+            "fn": 236,
+            "support": 509,
+            "precision": 0.4595959595959596,
+            "recall": 0.5363457760314342,
+            "f1": 0.49501359927470534
+          },
+          "ent_l2": {
+            "tp": 335,
+            "fp": 233,
+            "fn": 174,
+            "support": 509,
+            "precision": 0.5897887323943662,
+            "recall": 0.6581532416502947,
+            "f1": 0.6220984215413184
+          },
+          "rel_l1": {
+            "tp": 87,
+            "fp": 261,
+            "fn": 538,
+            "support": 625,
+            "precision": 0.25,
+            "recall": 0.1392,
+            "f1": 0.17882836587872558
+          },
+          "rel_l2": {
+            "tp": 141,
+            "fp": 191,
+            "fn": 484,
+            "support": 625,
+            "precision": 0.4246987951807229,
+            "recall": 0.2256,
+            "f1": 0.29467084639498436
+          },
+          "rel_l3": {
+            "tp": 156,
+            "fp": 173,
+            "fn": 446,
+            "support": 602,
+            "precision": 0.47416413373860183,
+            "recall": 0.2591362126245847,
+            "f1": 0.3351235230934479
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 256,
+            "fp": 338,
+            "fn": 223,
+            "support": 479,
+            "precision": 0.43097643097643096,
+            "recall": 0.534446764091858,
+            "f1": 0.4771668219944082
+          },
+          "ent_l2": {
+            "tp": 312,
+            "fp": 256,
+            "fn": 167,
+            "support": 479,
+            "precision": 0.5492957746478874,
+            "recall": 0.651356993736952,
+            "f1": 0.5959885386819485
+          },
+          "rel_l1": {
+            "tp": 67,
+            "fp": 281,
+            "fn": 397,
+            "support": 464,
+            "precision": 0.1925287356321839,
+            "recall": 0.14439655172413793,
+            "f1": 0.16502463054187191
+          },
+          "rel_l2": {
+            "tp": 115,
+            "fp": 217,
+            "fn": 349,
+            "support": 464,
+            "precision": 0.3463855421686747,
+            "recall": 0.2478448275862069,
+            "f1": 0.2889447236180904
+          },
+          "rel_l3": {
+            "tp": 128,
+            "fp": 200,
+            "fn": 336,
+            "support": 464,
+            "precision": 0.3902439024390244,
+            "recall": 0.27586206896551724,
+            "f1": 0.32323232323232326
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 186,
+            "fp": 408,
+            "fn": 149,
+            "support": 335,
+            "precision": 0.31313131313131315,
+            "recall": 0.5552238805970149,
+            "f1": 0.40043057050592035
+          },
+          "ent_l2": {
+            "tp": 250,
+            "fp": 318,
+            "fn": 85,
+            "support": 335,
+            "precision": 0.44014084507042256,
+            "recall": 0.746268656716418,
+            "f1": 0.5537098560354374
+          },
+          "rel_l1": {
+            "tp": 44,
+            "fp": 304,
+            "fn": 255,
+            "support": 299,
+            "precision": 0.12643678160919541,
+            "recall": 0.14715719063545152,
+            "f1": 0.1360123647604328
+          },
+          "rel_l2": {
+            "tp": 82,
+            "fp": 250,
+            "fn": 217,
+            "support": 299,
+            "precision": 0.2469879518072289,
+            "recall": 0.27424749163879597,
+            "f1": 0.25990491283676703
+          },
+          "rel_l3": {
+            "tp": 96,
+            "fp": 232,
+            "fn": 205,
+            "support": 301,
+            "precision": 0.2926829268292683,
+            "recall": 0.31893687707641194,
+            "f1": 0.30524642289348175
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 192,
+            "fp": 402,
+            "fn": 237,
+            "support": 429,
+            "precision": 0.32323232323232326,
+            "recall": 0.44755244755244755,
+            "f1": 0.37536656891495607
+          },
+          "ent_l2": {
+            "tp": 254,
+            "fp": 314,
+            "fn": 175,
+            "support": 429,
+            "precision": 0.4471830985915493,
+            "recall": 0.5920745920745921,
+            "f1": 0.5095285857572719
+          },
+          "rel_l1": {
+            "tp": 51,
+            "fp": 297,
+            "fn": 485,
+            "support": 536,
+            "precision": 0.14655172413793102,
+            "recall": 0.09514925373134328,
+            "f1": 0.11538461538461538
+          },
+          "rel_l2": {
+            "tp": 89,
+            "fp": 243,
+            "fn": 447,
+            "support": 536,
+            "precision": 0.2680722891566265,
+            "recall": 0.166044776119403,
+            "f1": 0.20506912442396316
+          },
+          "rel_l3": {
+            "tp": 107,
+            "fp": 220,
+            "fn": 410,
+            "support": 517,
+            "precision": 0.327217125382263,
+            "recall": 0.20696324951644102,
+            "f1": 0.25355450236966826
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 189,
+            "fp": 405,
+            "fn": 106,
+            "support": 295,
+            "precision": 0.3181818181818182,
+            "recall": 0.6406779661016949,
+            "f1": 0.42519685039370075
+          },
+          "ent_l2": {
+            "tp": 222,
+            "fp": 346,
+            "fn": 73,
+            "support": 295,
+            "precision": 0.3908450704225352,
+            "recall": 0.752542372881356,
+            "f1": 0.5144843568945539
+          },
+          "rel_l1": {
+            "tp": 43,
+            "fp": 305,
+            "fn": 167,
+            "support": 210,
+            "precision": 0.1235632183908046,
+            "recall": 0.20476190476190476,
+            "f1": 0.15412186379928317
+          },
+          "rel_l2": {
+            "tp": 70,
+            "fp": 262,
+            "fn": 140,
+            "support": 210,
+            "precision": 0.21084337349397592,
+            "recall": 0.3333333333333333,
+            "f1": 0.25830258302583026
+          },
+          "rel_l3": {
+            "tp": 84,
+            "fp": 244,
+            "fn": 123,
+            "support": 207,
+            "precision": 0.25609756097560976,
+            "recall": 0.4057971014492754,
+            "f1": 0.31401869158878504
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 146,
+            "fp": 149,
+            "fn": 174,
+            "support": 320,
+            "precision": 0.49491525423728816,
+            "recall": 0.45625,
+            "f1": 0.47479674796747967
+          },
+          "ent_l2": {
+            "tp": 178,
+            "fp": 97,
+            "fn": 142,
+            "support": 320,
+            "precision": 0.6472727272727272,
+            "recall": 0.55625,
+            "f1": 0.5983193277310924
+          },
+          "rel_l1": {
+            "tp": 13,
+            "fp": 151,
+            "fn": 277,
+            "support": 290,
+            "precision": 0.07926829268292683,
+            "recall": 0.04482758620689655,
+            "f1": 0.05726872246696035
+          },
+          "rel_l2": {
+            "tp": 27,
+            "fp": 126,
+            "fn": 263,
+            "support": 290,
+            "precision": 0.17647058823529413,
+            "recall": 0.09310344827586207,
+            "f1": 0.12189616252821672
+          },
+          "rel_l3": {
+            "tp": 36,
+            "fp": 117,
+            "fn": 254,
+            "support": 290,
+            "precision": 0.23529411764705882,
+            "recall": 0.12413793103448276,
+            "f1": 0.16252821670428896
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep1_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen3_8b_v2_ep2",
+      "label": "Qwen3-8B (Two-Stage LoRA, Schema 1115 v2 ep2)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen3_8b_schema1115_v2_fixed_ep2.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen3_8b_schema1115_v2_fixed_ep2_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "total_entities": 547,
+        "total_relations": 301,
+        "total_seconds": 2124.6
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 285,
+            "fp": 262,
+            "fn": 224,
+            "support": 509,
+            "precision": 0.5210237659963437,
+            "recall": 0.5599214145383105,
+            "f1": 0.5397727272727273
+          },
+          "ent_l2": {
+            "tp": 333,
+            "fp": 194,
+            "fn": 176,
+            "support": 509,
+            "precision": 0.6318785578747628,
+            "recall": 0.6542239685658153,
+            "f1": 0.6428571428571428
+          },
+          "rel_l1": {
+            "tp": 102,
+            "fp": 199,
+            "fn": 523,
+            "support": 625,
+            "precision": 0.3388704318936877,
+            "recall": 0.1632,
+            "f1": 0.2203023758099352
+          },
+          "rel_l2": {
+            "tp": 145,
+            "fp": 151,
+            "fn": 480,
+            "support": 625,
+            "precision": 0.48986486486486486,
+            "recall": 0.232,
+            "f1": 0.31487513572204123
+          },
+          "rel_l3": {
+            "tp": 158,
+            "fp": 137,
+            "fn": 446,
+            "support": 604,
+            "precision": 0.535593220338983,
+            "recall": 0.26158940397350994,
+            "f1": 0.3515016685205784
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 250,
+            "fp": 297,
+            "fn": 229,
+            "support": 479,
+            "precision": 0.4570383912248629,
+            "recall": 0.5219206680584552,
+            "f1": 0.4873294346978558
+          },
+          "ent_l2": {
+            "tp": 314,
+            "fp": 213,
+            "fn": 165,
+            "support": 479,
+            "precision": 0.5958254269449715,
+            "recall": 0.6555323590814196,
+            "f1": 0.6242544731610338
+          },
+          "rel_l1": {
+            "tp": 74,
+            "fp": 227,
+            "fn": 390,
+            "support": 464,
+            "precision": 0.24584717607973422,
+            "recall": 0.15948275862068967,
+            "f1": 0.1934640522875817
+          },
+          "rel_l2": {
+            "tp": 117,
+            "fp": 179,
+            "fn": 347,
+            "support": 464,
+            "precision": 0.3952702702702703,
+            "recall": 0.2521551724137931,
+            "f1": 0.3078947368421053
+          },
+          "rel_l3": {
+            "tp": 130,
+            "fp": 164,
+            "fn": 330,
+            "support": 460,
+            "precision": 0.4421768707482993,
+            "recall": 0.2826086956521739,
+            "f1": 0.3448275862068966
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 184,
+            "fp": 363,
+            "fn": 151,
+            "support": 335,
+            "precision": 0.33638025594149906,
+            "recall": 0.5492537313432836,
+            "f1": 0.4172335600907029
+          },
+          "ent_l2": {
+            "tp": 252,
+            "fp": 275,
+            "fn": 83,
+            "support": 335,
+            "precision": 0.4781783681214421,
+            "recall": 0.7522388059701492,
+            "f1": 0.5846867749419953
+          },
+          "rel_l1": {
+            "tp": 49,
+            "fp": 252,
+            "fn": 250,
+            "support": 299,
+            "precision": 0.16279069767441862,
+            "recall": 0.16387959866220736,
+            "f1": 0.16333333333333336
+          },
+          "rel_l2": {
+            "tp": 81,
+            "fp": 215,
+            "fn": 218,
+            "support": 299,
+            "precision": 0.27364864864864863,
+            "recall": 0.2709030100334448,
+            "f1": 0.2722689075630252
+          },
+          "rel_l3": {
+            "tp": 97,
+            "fp": 197,
+            "fn": 201,
+            "support": 298,
+            "precision": 0.3299319727891156,
+            "recall": 0.32550335570469796,
+            "f1": 0.3277027027027027
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 181,
+            "fp": 366,
+            "fn": 248,
+            "support": 429,
+            "precision": 0.33089579524680074,
+            "recall": 0.4219114219114219,
+            "f1": 0.3709016393442623
+          },
+          "ent_l2": {
+            "tp": 249,
+            "fp": 278,
+            "fn": 180,
+            "support": 429,
+            "precision": 0.47248576850094876,
+            "recall": 0.5804195804195804,
+            "f1": 0.5209205020920502
+          },
+          "rel_l1": {
+            "tp": 48,
+            "fp": 253,
+            "fn": 488,
+            "support": 536,
+            "precision": 0.15946843853820597,
+            "recall": 0.08955223880597014,
+            "f1": 0.11469534050179211
+          },
+          "rel_l2": {
+            "tp": 91,
+            "fp": 205,
+            "fn": 445,
+            "support": 536,
+            "precision": 0.30743243243243246,
+            "recall": 0.16977611940298507,
+            "f1": 0.21874999999999997
+          },
+          "rel_l3": {
+            "tp": 107,
+            "fp": 189,
+            "fn": 412,
+            "support": 519,
+            "precision": 0.3614864864864865,
+            "recall": 0.20616570327552985,
+            "f1": 0.2625766871165644
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 201,
+            "fp": 346,
+            "fn": 94,
+            "support": 295,
+            "precision": 0.36745886654478976,
+            "recall": 0.6813559322033899,
+            "f1": 0.4774346793349169
+          },
+          "ent_l2": {
+            "tp": 225,
+            "fp": 302,
+            "fn": 70,
+            "support": 295,
+            "precision": 0.4269449715370019,
+            "recall": 0.7627118644067796,
+            "f1": 0.5474452554744526
+          },
+          "rel_l1": {
+            "tp": 55,
+            "fp": 246,
+            "fn": 155,
+            "support": 210,
+            "precision": 0.18272425249169436,
+            "recall": 0.2619047619047619,
+            "f1": 0.2152641878669276
+          },
+          "rel_l2": {
+            "tp": 77,
+            "fp": 219,
+            "fn": 133,
+            "support": 210,
+            "precision": 0.26013513513513514,
+            "recall": 0.36666666666666664,
+            "f1": 0.30434782608695654
+          },
+          "rel_l3": {
+            "tp": 88,
+            "fp": 204,
+            "fn": 119,
+            "support": 207,
+            "precision": 0.3013698630136986,
+            "recall": 0.4251207729468599,
+            "f1": 0.35270541082164325
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 151,
+            "fp": 129,
+            "fn": 169,
+            "support": 320,
+            "precision": 0.5392857142857143,
+            "recall": 0.471875,
+            "f1": 0.5033333333333333
+          },
+          "ent_l2": {
+            "tp": 185,
+            "fp": 80,
+            "fn": 135,
+            "support": 320,
+            "precision": 0.6981132075471698,
+            "recall": 0.578125,
+            "f1": 0.6324786324786325
+          },
+          "rel_l1": {
+            "tp": 20,
+            "fp": 125,
+            "fn": 270,
+            "support": 290,
+            "precision": 0.13793103448275862,
+            "recall": 0.06896551724137931,
+            "f1": 0.09195402298850575
+          },
+          "rel_l2": {
+            "tp": 29,
+            "fp": 112,
+            "fn": 261,
+            "support": 290,
+            "precision": 0.20567375886524822,
+            "recall": 0.1,
+            "f1": 0.13457076566125292
+          },
+          "rel_l3": {
+            "tp": 37,
+            "fp": 104,
+            "fn": 253,
+            "support": 290,
+            "precision": 0.2624113475177305,
+            "recall": 0.12758620689655173,
+            "f1": 0.1716937354988399
+          },
+          "json_file": "kg40_qwen3_8b_schema1115_v2_fixed_ep2_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen35_9b_ep1",
+      "label": "Qwen3.5-9B (Two-Stage LoRA, Schema 1115 v2 ep1)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen35_9b_schema1115_v2_ep1.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen35_9b_schema1115_v2_ep1_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 39,
+        "failed_documents": 1,
+        "total_entities": 598,
+        "total_relations": 364,
+        "total_seconds": 1887.0
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 39,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 266,
+            "fp": 332,
+            "fn": 243,
+            "support": 509,
+            "precision": 0.44481605351170567,
+            "recall": 0.5225933202357563,
+            "f1": 0.48057813911472447
+          },
+          "ent_l2": {
+            "tp": 328,
+            "fp": 246,
+            "fn": 181,
+            "support": 509,
+            "precision": 0.5714285714285714,
+            "recall": 0.6444007858546169,
+            "f1": 0.605724838411819
+          },
+          "rel_l1": {
+            "tp": 99,
+            "fp": 265,
+            "fn": 526,
+            "support": 625,
+            "precision": 0.27197802197802196,
+            "recall": 0.1584,
+            "f1": 0.20020222446916078
+          },
+          "rel_l2": {
+            "tp": 153,
+            "fp": 192,
+            "fn": 472,
+            "support": 625,
+            "precision": 0.4434782608695652,
+            "recall": 0.2448,
+            "f1": 0.31546391752577313
+          },
+          "rel_l3": {
+            "tp": 166,
+            "fp": 176,
+            "fn": 438,
+            "support": 604,
+            "precision": 0.4853801169590643,
+            "recall": 0.27483443708609273,
+            "f1": 0.35095137420718814
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 39,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 255,
+            "fp": 343,
+            "fn": 224,
+            "support": 479,
+            "precision": 0.42642140468227424,
+            "recall": 0.5323590814196242,
+            "f1": 0.47353760445682447
+          },
+          "ent_l2": {
+            "tp": 306,
+            "fp": 268,
+            "fn": 173,
+            "support": 479,
+            "precision": 0.5331010452961672,
+            "recall": 0.6388308977035491,
+            "f1": 0.5811965811965811
+          },
+          "rel_l1": {
+            "tp": 84,
+            "fp": 280,
+            "fn": 380,
+            "support": 464,
+            "precision": 0.23076923076923078,
+            "recall": 0.1810344827586207,
+            "f1": 0.20289855072463767
+          },
+          "rel_l2": {
+            "tp": 126,
+            "fp": 219,
+            "fn": 338,
+            "support": 464,
+            "precision": 0.3652173913043478,
+            "recall": 0.27155172413793105,
+            "f1": 0.311495673671199
+          },
+          "rel_l3": {
+            "tp": 142,
+            "fp": 201,
+            "fn": 321,
+            "support": 463,
+            "precision": 0.4139941690962099,
+            "recall": 0.30669546436285094,
+            "f1": 0.3523573200992555
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 39,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 190,
+            "fp": 408,
+            "fn": 145,
+            "support": 335,
+            "precision": 0.3177257525083612,
+            "recall": 0.5671641791044776,
+            "f1": 0.40728831725616294
+          },
+          "ent_l2": {
+            "tp": 244,
+            "fp": 330,
+            "fn": 91,
+            "support": 335,
+            "precision": 0.4250871080139373,
+            "recall": 0.7283582089552239,
+            "f1": 0.5368536853685368
+          },
+          "rel_l1": {
+            "tp": 43,
+            "fp": 321,
+            "fn": 256,
+            "support": 299,
+            "precision": 0.11813186813186813,
+            "recall": 0.14381270903010032,
+            "f1": 0.12971342383107087
+          },
+          "rel_l2": {
+            "tp": 79,
+            "fp": 266,
+            "fn": 220,
+            "support": 299,
+            "precision": 0.2289855072463768,
+            "recall": 0.26421404682274247,
+            "f1": 0.2453416149068323
+          },
+          "rel_l3": {
+            "tp": 103,
+            "fp": 239,
+            "fn": 195,
+            "support": 298,
+            "precision": 0.30116959064327486,
+            "recall": 0.34563758389261745,
+            "f1": 0.321875
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 39,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 193,
+            "fp": 405,
+            "fn": 236,
+            "support": 429,
+            "precision": 0.32274247491638797,
+            "recall": 0.44988344988344986,
+            "f1": 0.3758519961051607
+          },
+          "ent_l2": {
+            "tp": 247,
+            "fp": 327,
+            "fn": 182,
+            "support": 429,
+            "precision": 0.43031358885017423,
+            "recall": 0.5757575757575758,
+            "f1": 0.49252243270189433
+          },
+          "rel_l1": {
+            "tp": 60,
+            "fp": 304,
+            "fn": 476,
+            "support": 536,
+            "precision": 0.16483516483516483,
+            "recall": 0.11194029850746269,
+            "f1": 0.13333333333333333
+          },
+          "rel_l2": {
+            "tp": 93,
+            "fp": 252,
+            "fn": 443,
+            "support": 536,
+            "precision": 0.26956521739130435,
+            "recall": 0.17350746268656717,
+            "f1": 0.21112372304199772
+          },
+          "rel_l3": {
+            "tp": 108,
+            "fp": 234,
+            "fn": 413,
+            "support": 521,
+            "precision": 0.3157894736842105,
+            "recall": 0.2072936660268714,
+            "f1": 0.25028968713789107
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 39,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 192,
+            "fp": 406,
+            "fn": 103,
+            "support": 295,
+            "precision": 0.3210702341137124,
+            "recall": 0.6508474576271186,
+            "f1": 0.43001119820828665
+          },
+          "ent_l2": {
+            "tp": 222,
+            "fp": 352,
+            "fn": 73,
+            "support": 295,
+            "precision": 0.3867595818815331,
+            "recall": 0.752542372881356,
+            "f1": 0.5109321058688147
+          },
+          "rel_l1": {
+            "tp": 54,
+            "fp": 310,
+            "fn": 156,
+            "support": 210,
+            "precision": 0.14835164835164835,
+            "recall": 0.2571428571428571,
+            "f1": 0.1881533101045296
+          },
+          "rel_l2": {
+            "tp": 77,
+            "fp": 268,
+            "fn": 133,
+            "support": 210,
+            "precision": 0.22318840579710145,
+            "recall": 0.36666666666666664,
+            "f1": 0.2774774774774775
+          },
+          "rel_l3": {
+            "tp": 88,
+            "fp": 252,
+            "fn": 119,
+            "support": 207,
+            "precision": 0.25882352941176473,
+            "recall": 0.4251207729468599,
+            "f1": 0.32175502742230344
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 19,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 165,
+            "fp": 119,
+            "fn": 155,
+            "support": 320,
+            "precision": 0.5809859154929577,
+            "recall": 0.515625,
+            "f1": 0.5463576158940396
+          },
+          "ent_l2": {
+            "tp": 193,
+            "fp": 75,
+            "fn": 127,
+            "support": 320,
+            "precision": 0.7201492537313433,
+            "recall": 0.603125,
+            "f1": 0.6564625850340137
+          },
+          "rel_l1": {
+            "tp": 18,
+            "fp": 162,
+            "fn": 272,
+            "support": 290,
+            "precision": 0.1,
+            "recall": 0.06206896551724138,
+            "f1": 0.07659574468085108
+          },
+          "rel_l2": {
+            "tp": 30,
+            "fp": 136,
+            "fn": 260,
+            "support": 290,
+            "precision": 0.18072289156626506,
+            "recall": 0.10344827586206896,
+            "f1": 0.13157894736842105
+          },
+          "rel_l3": {
+            "tp": 44,
+            "fp": 124,
+            "fn": 246,
+            "support": 290,
+            "precision": 0.2619047619047619,
+            "recall": 0.15172413793103448,
+            "f1": 0.19213973799126635
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep1_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen35_9b_ep2",
+      "label": "Qwen3.5-9B (Two-Stage LoRA, Schema 1115 v2 ep2)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen35_9b_schema1115_v2_ep2.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen35_9b_schema1115_v2_ep2_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "complete_documents": 38,
+        "failed_documents": 2,
+        "total_entities": 531,
+        "total_relations": 306,
+        "total_seconds": 1736.7
+      },
+      "dropped_summary": {},
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 257,
+            "fp": 274,
+            "fn": 252,
+            "support": 509,
+            "precision": 0.4839924670433145,
+            "recall": 0.5049115913555993,
+            "f1": 0.49423076923076925
+          },
+          "ent_l2": {
+            "tp": 313,
+            "fp": 195,
+            "fn": 196,
+            "support": 509,
+            "precision": 0.6161417322834646,
+            "recall": 0.6149312377210217,
+            "f1": 0.6155358898721731
+          },
+          "rel_l1": {
+            "tp": 88,
+            "fp": 218,
+            "fn": 537,
+            "support": 625,
+            "precision": 0.2875816993464052,
+            "recall": 0.1408,
+            "f1": 0.18904403866809882
+          },
+          "rel_l2": {
+            "tp": 142,
+            "fp": 150,
+            "fn": 483,
+            "support": 625,
+            "precision": 0.4863013698630137,
+            "recall": 0.2272,
+            "f1": 0.30970556161395857
+          },
+          "rel_l3": {
+            "tp": 152,
+            "fp": 138,
+            "fn": 449,
+            "support": 601,
+            "precision": 0.5241379310344828,
+            "recall": 0.2529118136439268,
+            "f1": 0.34118967452300786
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 235,
+            "fp": 296,
+            "fn": 244,
+            "support": 479,
+            "precision": 0.4425612052730697,
+            "recall": 0.4906054279749478,
+            "f1": 0.4653465346534653
+          },
+          "ent_l2": {
+            "tp": 293,
+            "fp": 215,
+            "fn": 186,
+            "support": 479,
+            "precision": 0.5767716535433071,
+            "recall": 0.6116910229645094,
+            "f1": 0.5937183383991895
+          },
+          "rel_l1": {
+            "tp": 61,
+            "fp": 245,
+            "fn": 403,
+            "support": 464,
+            "precision": 0.19934640522875818,
+            "recall": 0.1314655172413793,
+            "f1": 0.15844155844155847
+          },
+          "rel_l2": {
+            "tp": 108,
+            "fp": 184,
+            "fn": 356,
+            "support": 464,
+            "precision": 0.3698630136986301,
+            "recall": 0.23275862068965517,
+            "f1": 0.2857142857142857
+          },
+          "rel_l3": {
+            "tp": 121,
+            "fp": 169,
+            "fn": 342,
+            "support": 463,
+            "precision": 0.41724137931034483,
+            "recall": 0.2613390928725702,
+            "f1": 0.32138114209827356
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 169,
+            "fp": 362,
+            "fn": 166,
+            "support": 335,
+            "precision": 0.3182674199623352,
+            "recall": 0.5044776119402985,
+            "f1": 0.3903002309468822
+          },
+          "ent_l2": {
+            "tp": 233,
+            "fp": 275,
+            "fn": 102,
+            "support": 335,
+            "precision": 0.45866141732283466,
+            "recall": 0.6955223880597015,
+            "f1": 0.5527876631079478
+          },
+          "rel_l1": {
+            "tp": 34,
+            "fp": 272,
+            "fn": 265,
+            "support": 299,
+            "precision": 0.1111111111111111,
+            "recall": 0.11371237458193979,
+            "f1": 0.11239669421487603
+          },
+          "rel_l2": {
+            "tp": 75,
+            "fp": 217,
+            "fn": 224,
+            "support": 299,
+            "precision": 0.2568493150684932,
+            "recall": 0.2508361204013378,
+            "f1": 0.25380710659898476
+          },
+          "rel_l3": {
+            "tp": 91,
+            "fp": 197,
+            "fn": 207,
+            "support": 298,
+            "precision": 0.3159722222222222,
+            "recall": 0.3053691275167785,
+            "f1": 0.31058020477815695
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 176,
+            "fp": 355,
+            "fn": 253,
+            "support": 429,
+            "precision": 0.3314500941619586,
+            "recall": 0.41025641025641024,
+            "f1": 0.36666666666666664
+          },
+          "ent_l2": {
+            "tp": 236,
+            "fp": 272,
+            "fn": 193,
+            "support": 429,
+            "precision": 0.4645669291338583,
+            "recall": 0.5501165501165501,
+            "f1": 0.503735325506937
+          },
+          "rel_l1": {
+            "tp": 45,
+            "fp": 261,
+            "fn": 491,
+            "support": 536,
+            "precision": 0.14705882352941177,
+            "recall": 0.08395522388059702,
+            "f1": 0.10688836104513065
+          },
+          "rel_l2": {
+            "tp": 86,
+            "fp": 206,
+            "fn": 450,
+            "support": 536,
+            "precision": 0.2945205479452055,
+            "recall": 0.16044776119402984,
+            "f1": 0.2077294685990338
+          },
+          "rel_l3": {
+            "tp": 98,
+            "fp": 192,
+            "fn": 420,
+            "support": 518,
+            "precision": 0.33793103448275863,
+            "recall": 0.1891891891891892,
+            "f1": 0.24257425742574254
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 38,
+          "failed": 2,
+          "ent_l1": {
+            "tp": 188,
+            "fp": 343,
+            "fn": 107,
+            "support": 295,
+            "precision": 0.3540489642184557,
+            "recall": 0.6372881355932203,
+            "f1": 0.45520581113801456
+          },
+          "ent_l2": {
+            "tp": 218,
+            "fp": 290,
+            "fn": 77,
+            "support": 295,
+            "precision": 0.42913385826771655,
+            "recall": 0.7389830508474576,
+            "f1": 0.5429638854296388
+          },
+          "rel_l1": {
+            "tp": 56,
+            "fp": 250,
+            "fn": 154,
+            "support": 210,
+            "precision": 0.1830065359477124,
+            "recall": 0.26666666666666666,
+            "f1": 0.2170542635658915
+          },
+          "rel_l2": {
+            "tp": 84,
+            "fp": 208,
+            "fn": 126,
+            "support": 210,
+            "precision": 0.2876712328767123,
+            "recall": 0.4,
+            "f1": 0.33466135458167334
+          },
+          "rel_l3": {
+            "tp": 93,
+            "fp": 196,
+            "fn": 115,
+            "support": 208,
+            "precision": 0.3217993079584775,
+            "recall": 0.44711538461538464,
+            "f1": 0.37424547283702214
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 19,
+          "failed": 1,
+          "ent_l1": {
+            "tp": 148,
+            "fp": 111,
+            "fn": 172,
+            "support": 320,
+            "precision": 0.5714285714285714,
+            "recall": 0.4625,
+            "f1": 0.5112262521588946
+          },
+          "ent_l2": {
+            "tp": 178,
+            "fp": 65,
+            "fn": 142,
+            "support": 320,
+            "precision": 0.7325102880658436,
+            "recall": 0.55625,
+            "f1": 0.6323268206039078
+          },
+          "rel_l1": {
+            "tp": 17,
+            "fp": 119,
+            "fn": 273,
+            "support": 290,
+            "precision": 0.125,
+            "recall": 0.05862068965517241,
+            "f1": 0.07981220657276995
+          },
+          "rel_l2": {
+            "tp": 27,
+            "fp": 101,
+            "fn": 263,
+            "support": 290,
+            "precision": 0.2109375,
+            "recall": 0.09310344827586207,
+            "f1": 0.12918660287081338
+          },
+          "rel_l3": {
+            "tp": 37,
+            "fp": 94,
+            "fn": 253,
+            "support": 290,
+            "precision": 0.2824427480916031,
+            "recall": 0.12758620689655173,
+            "f1": 0.17577197149643706
+          },
+          "json_file": "kg40_qwen35_9b_schema1115_v2_ep2_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen38_27b_base",
+      "label": "Qwen3.8-27B (Base, no LoRA)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen38_27b_base.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen38_27b_base_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "entity_complete_documents": 40,
+        "relation_status_counts": {
+          "complete": 39,
+          "partial": 1
+        },
+        "total_entities": 1134,
+        "total_relations": 508
+      },
+      "dropped_summary": {
+        "total_dropped_records": 352,
+        "by_stage": {
+          "relations": 350,
+          "entities": 2
+        },
+        "by_reason": {
+          "relations:invalid_record": 198,
+          "relations:unknown_entity_reference": 134,
+          "relations:unknown_or_wrong_source_relation": 18,
+          "entities:invalid_record": 2
+        },
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {
+          "Treatment::relieved_by": 13,
+          "Medication::relieved_by": 2,
+          "Disease::causes_side_effect": 1,
+          "Assessment Scale::assesses_for": 1,
+          "Examination::assesses_for": 1
+        },
+        "base_output_sanitization": {
+          "windows_modified": 131
+        },
+        "base_output_sanitization_by_stage": {
+          "entities": {
+            "windows_modified": 66
+          },
+          "relations": {
+            "windows_modified": 65
+          }
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 242,
+            "fp": 892,
+            "fn": 267,
+            "support": 509,
+            "precision": 0.21340388007054673,
+            "recall": 0.47544204322200395,
+            "f1": 0.2945830797321972
+          },
+          "ent_l2": {
+            "tp": 324,
+            "fp": 759,
+            "fn": 185,
+            "support": 509,
+            "precision": 0.29916897506925205,
+            "recall": 0.6365422396856582,
+            "f1": 0.4070351758793969
+          },
+          "rel_l1": {
+            "tp": 66,
+            "fp": 442,
+            "fn": 559,
+            "support": 625,
+            "precision": 0.12992125984251968,
+            "recall": 0.1056,
+            "f1": 0.11650485436893203
+          },
+          "rel_l2": {
+            "tp": 118,
+            "fp": 380,
+            "fn": 507,
+            "support": 625,
+            "precision": 0.23694779116465864,
+            "recall": 0.1888,
+            "f1": 0.2101513802315227
+          },
+          "rel_l3": {
+            "tp": 127,
+            "fp": 355,
+            "fn": 483,
+            "support": 610,
+            "precision": 0.26348547717842324,
+            "recall": 0.2081967213114754,
+            "f1": 0.2326007326007326
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 260,
+            "fp": 874,
+            "fn": 219,
+            "support": 479,
+            "precision": 0.2292768959435626,
+            "recall": 0.5427974947807933,
+            "f1": 0.32238065716057035
+          },
+          "ent_l2": {
+            "tp": 296,
+            "fp": 787,
+            "fn": 183,
+            "support": 479,
+            "precision": 0.27331486611265005,
+            "recall": 0.6179540709812108,
+            "f1": 0.3790012804097311
+          },
+          "rel_l1": {
+            "tp": 56,
+            "fp": 452,
+            "fn": 408,
+            "support": 464,
+            "precision": 0.11023622047244094,
+            "recall": 0.1206896551724138,
+            "f1": 0.11522633744855967
+          },
+          "rel_l2": {
+            "tp": 85,
+            "fp": 413,
+            "fn": 379,
+            "support": 464,
+            "precision": 0.1706827309236948,
+            "recall": 0.18318965517241378,
+            "f1": 0.1767151767151767
+          },
+          "rel_l3": {
+            "tp": 98,
+            "fp": 382,
+            "fn": 368,
+            "support": 466,
+            "precision": 0.20416666666666666,
+            "recall": 0.21030042918454936,
+            "f1": 0.20718816067653276
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 200,
+            "fp": 934,
+            "fn": 135,
+            "support": 335,
+            "precision": 0.1763668430335097,
+            "recall": 0.5970149253731343,
+            "f1": 0.2722940776038121
+          },
+          "ent_l2": {
+            "tp": 231,
+            "fp": 852,
+            "fn": 104,
+            "support": 335,
+            "precision": 0.21329639889196675,
+            "recall": 0.6895522388059702,
+            "f1": 0.32581100141043723
+          },
+          "rel_l1": {
+            "tp": 29,
+            "fp": 479,
+            "fn": 270,
+            "support": 299,
+            "precision": 0.05708661417322835,
+            "recall": 0.09698996655518395,
+            "f1": 0.07187112763320944
+          },
+          "rel_l2": {
+            "tp": 43,
+            "fp": 455,
+            "fn": 256,
+            "support": 299,
+            "precision": 0.08634538152610442,
+            "recall": 0.14381270903010032,
+            "f1": 0.10790464240903389
+          },
+          "rel_l3": {
+            "tp": 57,
+            "fp": 419,
+            "fn": 242,
+            "support": 299,
+            "precision": 0.11974789915966387,
+            "recall": 0.19063545150501673,
+            "f1": 0.1470967741935484
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 212,
+            "fp": 922,
+            "fn": 217,
+            "support": 429,
+            "precision": 0.18694885361552027,
+            "recall": 0.49417249417249415,
+            "f1": 0.2712731925783749
+          },
+          "ent_l2": {
+            "tp": 253,
+            "fp": 830,
+            "fn": 176,
+            "support": 429,
+            "precision": 0.23361034164358263,
+            "recall": 0.5897435897435898,
+            "f1": 0.33465608465608465
+          },
+          "rel_l1": {
+            "tp": 54,
+            "fp": 454,
+            "fn": 482,
+            "support": 536,
+            "precision": 0.1062992125984252,
+            "recall": 0.10074626865671642,
+            "f1": 0.10344827586206898
+          },
+          "rel_l2": {
+            "tp": 81,
+            "fp": 417,
+            "fn": 455,
+            "support": 536,
+            "precision": 0.16265060240963855,
+            "recall": 0.15111940298507462,
+            "f1": 0.15667311411992263
+          },
+          "rel_l3": {
+            "tp": 92,
+            "fp": 391,
+            "fn": 430,
+            "support": 522,
+            "precision": 0.19047619047619047,
+            "recall": 0.17624521072796934,
+            "f1": 0.18308457711442785
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 174,
+            "fp": 960,
+            "fn": 121,
+            "support": 295,
+            "precision": 0.15343915343915343,
+            "recall": 0.5898305084745763,
+            "f1": 0.24352694191742472
+          },
+          "ent_l2": {
+            "tp": 209,
+            "fp": 874,
+            "fn": 86,
+            "support": 295,
+            "precision": 0.19298245614035087,
+            "recall": 0.7084745762711865,
+            "f1": 0.3033381712626995
+          },
+          "rel_l1": {
+            "tp": 28,
+            "fp": 480,
+            "fn": 182,
+            "support": 210,
+            "precision": 0.05511811023622047,
+            "recall": 0.13333333333333333,
+            "f1": 0.07799442896935933
+          },
+          "rel_l2": {
+            "tp": 48,
+            "fp": 450,
+            "fn": 162,
+            "support": 210,
+            "precision": 0.0963855421686747,
+            "recall": 0.22857142857142856,
+            "f1": 0.13559322033898305
+          },
+          "rel_l3": {
+            "tp": 51,
+            "fp": 431,
+            "fn": 157,
+            "support": 208,
+            "precision": 0.10580912863070539,
+            "recall": 0.24519230769230768,
+            "f1": 0.14782608695652175
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 161,
+            "fp": 378,
+            "fn": 159,
+            "support": 320,
+            "precision": 0.2987012987012987,
+            "recall": 0.503125,
+            "f1": 0.37485448195576254
+          },
+          "ent_l2": {
+            "tp": 195,
+            "fp": 309,
+            "fn": 125,
+            "support": 320,
+            "precision": 0.3869047619047619,
+            "recall": 0.609375,
+            "f1": 0.4733009708737865
+          },
+          "rel_l1": {
+            "tp": 18,
+            "fp": 282,
+            "fn": 272,
+            "support": 290,
+            "precision": 0.06,
+            "recall": 0.06206896551724138,
+            "f1": 0.061016949152542375
+          },
+          "rel_l2": {
+            "tp": 24,
+            "fp": 269,
+            "fn": 266,
+            "support": 290,
+            "precision": 0.08191126279863481,
+            "recall": 0.08275862068965517,
+            "f1": 0.0823327615780446
+          },
+          "rel_l3": {
+            "tp": 30,
+            "fp": 252,
+            "fn": 260,
+            "support": 290,
+            "precision": 0.10638297872340426,
+            "recall": 0.10344827586206896,
+            "f1": 0.1048951048951049
+          },
+          "json_file": "kg40_qwen38_27b_base_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen38_27b_pilot",
+      "label": "Qwen3.8-27B (Pilot: Ent LoRA + Rel Base)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/kg40_qwen38_27b_pilot/predictions/kg40_qwen38_27b_ent_lora_rel_base.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen38_27b_ent_lora_rel_base_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "entity_complete_documents": 40,
+        "relation_status_counts": {
+          "complete": 40
+        },
+        "total_entities": 590,
+        "total_relations": 324
+      },
+      "dropped_summary": {
+        "total_dropped_records": 201,
+        "by_stage": {
+          "relations": 201
+        },
+        "by_reason": {
+          "relations:invalid_record": 65,
+          "relations:unknown_or_wrong_source_relation": 25,
+          "relations:unknown_entity_reference": 111
+        },
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {
+          "Risk::associated_with_risk": 6,
+          "Medication::relieved_by": 4,
+          "Treatment Plan::relieved_by": 4,
+          "Disease::associated_with": 2,
+          "Medication::exacerbates": 2,
+          "Assessment::measures": 2,
+          "Disease::Disease: progresses_to": 2,
+          "Treatment::Treatment: therapeutically_indicated_for": 2,
+          "Disease::Disease: associated_with_risk": 1
+        },
+        "base_output_sanitization": {
+          "windows_modified": 66,
+          "prefix_lines_removed": 1
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 292,
+            "fp": 298,
+            "fn": 217,
+            "support": 509,
+            "precision": 0.49491525423728816,
+            "recall": 0.5736738703339882,
+            "f1": 0.5313921747042766
+          },
+          "ent_l2": {
+            "tp": 351,
+            "fp": 217,
+            "fn": 158,
+            "support": 509,
+            "precision": 0.6179577464788732,
+            "recall": 0.6895874263261297,
+            "f1": 0.6518105849582172
+          },
+          "rel_l1": {
+            "tp": 92,
+            "fp": 232,
+            "fn": 533,
+            "support": 625,
+            "precision": 0.2839506172839506,
+            "recall": 0.1472,
+            "f1": 0.19388830347734456
+          },
+          "rel_l2": {
+            "tp": 132,
+            "fp": 170,
+            "fn": 493,
+            "support": 625,
+            "precision": 0.4370860927152318,
+            "recall": 0.2112,
+            "f1": 0.284789644012945
+          },
+          "rel_l3": {
+            "tp": 148,
+            "fp": 151,
+            "fn": 455,
+            "support": 603,
+            "precision": 0.49498327759197325,
+            "recall": 0.24543946932006633,
+            "f1": 0.32815964523281593
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 252,
+            "fp": 338,
+            "fn": 227,
+            "support": 479,
+            "precision": 0.4271186440677966,
+            "recall": 0.5260960334029228,
+            "f1": 0.4714686623012161
+          },
+          "ent_l2": {
+            "tp": 321,
+            "fp": 247,
+            "fn": 158,
+            "support": 479,
+            "precision": 0.5651408450704225,
+            "recall": 0.6701461377870563,
+            "f1": 0.6131805157593123
+          },
+          "rel_l1": {
+            "tp": 48,
+            "fp": 276,
+            "fn": 416,
+            "support": 464,
+            "precision": 0.14814814814814814,
+            "recall": 0.10344827586206896,
+            "f1": 0.1218274111675127
+          },
+          "rel_l2": {
+            "tp": 99,
+            "fp": 203,
+            "fn": 365,
+            "support": 464,
+            "precision": 0.32781456953642385,
+            "recall": 0.21336206896551724,
+            "f1": 0.2584856396866841
+          },
+          "rel_l3": {
+            "tp": 118,
+            "fp": 181,
+            "fn": 344,
+            "support": 462,
+            "precision": 0.39464882943143814,
+            "recall": 0.2554112554112554,
+            "f1": 0.31011826544021026
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 181,
+            "fp": 409,
+            "fn": 154,
+            "support": 335,
+            "precision": 0.30677966101694915,
+            "recall": 0.5402985074626866,
+            "f1": 0.3913513513513513
+          },
+          "ent_l2": {
+            "tp": 250,
+            "fp": 318,
+            "fn": 85,
+            "support": 335,
+            "precision": 0.44014084507042256,
+            "recall": 0.746268656716418,
+            "f1": 0.5537098560354374
+          },
+          "rel_l1": {
+            "tp": 29,
+            "fp": 295,
+            "fn": 270,
+            "support": 299,
+            "precision": 0.08950617283950617,
+            "recall": 0.09698996655518395,
+            "f1": 0.09309791332263243
+          },
+          "rel_l2": {
+            "tp": 49,
+            "fp": 253,
+            "fn": 250,
+            "support": 299,
+            "precision": 0.16225165562913907,
+            "recall": 0.16387959866220736,
+            "f1": 0.16306156405990016
+          },
+          "rel_l3": {
+            "tp": 69,
+            "fp": 231,
+            "fn": 229,
+            "support": 298,
+            "precision": 0.23,
+            "recall": 0.23154362416107382,
+            "f1": 0.23076923076923078
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 190,
+            "fp": 400,
+            "fn": 239,
+            "support": 429,
+            "precision": 0.3220338983050847,
+            "recall": 0.4428904428904429,
+            "f1": 0.3729146221786065
+          },
+          "ent_l2": {
+            "tp": 256,
+            "fp": 312,
+            "fn": 173,
+            "support": 429,
+            "precision": 0.4507042253521127,
+            "recall": 0.5967365967365967,
+            "f1": 0.5135406218655968
+          },
+          "rel_l1": {
+            "tp": 47,
+            "fp": 277,
+            "fn": 489,
+            "support": 536,
+            "precision": 0.14506172839506173,
+            "recall": 0.08768656716417911,
+            "f1": 0.10930232558139535
+          },
+          "rel_l2": {
+            "tp": 83,
+            "fp": 219,
+            "fn": 453,
+            "support": 536,
+            "precision": 0.27483443708609273,
+            "recall": 0.15485074626865672,
+            "f1": 0.19809069212410502
+          },
+          "rel_l3": {
+            "tp": 95,
+            "fp": 205,
+            "fn": 422,
+            "support": 517,
+            "precision": 0.31666666666666665,
+            "recall": 0.18375241779497098,
+            "f1": 0.23255813953488372
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 206,
+            "fp": 384,
+            "fn": 89,
+            "support": 295,
+            "precision": 0.34915254237288135,
+            "recall": 0.6983050847457627,
+            "f1": 0.4655367231638418
+          },
+          "ent_l2": {
+            "tp": 231,
+            "fp": 337,
+            "fn": 64,
+            "support": 295,
+            "precision": 0.40669014084507044,
+            "recall": 0.7830508474576271,
+            "f1": 0.5353418308227115
+          },
+          "rel_l1": {
+            "tp": 49,
+            "fp": 275,
+            "fn": 161,
+            "support": 210,
+            "precision": 0.15123456790123457,
+            "recall": 0.23333333333333334,
+            "f1": 0.18352059925093633
+          },
+          "rel_l2": {
+            "tp": 66,
+            "fp": 236,
+            "fn": 144,
+            "support": 210,
+            "precision": 0.2185430463576159,
+            "recall": 0.3142857142857143,
+            "f1": 0.2578125
+          },
+          "rel_l3": {
+            "tp": 73,
+            "fp": 226,
+            "fn": 135,
+            "support": 208,
+            "precision": 0.24414715719063546,
+            "recall": 0.35096153846153844,
+            "f1": 0.2879684418145957
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 156,
+            "fp": 131,
+            "fn": 164,
+            "support": 320,
+            "precision": 0.5435540069686411,
+            "recall": 0.4875,
+            "f1": 0.5140032948929159
+          },
+          "ent_l2": {
+            "tp": 189,
+            "fp": 84,
+            "fn": 131,
+            "support": 320,
+            "precision": 0.6923076923076923,
+            "recall": 0.590625,
+            "f1": 0.6374367622259696
+          },
+          "rel_l1": {
+            "tp": 10,
+            "fp": 123,
+            "fn": 280,
+            "support": 290,
+            "precision": 0.07518796992481203,
+            "recall": 0.034482758620689655,
+            "f1": 0.04728132387706856
+          },
+          "rel_l2": {
+            "tp": 12,
+            "fp": 116,
+            "fn": 278,
+            "support": 290,
+            "precision": 0.09375,
+            "recall": 0.041379310344827586,
+            "f1": 0.05741626794258373
+          },
+          "rel_l3": {
+            "tp": 18,
+            "fp": 110,
+            "fn": 272,
+            "support": 290,
+            "precision": 0.140625,
+            "recall": 0.06206896551724138,
+            "f1": 0.08612440191387559
+          },
+          "json_file": "kg40_qwen38_27b_ent_lora_rel_base_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen38_27b_lora",
+      "label": "Qwen3.8-27B (Two-Stage LoRA)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen38_27b_two_stage_lora.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen38_27b_two_stage_lora_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "entity_complete_documents": 40,
+        "relation_status_counts": {
+          "complete": 40
+        },
+        "total_entities": 590,
+        "total_relations": 328
+      },
+      "dropped_summary": {
+        "total_dropped_records": 0,
+        "by_stage": {},
+        "by_reason": {},
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {}
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 292,
+            "fp": 298,
+            "fn": 217,
+            "support": 509,
+            "precision": 0.49491525423728816,
+            "recall": 0.5736738703339882,
+            "f1": 0.5313921747042766
+          },
+          "ent_l2": {
+            "tp": 351,
+            "fp": 217,
+            "fn": 158,
+            "support": 509,
+            "precision": 0.6179577464788732,
+            "recall": 0.6895874263261297,
+            "f1": 0.6518105849582172
+          },
+          "rel_l1": {
+            "tp": 103,
+            "fp": 225,
+            "fn": 522,
+            "support": 625,
+            "precision": 0.31402439024390244,
+            "recall": 0.1648,
+            "f1": 0.21615949632738718
+          },
+          "rel_l2": {
+            "tp": 165,
+            "fp": 151,
+            "fn": 460,
+            "support": 625,
+            "precision": 0.5221518987341772,
+            "recall": 0.264,
+            "f1": 0.3506907545164718
+          },
+          "rel_l3": {
+            "tp": 179,
+            "fp": 134,
+            "fn": 418,
+            "support": 597,
+            "precision": 0.5718849840255591,
+            "recall": 0.2998324958123953,
+            "f1": 0.39340659340659345
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 252,
+            "fp": 338,
+            "fn": 227,
+            "support": 479,
+            "precision": 0.4271186440677966,
+            "recall": 0.5260960334029228,
+            "f1": 0.4714686623012161
+          },
+          "ent_l2": {
+            "tp": 321,
+            "fp": 247,
+            "fn": 158,
+            "support": 479,
+            "precision": 0.5651408450704225,
+            "recall": 0.6701461377870563,
+            "f1": 0.6131805157593123
+          },
+          "rel_l1": {
+            "tp": 59,
+            "fp": 269,
+            "fn": 405,
+            "support": 464,
+            "precision": 0.1798780487804878,
+            "recall": 0.1271551724137931,
+            "f1": 0.14898989898989898
+          },
+          "rel_l2": {
+            "tp": 124,
+            "fp": 192,
+            "fn": 340,
+            "support": 464,
+            "precision": 0.3924050632911392,
+            "recall": 0.2672413793103448,
+            "f1": 0.31794871794871793
+          },
+          "rel_l3": {
+            "tp": 140,
+            "fp": 173,
+            "fn": 322,
+            "support": 462,
+            "precision": 0.4472843450479233,
+            "recall": 0.30303030303030304,
+            "f1": 0.36129032258064514
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 181,
+            "fp": 409,
+            "fn": 154,
+            "support": 335,
+            "precision": 0.30677966101694915,
+            "recall": 0.5402985074626866,
+            "f1": 0.3913513513513513
+          },
+          "ent_l2": {
+            "tp": 250,
+            "fp": 318,
+            "fn": 85,
+            "support": 335,
+            "precision": 0.44014084507042256,
+            "recall": 0.746268656716418,
+            "f1": 0.5537098560354374
+          },
+          "rel_l1": {
+            "tp": 38,
+            "fp": 290,
+            "fn": 261,
+            "support": 299,
+            "precision": 0.11585365853658537,
+            "recall": 0.12709030100334448,
+            "f1": 0.12121212121212122
+          },
+          "rel_l2": {
+            "tp": 89,
+            "fp": 227,
+            "fn": 210,
+            "support": 299,
+            "precision": 0.28164556962025317,
+            "recall": 0.2976588628762542,
+            "f1": 0.2894308943089431
+          },
+          "rel_l3": {
+            "tp": 100,
+            "fp": 211,
+            "fn": 198,
+            "support": 298,
+            "precision": 0.3215434083601286,
+            "recall": 0.33557046979865773,
+            "f1": 0.3284072249589491
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 190,
+            "fp": 400,
+            "fn": 239,
+            "support": 429,
+            "precision": 0.3220338983050847,
+            "recall": 0.4428904428904429,
+            "f1": 0.3729146221786065
+          },
+          "ent_l2": {
+            "tp": 256,
+            "fp": 312,
+            "fn": 173,
+            "support": 429,
+            "precision": 0.4507042253521127,
+            "recall": 0.5967365967365967,
+            "f1": 0.5135406218655968
+          },
+          "rel_l1": {
+            "tp": 50,
+            "fp": 278,
+            "fn": 486,
+            "support": 536,
+            "precision": 0.1524390243902439,
+            "recall": 0.09328358208955224,
+            "f1": 0.11574074074074073
+          },
+          "rel_l2": {
+            "tp": 110,
+            "fp": 206,
+            "fn": 426,
+            "support": 536,
+            "precision": 0.34810126582278483,
+            "recall": 0.20522388059701493,
+            "f1": 0.25821596244131456
+          },
+          "rel_l3": {
+            "tp": 122,
+            "fp": 192,
+            "fn": 392,
+            "support": 514,
+            "precision": 0.3885350318471338,
+            "recall": 0.23735408560311283,
+            "f1": 0.2946859903381643
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 206,
+            "fp": 384,
+            "fn": 89,
+            "support": 295,
+            "precision": 0.34915254237288135,
+            "recall": 0.6983050847457627,
+            "f1": 0.4655367231638418
+          },
+          "ent_l2": {
+            "tp": 231,
+            "fp": 337,
+            "fn": 64,
+            "support": 295,
+            "precision": 0.40669014084507044,
+            "recall": 0.7830508474576271,
+            "f1": 0.5353418308227115
+          },
+          "rel_l1": {
+            "tp": 65,
+            "fp": 263,
+            "fn": 145,
+            "support": 210,
+            "precision": 0.19817073170731708,
+            "recall": 0.30952380952380953,
+            "f1": 0.24163568773234198
+          },
+          "rel_l2": {
+            "tp": 94,
+            "fp": 222,
+            "fn": 116,
+            "support": 210,
+            "precision": 0.2974683544303797,
+            "recall": 0.44761904761904764,
+            "f1": 0.3574144486692015
+          },
+          "rel_l3": {
+            "tp": 104,
+            "fp": 208,
+            "fn": 103,
+            "support": 207,
+            "precision": 0.3333333333333333,
+            "recall": 0.5024154589371981,
+            "f1": 0.4007707129094413
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 156,
+            "fp": 131,
+            "fn": 164,
+            "support": 320,
+            "precision": 0.5435540069686411,
+            "recall": 0.4875,
+            "f1": 0.5140032948929159
+          },
+          "ent_l2": {
+            "tp": 189,
+            "fp": 84,
+            "fn": 131,
+            "support": 320,
+            "precision": 0.6923076923076923,
+            "recall": 0.590625,
+            "f1": 0.6374367622259696
+          },
+          "rel_l1": {
+            "tp": 20,
+            "fp": 149,
+            "fn": 270,
+            "support": 290,
+            "precision": 0.11834319526627218,
+            "recall": 0.06896551724137931,
+            "f1": 0.08714596949891067
+          },
+          "rel_l2": {
+            "tp": 31,
+            "fp": 128,
+            "fn": 259,
+            "support": 290,
+            "precision": 0.1949685534591195,
+            "recall": 0.10689655172413794,
+            "f1": 0.1380846325167038
+          },
+          "rel_l3": {
+            "tp": 39,
+            "fp": 119,
+            "fn": 251,
+            "support": 290,
+            "precision": 0.2468354430379747,
+            "recall": 0.13448275862068965,
+            "f1": 0.17410714285714285
+          },
+          "json_file": "kg40_qwen38_27b_two_stage_lora_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen4_35b_base",
+      "label": "Qwen4-35B-A3B (Base, no LoRA)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen4_35b_base.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen4_35b_base_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "entity_complete_documents": 40,
+        "relation_status_counts": {
+          "complete": 39,
+          "partial": 1
+        },
+        "total_entities": 917,
+        "total_relations": 237
+      },
+      "dropped_summary": {
+        "total_dropped_records": 490,
+        "by_stage": {
+          "relations": 465,
+          "entities": 25
+        },
+        "by_reason": {
+          "relations:unknown_entity_reference": 315,
+          "relations:invalid_record": 149,
+          "entities:invalid_record": 24,
+          "entities:unknown_entity_type": 1,
+          "relations:unknown_or_wrong_source_relation": 1
+        },
+        "unknown_entity_types": {
+          "Assessment Criterion": 1
+        },
+        "unknown_or_wrong_source_relations": {
+          "Disease::associated_with": 1
+        },
+        "base_output_sanitization": {
+          "windows_modified": 131,
+          "header_lines_removed": 29
+        },
+        "base_output_sanitization_by_stage": {
+          "entities": {
+            "windows_modified": 66
+          },
+          "relations": {
+            "windows_modified": 65,
+            "header_lines_removed": 29
+          }
+        }
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 229,
+            "fp": 688,
+            "fn": 280,
+            "support": 509,
+            "precision": 0.24972737186477645,
+            "recall": 0.449901768172888,
+            "f1": 0.3211781206171108
+          },
+          "ent_l2": {
+            "tp": 326,
+            "fp": 538,
+            "fn": 183,
+            "support": 509,
+            "precision": 0.3773148148148148,
+            "recall": 0.6404715127701375,
+            "f1": 0.47487254187909683
+          },
+          "rel_l1": {
+            "tp": 18,
+            "fp": 219,
+            "fn": 607,
+            "support": 625,
+            "precision": 0.0759493670886076,
+            "recall": 0.0288,
+            "f1": 0.041763341067285374
+          },
+          "rel_l2": {
+            "tp": 46,
+            "fp": 186,
+            "fn": 579,
+            "support": 625,
+            "precision": 0.19827586206896552,
+            "recall": 0.0736,
+            "f1": 0.10735122520420069
+          },
+          "rel_l3": {
+            "tp": 54,
+            "fp": 178,
+            "fn": 551,
+            "support": 605,
+            "precision": 0.23275862068965517,
+            "recall": 0.08925619834710743,
+            "f1": 0.12903225806451613
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 266,
+            "fp": 651,
+            "fn": 213,
+            "support": 479,
+            "precision": 0.2900763358778626,
+            "recall": 0.5553235908141962,
+            "f1": 0.3810888252148997
+          },
+          "ent_l2": {
+            "tp": 294,
+            "fp": 570,
+            "fn": 185,
+            "support": 479,
+            "precision": 0.3402777777777778,
+            "recall": 0.6137787056367432,
+            "f1": 0.4378257632166791
+          },
+          "rel_l1": {
+            "tp": 16,
+            "fp": 221,
+            "fn": 448,
+            "support": 464,
+            "precision": 0.06751054852320675,
+            "recall": 0.034482758620689655,
+            "f1": 0.0456490727532097
+          },
+          "rel_l2": {
+            "tp": 22,
+            "fp": 210,
+            "fn": 442,
+            "support": 464,
+            "precision": 0.09482758620689655,
+            "recall": 0.04741379310344827,
+            "f1": 0.06321839080459771
+          },
+          "rel_l3": {
+            "tp": 27,
+            "fp": 204,
+            "fn": 443,
+            "support": 470,
+            "precision": 0.11688311688311688,
+            "recall": 0.0574468085106383,
+            "f1": 0.07703281027104136
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 204,
+            "fp": 713,
+            "fn": 131,
+            "support": 335,
+            "precision": 0.22246455834242093,
+            "recall": 0.608955223880597,
+            "f1": 0.3258785942492013
+          },
+          "ent_l2": {
+            "tp": 229,
+            "fp": 635,
+            "fn": 106,
+            "support": 335,
+            "precision": 0.2650462962962963,
+            "recall": 0.6835820895522388,
+            "f1": 0.38198498748957466
+          },
+          "rel_l1": {
+            "tp": 5,
+            "fp": 232,
+            "fn": 294,
+            "support": 299,
+            "precision": 0.02109704641350211,
+            "recall": 0.016722408026755852,
+            "f1": 0.01865671641791045
+          },
+          "rel_l2": {
+            "tp": 11,
+            "fp": 221,
+            "fn": 288,
+            "support": 299,
+            "precision": 0.04741379310344827,
+            "recall": 0.03678929765886288,
+            "f1": 0.04143126177024482
+          },
+          "rel_l3": {
+            "tp": 11,
+            "fp": 218,
+            "fn": 290,
+            "support": 301,
+            "precision": 0.048034934497816595,
+            "recall": 0.036544850498338874,
+            "f1": 0.04150943396226415
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 217,
+            "fp": 700,
+            "fn": 212,
+            "support": 429,
+            "precision": 0.2366412213740458,
+            "recall": 0.5058275058275058,
+            "f1": 0.3224368499257058
+          },
+          "ent_l2": {
+            "tp": 245,
+            "fp": 619,
+            "fn": 184,
+            "support": 429,
+            "precision": 0.2835648148148148,
+            "recall": 0.5710955710955711,
+            "f1": 0.3789636504253674
+          },
+          "rel_l1": {
+            "tp": 15,
+            "fp": 222,
+            "fn": 521,
+            "support": 536,
+            "precision": 0.06329113924050633,
+            "recall": 0.027985074626865673,
+            "f1": 0.0388098318240621
+          },
+          "rel_l2": {
+            "tp": 20,
+            "fp": 212,
+            "fn": 516,
+            "support": 536,
+            "precision": 0.08620689655172414,
+            "recall": 0.03731343283582089,
+            "f1": 0.05208333333333333
+          },
+          "rel_l3": {
+            "tp": 27,
+            "fp": 205,
+            "fn": 499,
+            "support": 526,
+            "precision": 0.11637931034482758,
+            "recall": 0.051330798479087454,
+            "f1": 0.0712401055408971
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 160,
+            "fp": 757,
+            "fn": 135,
+            "support": 295,
+            "precision": 0.17448200654307525,
+            "recall": 0.5423728813559322,
+            "f1": 0.26402640264026406
+          },
+          "ent_l2": {
+            "tp": 208,
+            "fp": 656,
+            "fn": 87,
+            "support": 295,
+            "precision": 0.24074074074074073,
+            "recall": 0.7050847457627119,
+            "f1": 0.35893011216566006
+          },
+          "rel_l1": {
+            "tp": 5,
+            "fp": 232,
+            "fn": 205,
+            "support": 210,
+            "precision": 0.02109704641350211,
+            "recall": 0.023809523809523808,
+            "f1": 0.022371364653243846
+          },
+          "rel_l2": {
+            "tp": 14,
+            "fp": 218,
+            "fn": 196,
+            "support": 210,
+            "precision": 0.0603448275862069,
+            "recall": 0.06666666666666667,
+            "f1": 0.06334841628959276
+          },
+          "rel_l3": {
+            "tp": 18,
+            "fp": 212,
+            "fn": 190,
+            "support": 208,
+            "precision": 0.0782608695652174,
+            "recall": 0.08653846153846154,
+            "f1": 0.0821917808219178
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 135,
+            "fp": 312,
+            "fn": 185,
+            "support": 320,
+            "precision": 0.30201342281879195,
+            "recall": 0.421875,
+            "f1": 0.35202086049543674
+          },
+          "ent_l2": {
+            "tp": 165,
+            "fp": 240,
+            "fn": 155,
+            "support": 320,
+            "precision": 0.4074074074074074,
+            "recall": 0.515625,
+            "f1": 0.45517241379310336
+          },
+          "rel_l1": {
+            "tp": 3,
+            "fp": 78,
+            "fn": 287,
+            "support": 290,
+            "precision": 0.037037037037037035,
+            "recall": 0.010344827586206896,
+            "f1": 0.016172506738544472
+          },
+          "rel_l2": {
+            "tp": 6,
+            "fp": 71,
+            "fn": 284,
+            "support": 290,
+            "precision": 0.07792207792207792,
+            "recall": 0.020689655172413793,
+            "f1": 0.0326975476839237
+          },
+          "rel_l3": {
+            "tp": 8,
+            "fp": 69,
+            "fn": 282,
+            "support": 290,
+            "precision": 0.1038961038961039,
+            "recall": 0.027586206896551724,
+            "f1": 0.043596730245231606
+          },
+          "json_file": "kg40_qwen4_35b_base_vs_gpt61sol_20.json"
+        }
+      }
+    },
+    {
+      "key": "qwen4_35b_lora",
+      "label": "Qwen4-35B-A3B (Two-Stage LoRA)",
+      "predictions_path": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/predictions/kg40_qwen4_35b_two_stage_lora.json",
+      "summary_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_qwen4_35b_two_stage_lora_evaluation.md",
+      "prediction_summary": {
+        "total_documents": 40,
+        "processed_documents": 40,
+        "complete_documents": 40,
+        "failed_documents": 0,
+        "entity_complete_documents": 40,
+        "relation_status_counts": {
+          "complete": 40
+        },
+        "total_entities": 567,
+        "total_relations": 336
+      },
+      "dropped_summary": {
+        "total_dropped_records": 0,
+        "by_stage": {},
+        "by_reason": {},
+        "unknown_entity_types": {},
+        "unknown_or_wrong_source_relations": {}
+      },
+      "by_ref": {
+        "gold_v3.1": {
+          "key": "gold_v3.1",
+          "label": "裁决金标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 279,
+            "fp": 288,
+            "fn": 230,
+            "support": 509,
+            "precision": 0.49206349206349204,
+            "recall": 0.5481335952848723,
+            "f1": 0.5185873605947955
+          },
+          "ent_l2": {
+            "tp": 350,
+            "fp": 190,
+            "fn": 159,
+            "support": 509,
+            "precision": 0.6481481481481481,
+            "recall": 0.68762278978389,
+            "f1": 0.667302192564347
+          },
+          "rel_l1": {
+            "tp": 103,
+            "fp": 233,
+            "fn": 522,
+            "support": 625,
+            "precision": 0.30654761904761907,
+            "recall": 0.1648,
+            "f1": 0.21436004162330907
+          },
+          "rel_l2": {
+            "tp": 181,
+            "fp": 139,
+            "fn": 444,
+            "support": 625,
+            "precision": 0.565625,
+            "recall": 0.2896,
+            "f1": 0.3830687830687831
+          },
+          "rel_l3": {
+            "tp": 190,
+            "fp": 127,
+            "fn": 408,
+            "support": 598,
+            "precision": 0.5993690851735016,
+            "recall": 0.3177257525083612,
+            "f1": 0.41530054644808745
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_gold_v3.1.json"
+        },
+        "dhy": {
+          "key": "dhy",
+          "label": "DHY 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 266,
+            "fp": 301,
+            "fn": 213,
+            "support": 479,
+            "precision": 0.4691358024691358,
+            "recall": 0.5553235908141962,
+            "f1": 0.5086042065009561
+          },
+          "ent_l2": {
+            "tp": 319,
+            "fp": 221,
+            "fn": 160,
+            "support": 479,
+            "precision": 0.5907407407407408,
+            "recall": 0.6659707724425887,
+            "f1": 0.6261040235525025
+          },
+          "rel_l1": {
+            "tp": 84,
+            "fp": 252,
+            "fn": 380,
+            "support": 464,
+            "precision": 0.25,
+            "recall": 0.1810344827586207,
+            "f1": 0.21000000000000002
+          },
+          "rel_l2": {
+            "tp": 142,
+            "fp": 178,
+            "fn": 322,
+            "support": 464,
+            "precision": 0.44375,
+            "recall": 0.30603448275862066,
+            "f1": 0.3622448979591837
+          },
+          "rel_l3": {
+            "tp": 156,
+            "fp": 160,
+            "fn": 306,
+            "support": 462,
+            "precision": 0.4936708860759494,
+            "recall": 0.33766233766233766,
+            "f1": 0.4010282776349614
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_dhy.json"
+        },
+        "youya": {
+          "key": "youya",
+          "label": "尤雅 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 194,
+            "fp": 373,
+            "fn": 141,
+            "support": 335,
+            "precision": 0.3421516754850088,
+            "recall": 0.5791044776119403,
+            "f1": 0.4301552106430155
+          },
+          "ent_l2": {
+            "tp": 253,
+            "fp": 287,
+            "fn": 82,
+            "support": 335,
+            "precision": 0.4685185185185185,
+            "recall": 0.755223880597015,
+            "f1": 0.5782857142857143
+          },
+          "rel_l1": {
+            "tp": 41,
+            "fp": 295,
+            "fn": 258,
+            "support": 299,
+            "precision": 0.12202380952380952,
+            "recall": 0.13712374581939799,
+            "f1": 0.12913385826771653
+          },
+          "rel_l2": {
+            "tp": 90,
+            "fp": 230,
+            "fn": 209,
+            "support": 299,
+            "precision": 0.28125,
+            "recall": 0.3010033444816054,
+            "f1": 0.2907915993537965
+          },
+          "rel_l3": {
+            "tp": 108,
+            "fp": 207,
+            "fn": 191,
+            "support": 299,
+            "precision": 0.34285714285714286,
+            "recall": 0.3612040133779264,
+            "f1": 0.3517915309446254
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_youya.json"
+        },
+        "annotator": {
+          "key": "annotator",
+          "label": "标注员 人工试标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 203,
+            "fp": 364,
+            "fn": 226,
+            "support": 429,
+            "precision": 0.35802469135802467,
+            "recall": 0.4731934731934732,
+            "f1": 0.4076305220883534
+          },
+          "ent_l2": {
+            "tp": 259,
+            "fp": 281,
+            "fn": 170,
+            "support": 429,
+            "precision": 0.47962962962962963,
+            "recall": 0.6037296037296037,
+            "f1": 0.5345717234262125
+          },
+          "rel_l1": {
+            "tp": 72,
+            "fp": 264,
+            "fn": 464,
+            "support": 536,
+            "precision": 0.21428571428571427,
+            "recall": 0.13432835820895522,
+            "f1": 0.1651376146788991
+          },
+          "rel_l2": {
+            "tp": 119,
+            "fp": 201,
+            "fn": 417,
+            "support": 536,
+            "precision": 0.371875,
+            "recall": 0.22201492537313433,
+            "f1": 0.2780373831775701
+          },
+          "rel_l3": {
+            "tp": 128,
+            "fp": 188,
+            "fn": 387,
+            "support": 515,
+            "precision": 0.4050632911392405,
+            "recall": 0.24854368932038834,
+            "f1": 0.3080625752105896
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_annotator.json"
+        },
+        "codex_v3.1": {
+          "key": "codex_v3.1",
+          "label": "Codex/GPT 银标 (v3.1.0, 40篇)",
+          "documents": 40,
+          "complete": 40,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 197,
+            "fp": 370,
+            "fn": 98,
+            "support": 295,
+            "precision": 0.3474426807760141,
+            "recall": 0.6677966101694915,
+            "f1": 0.45707656612529
+          },
+          "ent_l2": {
+            "tp": 231,
+            "fp": 309,
+            "fn": 64,
+            "support": 295,
+            "precision": 0.42777777777777776,
+            "recall": 0.7830508474576271,
+            "f1": 0.5532934131736527
+          },
+          "rel_l1": {
+            "tp": 57,
+            "fp": 279,
+            "fn": 153,
+            "support": 210,
+            "precision": 0.16964285714285715,
+            "recall": 0.2714285714285714,
+            "f1": 0.20879120879120877
+          },
+          "rel_l2": {
+            "tp": 95,
+            "fp": 225,
+            "fn": 115,
+            "support": 210,
+            "precision": 0.296875,
+            "recall": 0.4523809523809524,
+            "f1": 0.3584905660377359
+          },
+          "rel_l3": {
+            "tp": 101,
+            "fp": 214,
+            "fn": 105,
+            "support": 206,
+            "precision": 0.32063492063492066,
+            "recall": 0.49029126213592233,
+            "f1": 0.38771593090211137
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_codex_v3.1.json"
+        },
+        "gpt61sol_20": {
+          "key": "gpt61sol_20",
+          "label": "GPT-6.1-sol 银标 (v3.0.0, 前20篇)",
+          "documents": 20,
+          "complete": 20,
+          "failed": 0,
+          "ent_l1": {
+            "tp": 147,
+            "fp": 127,
+            "fn": 173,
+            "support": 320,
+            "precision": 0.5364963503649635,
+            "recall": 0.459375,
+            "f1": 0.4949494949494949
+          },
+          "ent_l2": {
+            "tp": 173,
+            "fp": 79,
+            "fn": 147,
+            "support": 320,
+            "precision": 0.6865079365079365,
+            "recall": 0.540625,
+            "f1": 0.6048951048951048
+          },
+          "rel_l1": {
+            "tp": 17,
+            "fp": 141,
+            "fn": 273,
+            "support": 290,
+            "precision": 0.10759493670886076,
+            "recall": 0.05862068965517241,
+            "f1": 0.07589285714285714
+          },
+          "rel_l2": {
+            "tp": 28,
+            "fp": 120,
+            "fn": 262,
+            "support": 290,
+            "precision": 0.1891891891891892,
+            "recall": 0.09655172413793103,
+            "f1": 0.1278538812785388
+          },
+          "rel_l3": {
+            "tp": 32,
+            "fp": 116,
+            "fn": 258,
+            "support": 290,
+            "precision": 0.21621621621621623,
+            "recall": 0.1103448275862069,
+            "f1": 0.1461187214611872
+          },
+          "json_file": "kg40_qwen4_35b_two_stage_lora_vs_gpt61sol_20.json"
+        }
+      }
+    }
+  ],
+  "missing_models": [],
+  "lora_vs_base_deltas": [
+    {
+      "family": "Qwen3.8-27B",
+      "base_label": "Qwen3.8-27B (Base, no LoRA)",
+      "lora_label": "Qwen3.8-27B (Two-Stage LoRA)",
+      "ent_l1_delta": 0.23680909497207936,
+      "ent_l2_delta": 0.24477540907882028,
+      "rel_l1_delta": 0.09965464195845515,
+      "rel_l2_delta": 0.14053937428494911,
+      "rel_l3_delta": 0.16080586080586085
+    },
+    {
+      "family": "Qwen4-35B-A3B",
+      "base_label": "Qwen4-35B-A3B (Base, no LoRA)",
+      "lora_label": "Qwen4-35B-A3B (Two-Stage LoRA)",
+      "ent_l1_delta": 0.19740923997768467,
+      "ent_l2_delta": 0.19242965068525014,
+      "rel_l1_delta": 0.1725967005560237,
+      "rel_l2_delta": 0.2757175578645824,
+      "rel_l3_delta": 0.2862682883835713
+    }
+  ],
+  "comparison_md": "/mnt/g/Projects/MedicalNER-Qwen3/benchmarks/result/rule_20261221/kg40_model_comparison.md"
+}

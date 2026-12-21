@@ -4,15 +4,22 @@ Pure Python standard-library implementation designed to run alongside strict
 ``graph`` scoring without modifying strict metrics or relying on external LLMs.
 
 - **L2 (``graph_aligned``)**: Document-anchored abbreviation extraction
-  (Schwartz-Hearst + verified biomedical code aliases), conservative English
-  morphological normalization, explicit entity/external alias clusters, and
-  exact 1-to-1 maximum-weight bipartite matching (Hungarian algorithm) within
-  each entity type.
-- **L3 (``graph_closure``)**: Deterministic schema-level logical equivalence
-  applied on top of L2-aligned entities: symmetric relation canonicalization,
-  exact inverse relation normalization, and safe ``has_subsymptom`` property
-  chains. Medically unsafe inferences (such as propagating compound therapy
-  indications to auxiliary ingredients or crossing Disease/Symptom types) are
+  (Schwartz-Hearst + verified biomedical code aliases across ``(...)`` and
+  ``[...]``, including phrase-internal token expansion), conservative English
+  morphological and slash/plus normalization, type-scoped metric/wrapper suffix
+  stripping, document-uniqueness-guarded pharmaceutical active-moiety / salt /
+  dosage-form coreference, combination regimen normalization, explicit/external
+  alias clusters, and exact 1-to-1 maximum-weight bipartite matching (Hungarian
+  algorithm) within each entity type.
+- **L3 (``graph_closure``)**: Declarative, reversible schema-level logical
+  equivalence applied on top of L2-aligned entities: symmetric relation
+  canonicalization, unconditional and endpoint-typed inverse normalization,
+  safe property chains (``has_subsymptom``, scale-symptom-disease,
+  scale-dimension-disease, upward disease-subtype symptom/scale inheritance),
+  and symmetric cross-granularity bridge / triangle redundancy folding.
+  Medically unsafe inferences (such as blurring ``investigational_treatment_for``
+  with ``therapeutically_indicated_for`` on diseases, propagating compound
+  therapy indications to auxiliary ingredients, or crossing entity types) are
   explicitly excluded.
 """
 from __future__ import annotations
@@ -32,7 +39,7 @@ _QUALIFIER_PREFIXES = (
 
 _DOSE_OR_STAT_RE = re.compile(
     r"^\s*(?:[<>≤≥~±]?\s*\d+(?:\.\d+)?\s*"
-    r"(?:%|mg|g|ml|mcg|µg|ug|iu|mmhg|kg|cm|mm|days?|weeks?|months?|years?|hours?|h|d|w|y)"
+    r"(?:%|mg|g|ml|mcg|µg|ug|iu|mmhg|kg|cm|mm|meq|mosm|days?|weeks?|months?|years?|hours?|h|d|w|y)"
     r"(?:/[a-z]+)?)\s*$",
     re.IGNORECASE,
 )
@@ -43,46 +50,207 @@ _NON_PLURAL_SUFFIXES = (
     "species", "lens", "status", "dosage", "plus", "minus", "versus",
 )
 
-_PAREN_RE = re.compile(r"\(([^()]+)\)")
+# Matches both round parentheses (...) and square brackets [...].
+_BRACKET_RE = re.compile(r"\(([^()]+)\)|\[([^\[\]]+)\]")
 _DASH_RE = re.compile(r"[‐‑‒–—−]")
 _SPACE_RE = re.compile(r"\s+")
 _NUMERIC_TOKEN_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
 _ROMAN_VERSION_RE = re.compile(r"\b(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)\b", re.IGNORECASE)
 
+# Type-scoped trailing wrapper phrases (ordered longest-first).
+_SCALE_TRAILING_WRAPPERS = (
+    "total average score",
+    "composite t-score",
+    "average endpoint score",
+    "endpoint score",
+    "total score",
+    "t-score",
+    "average score",
+    "score",
+    "scale",
+    "rating",
+    "ratio",
+)
+_SCALE_PROTECTED_TAILS = ("subscale",)
+
+_DIMENSION_TRAILING_WRAPPERS = (
+    "average endpoint score",
+    "endpoint score",
+    "total score",
+    "average score",
+    "score",
+)
+
+_SYMPTOM_LEADING_WRAPPERS = (
+    "symptoms of ",
+    "symptom of ",
+    "features of ",
+    "feature of ",
+    "signs of ",
+    "sign of ",
+)
+_SYMPTOM_TRAILING_WRAPPERS = (
+    "symptom severity",
+    "severity",
+    "symptom",
+)
+
+_RISK_TRAILING_WRAPPERS = (
+    "risk",
+)
+
+_INTERVENTION_REDUNDANT_TAILS = frozenset({
+    "medication", "medications", "treatment", "treatments", "drug", "drugs", "agent", "agents",
+})
+
+# Controlled pharmaceutical vocabularies (RxNorm IN / PIN / SCDF layers).
+_PHARMA_SALTS = frozenset({
+    "chloride", "hydrochloride", "hcl", "tartrate", "sulfate", "sulphate",
+    "sodium", "potassium", "calcium", "mesylate", "fumarate", "citrate",
+    "maleate", "succinate", "phosphate", "bromide", "acetate", "besylate",
+    "oxalate", "nitrate", "valerate", "decanoate", "palmitate", "pamoate",
+})
+
+_PHARMA_ROUTE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("intranasal", ("nasal spray", "intranasal")),
+    ("oral", ("oral tablet", "oral capsule", "oral", "tablet", "capsule")),
+    ("parenteral", ("intravenous", "intramuscular", "subcutaneous", "injectable", "injection")),
+    ("transdermal", ("transdermal patch", "transdermal", "patch")),
+    ("sublingual", ("sublingual",)),
+)
+
+_PHARMA_RELEASE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("extended", (
+        "extended-release", "extended release",
+        "sustained-release", "sustained release",
+        "controlled-release", "controlled release",
+        "delayed-release", "delayed release",
+    )),
+    ("immediate", ("immediate-release", "immediate release")),
+)
+
+_PHARMA_NON_CONTRAST_MODIFIERS: tuple[str, ...] = (
+    "fixed-dose", "fixed dose", "once-daily", "once daily",
+    "twice-daily", "twice daily", "twice-weekly", "twice weekly",
+    "monotherapy",
+)
+
+# Generic drug classes that must never lose route/class qualifiers (e.g., "oral antidepressant").
+_GENERIC_DRUG_CLASSES = frozenset({
+    "antidepressant", "antidepressants",
+    "antipsychotic", "antipsychotics",
+    "second-generation antipsychotic", "first-generation antipsychotic",
+    "atypical antipsychotic", "typical antipsychotic",
+    "diuretic", "diuretics", "loop diuretic", "thiazide diuretic", "thiazide",
+    "benzodiazepine", "benzodiazepines",
+    "stimulant", "stimulants",
+    "anxiolytic", "anxiolytics",
+    "mood stabilizer", "mood stabilizers",
+    "psychotherapy", "therapy", "treatment", "intervention",
+    "medication", "medications", "drug", "drugs", "agent", "agents",
+    "placebo", "supplement", "supplements",
+})
+
+_NON_DRUG_HYPHEN_PREFIXES = frozenset({
+    "anti", "non", "post", "pre", "co", "sub", "inter", "intra", "trans",
+    "multi", "poly", "mono", "bi", "tri", "self", "first", "second", "third",
+    "short", "medium", "long", "high", "low", "fixed", "once", "twice",
+    "active", "standard", "extended", "immediate", "sustained", "controlled",
+    "delayed", "open", "double", "single", "alpha", "beta", "gamma", "delta",
+})
+
+_PHRASE_ABBR_STOPWORDS = frozenset({
+    "in", "on", "at", "to", "of", "or", "as", "by", "an", "no", "vs", "iv", "ii",
+})
+
 
 @dataclass(frozen=True)
 class OntologyClosureRules:
-    """Deterministic OWL-style schema equivalence rules for L3 scoring.
+    """Declarative OWL-style schema equivalence and property-chain rules for L3 scoring.
 
     The defaults follow MedicalNER schemas v3.1.0 (schema1026.xlsx) and v3.2.0
     (schema1115.xlsx), strictly excluding clinically unsafe propagations.
+    Every rule tuple is self-contained: removing an entry from any tuple below
+    cleanly disables that rule without modifying closure engine code.
     """
 
+    # 1. Symmetric undirected relations: (A, r, B) <-> (B, r, A)
     symmetric_relations: frozenset[str] = frozenset({
         "co_occurs_with",
         "combined_with",
         "differentiates_from",
         "interacts_with",
     })
-    # Maps inverse relation -> canonical relation (endpoints are reversed).
+
+    # 2. Unconditional exact inverse relations: (A, inv_rel, B) -> (B, canonical_rel, A)
     inverse_relations: tuple[tuple[str, str], ...] = (
         ("follows", "precedes"),
         ("contraindicated_for", "contraindicated_in"),
         ("recommended_by", "based_on"),
     )
-    # Transitive relations: (A, r, B) & (B, r, C) -> (A, r, C)
+
+    # 3. Endpoint-typed edge rewrites (REVERSIBLE: delete tuples below to disable).
+    # Format: (allowed_source_types, relation, allowed_target_types, canonical_relation, reverse_endpoints)
+    # Maps Intervention --[therapeutically_indicated_for | investigational_treatment_for]--> Symptom
+    # onto Symptom --[relieved_by]--> Intervention.
+    # Disease targets are NOT included, keeping investigational_treatment_for -> Disease and
+    # therapeutically_indicated_for -> Disease strictly distinct.
+    typed_edge_rewrites: tuple[tuple[frozenset[str], str, frozenset[str], str, bool], ...] = (
+        # --- BEGIN REVERSIBLE SYMPTOM-RELIEF EQUIVALENCE (delete these 2 tuples to disable) ---
+        (
+            frozenset({"Medication", "Treatment", "Treatment Plan"}),
+            "therapeutically_indicated_for",
+            frozenset({"Symptom"}),
+            "relieved_by",
+            True,
+        ),
+        (
+            frozenset({"Medication", "Treatment", "Treatment Plan"}),
+            "investigational_treatment_for",
+            frozenset({"Symptom"}),
+            "relieved_by",
+            True,
+        ),
+        # --- END REVERSIBLE SYMPTOM-RELIEF EQUIVALENCE ---
+    )
+
+    # 4. Transitive relations: (A, r, B) & (B, r, C) -> (A, r, C)
     transitive_relations: frozenset[str] = frozenset({
         "has_subsymptom",
+        "subtype_of",
     })
-    # Shared-source chains: (X, r1, S) & (X, r2, D) -> (S, r_out, D)
+
+    # 5. Shared-source chains: (X, r1, S) & (X, r2, D) -> (S, r_out, D)
     # Encodes r1^-1 o r2 <= r_out (e.g., has_subsymptom^-1 o is_symptom_of <= is_symptom_of).
     shared_source_chains: tuple[tuple[str, str, str], ...] = (
         ("has_subsymptom", "is_symptom_of", "is_symptom_of"),
     )
-    # Sequential chains: (P, r1, X) & (X, r2, S) -> (P, r_out, S)
-    # Encodes r1 o r2 <= r_out (e.g., presents_with o has_subsymptom <= presents_with).
+
+    # 6. Sequential chains: (U, r1, M) & (M, r2, V) -> (U, r_out, V)
+    # Encodes r1 o r2 <= r_out.
     sequential_chains: tuple[tuple[str, str, str], ...] = (
         ("presents_with", "has_subsymptom", "presents_with"),
+        # Scale evaluates Symptom + Symptom is_symptom_of Disease => Scale evaluates Disease
+        ("evaluates", "is_symptom_of", "evaluates"),
+        # Scale measures Assessment Dimension + Dimension associated_with Disease => Scale evaluates Disease
+        ("measures", "associated_with", "evaluates"),
+        # Upward Disease-subtype inheritance for symptoms and scales ONLY (never treatment indications!):
+        ("is_symptom_of", "subtype_of", "is_symptom_of"),
+        ("evaluates", "subtype_of", "evaluates"),
+    )
+
+    # 7. Symptom-relief triangle redundancy rules (REVERSIBLE: delete tuple below to disable).
+    # Format: (symptom_relief_rel, symptom_to_disease_rel, intervention_to_disease_rels)
+    # When both sides agree on an intervention-to-disease edge (M, r_ind, D) and S is_symptom_of D,
+    # an extra (S, relieved_by, M) edge on only one side is folded as a redundant symptom-level facet.
+    symptom_relief_triangles: tuple[tuple[str, str, frozenset[str]], ...] = (
+        # --- BEGIN REVERSIBLE SYMPTOM-RELIEF TRIANGLE RULE (delete this tuple to disable) ---
+        (
+            "relieved_by",
+            "is_symptom_of",
+            frozenset({"therapeutically_indicated_for", "investigational_treatment_for"}),
+        ),
+        # --- END REVERSIBLE SYMPTOM-RELIEF TRIANGLE RULE ---
     )
 
 
@@ -100,11 +268,13 @@ def _fold_diacritics(value: str) -> str:
 
 
 def normalize_surface(value: str) -> str:
-    """Mild punctuation/dash/whitespace normalization without changing meaning."""
+    """Mild punctuation/dash/slash/plus/whitespace normalization without changing meaning."""
     text = unicodedata.normalize("NFKC", value)
     text = _DASH_RE.sub("-", text)
     text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     text = re.sub(r"\s*-\s*", "-", text)
+    text = re.sub(r"\s*/\s*", "/", text)
+    text = re.sub(r"\s*\+\s*", " + ", text)
     text = _SPACE_RE.sub(" ", text).strip().casefold()
     return text
 
@@ -122,8 +292,6 @@ def _singularize_word(word: str) -> str:
     if word.endswith("s") and not word.endswith(("as", "es", "is", "os", "us")):
         return word[:-1]
     if word.endswith("es") and len(word) > 4 and not word.endswith(("oes", "ees")):
-        # Handles e.g. episodes -> episode, scales -> scale, diseases -> disease,
-        # outcomes -> outcome, doses -> dose, states -> state.
         return word[:-1]
     return word
 
@@ -136,7 +304,6 @@ def normalize_morph(value: str) -> str:
         tokens = tokens[1:]
     if not tokens:
         return text
-    # Singularize the trailing token (including after hyphen if hyphenated).
     last = tokens[-1]
     if "-" in last:
         parts = last.split("-")
@@ -150,6 +317,10 @@ def normalize_morph(value: str) -> str:
 def _hyphen_collapsed(value: str) -> str:
     """Normalize hyphenated compounds such as post-traumatic <-> posttraumatic."""
     return re.sub(r"(?<=[a-z])-(?=[a-z])", "", value)
+
+
+def _bracket_inner(match: re.Match[str]) -> str:
+    return (match.group(1) if match.group(1) is not None else match.group(2) or "").strip()
 
 
 def _is_valid_short_form(sf: str) -> bool:
@@ -167,14 +338,13 @@ def _is_valid_short_form(sf: str) -> bool:
         return False
     if not any(ch.isupper() for ch in sf):
         return False
-    # Plain capitalized English word (e.g., "Adults") is not an acronym.
     if sf.isalpha() and sf[0].isupper() and sf[1:].islower():
         return False
     return True
 
 
 def _is_brand_or_code_token(token: str) -> bool:
-    """Single-token drug code or proprietary name (e.g., SPN-812, KarXT, CAPS-5)."""
+    """Single-token drug code or proprietary name (e.g., SPN-812, KarXT, CAPS-5, SF-36v2)."""
     token = token.strip()
     if not token or " " in token or len(token) < 3 or len(token) > 18:
         return False
@@ -248,8 +418,6 @@ def _schwartz_hearst_match(short_form: str, left_context: str) -> str | None:
                 l_idx -= 1
             s_idx -= 1
         if s_idx < 0 and l_idx >= 0:
-            # Map offset back to raw window (diacritic folding can change length slightly only for rare chars,
-            # so align by word count from the end for safety).
             suffix_words = window[l_idx:].strip(" ,;:-–—").split()
             if suffix_words:
                 lf = " ".join(words[-len(suffix_words):]).strip(" ,;:-–—")
@@ -261,7 +429,7 @@ def _schwartz_hearst_match(short_form: str, left_context: str) -> str | None:
 def extract_document_abbreviations(text: str) -> list[tuple[str, str]]:
     """Extract verified ``(long_form, short_form)`` pairs defined in ``text``.
 
-    Uses Schwartz-Hearst on parentheticals plus conservative biomedical
+    Supports both ``(...)`` and ``[...]`` definitions plus conservative biomedical
     code/proprietary alias detection anchored in the same source document.
     Non-abbreviation clinical qualifiers (doses, age/population modifiers,
     subtypes like ``(loss of consciousness)``) are excluded.
@@ -282,18 +450,17 @@ def extract_document_abbreviations(text: str) -> list[tuple[str, str]]:
         seen.add(key)
         pairs.append((lf, sf))
 
-    for match in _PAREN_RE.finditer(text):
-        inside = match.group(1).strip()
+    for match in _BRACKET_RE.finditer(text):
+        inside = _bracket_inner(match)
         if not inside:
             continue
         inside_core = re.split(r"\s*[;,]\s*", inside, maxsplit=1)[0].strip()
         left_raw = text[max(0, match.start() - 180):match.start()]
-        # Truncate left context at sentence boundaries.
         left = re.split(r"[.!?\n;:]", left_raw)[-1].strip()
         if not left:
             continue
 
-        # 1. Standard Schwartz-Hearst: Long Form (SF)
+        # 1. Standard Schwartz-Hearst: Long Form (SF) / Long Form [SF]
         if _is_valid_short_form(inside_core):
             lf = _schwartz_hearst_match(inside_core, left)
             if lf:
@@ -303,15 +470,17 @@ def extract_document_abbreviations(text: str) -> list[tuple[str, str]]:
         # 2. Reversed biomedical code definition: CODE (Long Name), e.g., SPN-812 (viloxazine extended-release)
         left_tokens = left.split()
         if left_tokens and _is_brand_or_code_token(left_tokens[-1]) and _is_clean_long_phrase(inside):
-            # Ensure inside is not itself a short acronym or qualifier.
             if not _is_valid_short_form(inside):
                 record_pair(inside, left_tokens[-1])
                 continue
 
-        # 3. Proprietary/code alias in parens: Chemical/Scale Name (Code), e.g., xanomeline-trospium chloride (KarXT)
+        # 3. Proprietary/code alias in brackets: Chemical/Scale Name (Code) / [Code],
+        #    e.g., xanomeline-trospium chloride (KarXT), 17-item Hamilton Depression Rating Scale [HDRS-17]
         if _is_brand_or_code_token(inside_core):
-            # Take trailing clause up to comma/preposition cue.
-            clause = re.split(r",|\b(?:for|of|in|with|to|from|using|versus|vs\.?|or|and)\b", left)[-1].strip()
+            clause = re.split(r"\b(?:for|of|in|with|to|from|using|versus|vs\.?|or|and)\b", left)[-1].strip()
+            # Keep versioned comma clauses like "Survey, version 2" intact while splitting list commas.
+            if "," in clause and not re.search(r",\s*version\s+\d+\s*$", clause, re.IGNORECASE):
+                clause = clause.split(",")[-1].strip()
             if _is_clean_long_phrase(clause):
                 record_pair(clause, inside_core)
 
@@ -330,7 +499,21 @@ def _covers_full_left(long_form: str, left: str) -> bool:
     return False
 
 
-def _decompose_entity_name(name: str, doc_text: str) -> tuple[list[str], set[str]]:
+def _is_ignorable_right_wrapper(label: str, right: str) -> bool:
+    """Return True when trailing text after ``(ABBR)`` is purely a redundant type wrapper."""
+    if not right:
+        return True
+    r_morph = normalize_morph(right)
+    if label == "Assessment Scale":
+        return r_morph in _SCALE_TRAILING_WRAPPERS
+    if label == "Assessment Dimension":
+        return r_morph in _DIMENSION_TRAILING_WRAPPERS
+    if label in ("Medication", "Treatment"):
+        return r_morph in _INTERVENTION_REDUNDANT_TAILS
+    return False
+
+
+def _decompose_entity_name(name: str, doc_text: str, label: str = "") -> tuple[list[str], set[str]]:
     """Return candidate surface strings derived from verified abbr/code syntax inside ``name``.
 
     Also returns any explicit short-form codes attached to the full entity so
@@ -339,43 +522,40 @@ def _decompose_entity_name(name: str, doc_text: str) -> tuple[list[str], set[str
     candidates: list[str] = [name]
     explicit_codes: set[str] = set()
 
-    # Handle parenthetical abbreviations/codes inside the entity name itself.
-    if "(" in name and ")" in name:
+    if ("(" in name and ")" in name) or ("[" in name and "]" in name):
         stripped_parts: list[str] = []
         last_end = 0
         any_stripped = False
-        for match in _PAREN_RE.finditer(name):
-            inside = match.group(1).strip()
+        for match in _BRACKET_RE.finditer(name):
+            inside = _bracket_inner(match)
             inside_core = re.split(r"\s*[;,]\s*", inside, maxsplit=1)[0].strip()
             left = name[:match.start()].strip()
             right = name[match.end():].strip()
 
-            # Case 1: LF (SF) via Schwartz-Hearst
+            # Case 1: LF (SF) / LF [SF] via Schwartz-Hearst
             lf_match = _schwartz_hearst_match(inside_core, left) if _is_valid_short_form(inside_core) else None
             if lf_match:
                 stripped_parts.append(name[last_end:match.start()])
                 last_end = match.end()
                 any_stripped = True
-                # Only emit SF as a standalone alias when SF abbreviates the ENTIRE entity
-                # (prevents e.g. "difficult-to-treat OCD" from collapsing onto bare "OCD").
-                if not right and _covers_full_left(lf_match, left):
+                if _is_ignorable_right_wrapper(label, right) and _covers_full_left(lf_match, left):
                     candidates.append(inside_core)
                     explicit_codes.add(normalize_surface(inside_core))
                 continue
 
-            # Case 2: Proprietary/code token in parens, e.g., xanomeline-trospium chloride (KarXT)
+            # Case 2: Proprietary/code token in parens/brackets, e.g., (KarXT), [HDRS-17], [SF-36v2]
             if _is_brand_or_code_token(inside_core) and _is_clean_long_phrase(left):
                 if (not doc_text) or (inside_core in doc_text) or (inside_core.lower() in doc_text.lower()):
                     stripped_parts.append(name[last_end:match.start()])
                     last_end = match.end()
                     any_stripped = True
-                    if not right:
+                    if _is_ignorable_right_wrapper(label, right):
                         candidates.append(inside_core)
                         explicit_codes.add(normalize_surface(inside_core))
                     continue
 
             # Case 3: Reversed CODE (Long Form), e.g., SPN-812 (viloxazine extended-release)
-            if not right and _is_brand_or_code_token(left) and _is_clean_long_phrase(inside):
+            if _is_ignorable_right_wrapper(label, right) and _is_brand_or_code_token(left) and _is_clean_long_phrase(inside):
                 candidates.append(left)
                 candidates.append(inside)
                 explicit_codes.add(normalize_surface(left))
@@ -383,13 +563,13 @@ def _decompose_entity_name(name: str, doc_text: str) -> tuple[list[str], set[str
                 last_end = match.end()
                 continue
 
-            # Otherwise keep the parenthetical verbatim (clinical qualifier, dose, subtype).
+            # Otherwise keep the bracketed text verbatim (clinical qualifier, dose, subtype).
             stripped_parts.append(name[last_end:match.end()])
             last_end = match.end()
 
         if any_stripped:
             stripped_parts.append(name[last_end:])
-            cleaned = _SPACE_RE.sub(" ", "".join(stripped_parts)).strip()
+            cleaned = _SPACE_RE.sub(" ", "".join(stripped_parts)).strip(" ,")
             cleaned = re.sub(r"\s+-", "-", cleaned)
             if cleaned:
                 candidates.append(cleaned)
@@ -419,6 +599,248 @@ def _decompose_entity_name(name: str, doc_text: str) -> tuple[list[str], set[str
     return candidates, explicit_codes
 
 
+def _type_scoped_wrapper_variants(label: str, text: str) -> list[str]:
+    """Generate conservative type-bound wrapper-stripped variants without crossing entity types."""
+    morph = normalize_morph(text)
+    if not morph:
+        return []
+    out: list[str] = []
+
+    def _strip_suffixes(val: str, suffixes: tuple[str, ...], protected: tuple[str, ...] = ()) -> str:
+        cur = val
+        for _ in range(2):
+            if any(cur.endswith(p) for p in protected):
+                break
+            changed = False
+            for suf in suffixes:
+                token_suf = " " + suf
+                if cur.endswith(token_suf) and len(cur) > len(token_suf) + 2:
+                    stem = normalize_morph(cur[: -len(token_suf)].strip(" ,;:-"))
+                    if stem and len(stem) >= 3:
+                        cur = stem
+                        changed = True
+                        break
+            if not changed:
+                break
+        return cur
+
+    if label == "Assessment Scale":
+        stripped = _strip_suffixes(morph, _SCALE_TRAILING_WRAPPERS, protected=_SCALE_PROTECTED_TAILS)
+        # Also handle version clause left before [SF-36v2], e.g. "36-item short form survey, version 2"
+        if stripped != morph:
+            out.append(stripped)
+        ver_clean = re.sub(r",\s*version\s+(\d+)\b", r" v\1", stripped)
+        if ver_clean != stripped:
+            out.append(ver_clean)
+
+    elif label == "Assessment Dimension":
+        stripped = _strip_suffixes(morph, _DIMENSION_TRAILING_WRAPPERS)
+        if stripped != morph:
+            out.append(stripped)
+
+    elif label == "Symptom":
+        cur = morph
+        for pref in _SYMPTOM_LEADING_WRAPPERS:
+            if cur.startswith(pref) and len(cur) > len(pref) + 2:
+                cur = normalize_morph(cur[len(pref):])
+                break
+        cur = _strip_suffixes(cur, _SYMPTOM_TRAILING_WRAPPERS)
+        if cur and cur != morph and len(cur) >= 3:
+            out.append(cur)
+
+    elif label == "Risk":
+        stripped = _strip_suffixes(morph, _RISK_TRAILING_WRAPPERS)
+        if stripped != morph:
+            out.append(stripped)
+
+    elif label in ("Medication", "Treatment"):
+        tokens = morph.split()
+        if len(tokens) >= 2 and tokens[-1] in _INTERVENTION_REDUNDANT_TAILS:
+            # Strip trailing generic class word when preceded by an acronym/specific multi-word phrase
+            # (e.g., "second-generation antipsychotic (SGA) medication", "concentrated ERP treatment").
+            stem = normalize_morph(" ".join(tokens[:-1]))
+            if stem and stem not in _GENERIC_DRUG_CLASSES and (len(tokens) >= 3 or "(" in text or "[" in text):
+                out.append(stem)
+
+    return out
+
+
+def _expand_phrase_abbreviations(text: str, doc_abbr_pairs: list[tuple[str, str]]) -> list[str]:
+    """Expand verified document short-form tokens embedded inside multi-word entity phrases.
+
+    Handles e.g. ``concentrated ERP`` -> ``concentrated exposure and response prevention``,
+    ``therapist-guided ICBT`` -> ``therapist-guided internet-delivered cognitive behavioral therapy``,
+    and ``adolescents with AN`` -> ``adolescents with anorexia nervosa``.
+    """
+    if not doc_abbr_pairs:
+        return []
+    surf = normalize_surface(text)
+    tokens = surf.split()
+    if len(tokens) < 2:
+        return []
+
+    sf_to_lf: dict[str, str] = {}
+    for lf, sf in doc_abbr_pairs:
+        sf_norm = normalize_surface(sf)
+        lf_norm = normalize_morph(lf)
+        if (
+            len(sf_norm) >= 2
+            and " " not in sf_norm
+            and sf_norm not in _PHRASE_ABBR_STOPWORDS
+            and lf_norm
+            and sf_norm not in lf_norm.split()
+        ):
+            sf_to_lf.setdefault(sf_norm, lf_norm)
+
+    if not sf_to_lf:
+        return []
+
+    replaced = False
+    expanded_tokens: list[str] = []
+    for tok in tokens:
+        # Handle hyphen-attached suffix like "MDMA-assisted" as well as standalone token "ERP".
+        if tok in sf_to_lf:
+            expanded_tokens.append(sf_to_lf[tok])
+            replaced = True
+        elif "-" in tok:
+            head, rest = tok.split("-", 1)
+            if head in sf_to_lf and rest.isalpha():
+                expanded_tokens.append(f"{sf_to_lf[head]}-{rest}")
+                replaced = True
+            else:
+                expanded_tokens.append(tok)
+        else:
+            expanded_tokens.append(tok)
+
+    if not replaced:
+        return []
+    return [normalize_morph(" ".join(expanded_tokens))]
+
+
+def _parse_pharma_profile(text: str) -> dict | None:
+    """Decompose a Medication or combination Treatment Plan name into active moieties & modifiers.
+
+    Returns ``None`` if the phrase reduces to a generic drug class (e.g. ``oral antidepressant``)
+    or contains no recognizable active drug token.
+    """
+    norm = normalize_morph(text)
+    if not norm or "(" in norm or "[" in norm:
+        return None
+    if norm in _GENERIC_DRUG_CLASSES:
+        return None
+
+    route_groups: set[str] = set()
+    release_groups: set[str] = set()
+    working = f" {norm} "
+
+    # Detect & strip release modifiers.
+    for group_name, phrases in _PHARMA_RELEASE_GROUPS:
+        for phr in sorted(phrases, key=len, reverse=True):
+            pat = rf"(?<![a-z0-9]){re.escape(phr)}(?![a-z0-9])"
+            if re.search(pat, working):
+                release_groups.add(group_name)
+                working = re.sub(pat, " ", working)
+
+    # Detect & strip route/dosage-form modifiers.
+    for group_name, phrases in _PHARMA_ROUTE_GROUPS:
+        for phr in sorted(phrases, key=len, reverse=True):
+            pat = rf"(?<![a-z0-9]){re.escape(phr)}(?![a-z0-9])"
+            if re.search(pat, working):
+                route_groups.add(group_name)
+                working = re.sub(pat, " ", working)
+
+    # Strip non-contrasting trial regimen modifiers (fixed-dose, once-daily, monotherapy).
+    for phr in sorted(_PHARMA_NON_CONTRAST_MODIFIERS, key=len, reverse=True):
+        pat = rf"(?<![a-z0-9]){re.escape(phr)}(?![a-z0-9])"
+        working = re.sub(pat, " ", working)
+
+    # Strip trailing combination regimen wrappers.
+    working = re.sub(
+        r"\b(?:combination\s+(?:treatment|therapy|regimen)|combination)\b",
+        " ",
+        working,
+    )
+    working = _SPACE_RE.sub(" ", working).strip(" ,;:-+")
+    if not working or working in _GENERIC_DRUG_CLASSES:
+        return None
+
+    # Split multi-component combinations across explicit connectors.
+    raw_parts = re.split(
+        r"\s*(?:\+|/|,?\s*administered\s+in\s+conjunction\s+with|\bin\s+conjunction\s+with\b|\bcombined\s+with\b|\band\b|\bwith\b)\s*",
+        working,
+    )
+
+    moieties: list[str] = []
+    any_salt_stripped = False
+    for part in raw_parts:
+        part = normalize_morph(part.strip(" ,;:-+"))
+        if not part:
+            continue
+        # Remove salt tokens within each component.
+        part_tokens = [t for t in part.split() if t not in _PHARMA_SALTS]
+        if len(part_tokens) != len(part.split()):
+            any_salt_stripped = True
+        cleaned_part = normalize_morph(" ".join(part_tokens))
+        if not cleaned_part:
+            continue
+        # Split dual-INN hyphenated combinations such as "xanomeline-trospium" or "buprenorphine-naloxone",
+        # while keeping prefixed compounds ("second-generation", "non-steroidal", "3,4-...") intact.
+        if (
+            " " not in cleaned_part
+            and cleaned_part.count("-") == 1
+            and all(seg.isalpha() and len(seg) >= 4 for seg in cleaned_part.split("-"))
+            and cleaned_part.split("-")[0] not in _NON_DRUG_HYPHEN_PREFIXES
+        ):
+            sub_segs = [normalize_morph(seg) for seg in cleaned_part.split("-")]
+            moieties.extend(sub_segs)
+        else:
+            moieties.append(cleaned_part)
+
+    if not moieties:
+        return None
+    # Abort moiety stripping if a single-component result collapsed onto a generic class
+    # (e.g., "oral antidepressant" -> "antidepressant"). Multi-component combinations like
+    # "esketamine nasal spray in conjunction with an oral antidepressant" remain distinct via
+    # their specific drug component + full partner phrase.
+    if len(moieties) == 1 and moieties[0] in _GENERIC_DRUG_CLASSES:
+        return None
+
+    canonical_moieties = tuple(sorted(dict.fromkeys(moieties)))
+    return {
+        "moieties": canonical_moieties,
+        "route_groups": frozenset(route_groups),
+        "release_groups": frozenset(release_groups),
+        "had_salt": any_salt_stripped,
+        "is_combo": len(canonical_moieties) >= 2,
+    }
+
+
+def _compute_contrasting_moieties(all_nodes: list[dict], doc_text: str) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
+    """Identify active moieties that appear with >=2 distinct routes or >=2 distinct release forms."""
+    routes_by_moiety: dict[tuple[str, ...], set[str]] = {}
+    releases_by_moiety: dict[tuple[str, ...], set[str]] = {}
+
+    for node in all_nodes:
+        label = str(node.get("label", "")).strip()
+        if label != "Medication":
+            continue
+        name = str(node.get("name", "")).strip()
+        cands, _ = _decompose_entity_name(name, doc_text, label=label)
+        for cand in cands:
+            prof = _parse_pharma_profile(cand)
+            if not prof:
+                continue
+            m = prof["moieties"]
+            if prof["route_groups"]:
+                routes_by_moiety.setdefault(m, set()).update(prof["route_groups"])
+            if prof["release_groups"]:
+                releases_by_moiety.setdefault(m, set()).update(prof["release_groups"])
+
+    route_conflicts = {m for m, gs in routes_by_moiety.items() if len(gs) >= 2}
+    release_conflicts = {m for m, gs in releases_by_moiety.items() if len(gs) >= 2}
+    return route_conflicts, release_conflicts
+
+
 def _extract_version_signature(name: str) -> tuple[frozenset[str], frozenset[str]]:
     """Extract numeric/year and Roman-numeral version tokens to avoid false merges."""
     norm = normalize_surface(name)
@@ -438,7 +860,6 @@ def _lookup_external_aliases(alias_map: dict | None, doc_id: str, label: str, su
     docs = alias_map.get("documents")
     if isinstance(docs, dict) and isinstance(docs.get(doc_id), dict):
         scopes.append(docs[doc_id])
-    # Also allow flat mapping {label: [[alias1, alias2, ...], ...]}
     if label in alias_map and isinstance(alias_map[label], list):
         scopes.append({label: alias_map[label]})
 
@@ -463,6 +884,7 @@ class EntitySignature:
     label: str
     raw_name: str
     exact_key: str
+    primary_keys: frozenset[str]
     alias_keys: frozenset[str]
     explicit_codes: frozenset[str]
     version_sig: tuple[frozenset[str], frozenset[str]]
@@ -474,57 +896,114 @@ def build_entity_signature(
     doc_text: str,
     doc_abbr_pairs: list[tuple[str, str]],
     alias_map: dict | None = None,
+    *,
+    route_conflicts: set[tuple[str, ...]] | None = None,
+    release_conflicts: set[tuple[str, ...]] | None = None,
 ) -> EntitySignature:
-    """Build deterministic alias keys for an entity node."""
+    """Build deterministic primary and secondary alias keys for an entity node."""
     label = node["label"].strip()
     name = node["name"].strip()
     exact_key = normalize_basic(name)
 
-    raw_candidates, explicit_codes = _decompose_entity_name(name, doc_text)
+    raw_candidates, explicit_codes = _decompose_entity_name(name, doc_text, label=label)
     explicit_aliases = node.get("aliases", [])
     if isinstance(explicit_aliases, list):
         for alias in explicit_aliases:
             if isinstance(alias, str) and alias.strip():
-                more, more_codes = _decompose_entity_name(alias.strip(), doc_text)
+                more, more_codes = _decompose_entity_name(alias.strip(), doc_text, label=label)
                 raw_candidates.extend(more)
                 explicit_codes |= more_codes
 
-    keys: set[str] = set()
+    primary_keys: set[str] = set()
+    secondary_keys: set[str] = set()
 
-    def add_variants(text: str) -> None:
+    def add_variants(text: str, target_set: set[str]) -> None:
         surf = normalize_surface(text)
         morph = normalize_morph(text)
         if surf:
-            keys.add(surf)
-            keys.add(_hyphen_collapsed(surf))
+            target_set.add(surf)
+            target_set.add(_hyphen_collapsed(surf))
         if morph:
-            keys.add(morph)
-            keys.add(_hyphen_collapsed(morph))
+            target_set.add(morph)
+            target_set.add(_hyphen_collapsed(morph))
 
     for cand in raw_candidates:
-        add_variants(cand)
+        add_variants(cand, primary_keys)
 
-    # Expand with document-level verified (LF, SF) pairs.
+    # Expand whole-entity verified (LF, SF) pairs at primary level.
     for lf, sf in doc_abbr_pairs:
         lf_forms = {normalize_surface(lf), normalize_morph(lf), _hyphen_collapsed(normalize_morph(lf))}
         sf_forms = {normalize_surface(sf), normalize_morph(sf)}
-        if keys & lf_forms:
-            keys |= sf_forms
-        if keys & sf_forms:
-            keys |= lf_forms
+        if primary_keys & lf_forms:
+            primary_keys |= sf_forms
+        if primary_keys & sf_forms:
+            primary_keys |= lf_forms
 
-    # Expand with optional frozen external alias clusters.
-    ext = _lookup_external_aliases(alias_map, doc_id, label, keys)
+    # Phrase-internal verified abbreviation expansion (e.g., "concentrated ERP").
+    for cand in list(raw_candidates):
+        for expanded in _expand_phrase_abbreviations(cand, doc_abbr_pairs):
+            add_variants(expanded, secondary_keys)
+
+    # Type-scoped controlled wrapper stripping (e.g., Assessment Scale trailing "score(s)").
+    seed_for_wrappers = list(raw_candidates) + list(primary_keys) + list(secondary_keys)
+    for cand in seed_for_wrappers:
+        for stripped in _type_scoped_wrapper_variants(label, cand):
+            add_variants(stripped, secondary_keys)
+
+    # Re-link document abbreviations after wrapper stripping (e.g., "MMSE score" -> "MMSE" <-> full scale).
+    all_so_far = primary_keys | secondary_keys
+    for lf, sf in doc_abbr_pairs:
+        lf_forms = {normalize_surface(lf), normalize_morph(lf), _hyphen_collapsed(normalize_morph(lf))}
+        sf_forms = {normalize_surface(sf), normalize_morph(sf)}
+        if all_so_far & lf_forms:
+            secondary_keys |= sf_forms
+        if all_so_far & sf_forms:
+            secondary_keys |= lf_forms
+
+    # Pharmaceutical active-moiety / salt / dosage-form & combination alignment.
+    if label in ("Medication", "Treatment Plan"):
+        r_conf = route_conflicts or set()
+        rel_conf = release_conflicts or set()
+        pharma_seeds = list(raw_candidates) + [k for k in (primary_keys | secondary_keys) if "(" not in k and "[" not in k]
+        for cand in pharma_seeds:
+            prof = _parse_pharma_profile(cand)
+            if not prof:
+                continue
+            m_tuple = prof["moieties"]
+            m_base = "+".join(m_tuple)
+            if label == "Treatment Plan":
+                if prof["is_combo"]:
+                    secondary_keys.add(f"__combo__:{m_base}")
+            else:
+                # Medication: always emit salt-stripped key preserving any conflicting route/release tag;
+                # emit pure moiety key when no competing route/release of this moiety exists in the doc.
+                kept_tags: list[str] = []
+                if m_tuple in r_conf and prof["route_groups"]:
+                    kept_tags.extend(f"route={g}" for g in sorted(prof["route_groups"]))
+                if m_tuple in rel_conf and prof["release_groups"]:
+                    kept_tags.extend(f"rel={g}" for g in sorted(prof["release_groups"]))
+                if kept_tags:
+                    secondary_keys.add(f"__moiety__:{m_base}|{'&'.join(kept_tags)}")
+                else:
+                    secondary_keys.add(f"__moiety__:{m_base}")
+
+    all_keys = primary_keys | secondary_keys
+    ext = _lookup_external_aliases(alias_map, doc_id, label, all_keys)
     if ext:
-        keys |= ext
+        primary_keys |= ext
+        all_keys |= ext
 
-    # Compute version signature from the cleaned (non-paren-abbr) primary name if available.
-    primary_for_version = raw_candidates[-1] if len(raw_candidates) > 1 and "(" not in raw_candidates[-1] else name
+    primary_for_version = (
+        raw_candidates[-1]
+        if len(raw_candidates) > 1 and "(" not in raw_candidates[-1] and "[" not in raw_candidates[-1]
+        else name
+    )
     return EntitySignature(
         label=label,
         raw_name=name,
         exact_key=exact_key,
-        alias_keys=frozenset(keys),
+        primary_keys=frozenset(primary_keys),
+        alias_keys=frozenset(all_keys),
         explicit_codes=frozenset(explicit_codes),
         version_sig=_extract_version_signature(primary_for_version),
     )
@@ -539,9 +1018,19 @@ def entity_pair_weight(a: EntitySignature, b: EntitySignature) -> int:
     # Prevent colliding distinct explicit codes (e.g., CAPS-5 vs CAPS-IV).
     if a.explicit_codes and b.explicit_codes and not (a.explicit_codes & b.explicit_codes):
         return 0
-    # Prevent colliding distinct numeric versions/years (e.g., CANMAT 2016 vs CANMAT 2023).
+    # Prevent colliding distinct numeric versions/doses/years (e.g., CANMAT 2016 vs 2023, 56 mg vs 84 mg).
     if a.version_sig[0] and b.version_sig[0] and a.version_sig[0] != b.version_sig[0]:
         return 0
+    # Prevent colliding distinct Roman versions (e.g., bipolar I vs bipolar II, DSM-IV vs DSM-V).
+    if a.version_sig[1] and b.version_sig[1] and a.version_sig[1] != b.version_sig[1]:
+        return 0
+    # Prevent numeric vs Roman version cross-collision (e.g., DSM-5 vs CAPS-IV).
+    if (a.version_sig[0] and b.version_sig[1] and not a.version_sig[1] and not b.version_sig[0]) or (
+        a.version_sig[1] and b.version_sig[0] and not a.version_sig[0] and not b.version_sig[1]
+    ):
+        return 0
+    if a.primary_keys & b.primary_keys:
+        return 20
     if a.alias_keys & b.alias_keys:
         return 10
     return 0
@@ -568,8 +1057,6 @@ def hungarian_max_weight_matching(weights: list[list[int]]) -> list[tuple[int, i
     if max_w <= 0:
         return []
 
-    # Convert maximization to minimization over non-negative costs.
-    # Pad implicitly using square-like potentials over m columns.
     u = [0] * (n + 1)
     v = [0] * (m + 1)
     p = [0] * (m + 1)
@@ -581,7 +1068,6 @@ def hungarian_max_weight_matching(weights: list[list[int]]) -> list[tuple[int, i
         j0 = 0
         minv = [inf] * (m + 1)
         used = [False] * (m + 1)
-        row_i = weights[i - 1]
         while True:
             used[j0] = True
             i0 = p[j0]
@@ -631,33 +1117,50 @@ def _deduplicate_graph_entities(
     doc_text: str,
     doc_abbr_pairs: list[tuple[str, str]],
     alias_map: dict | None = None,
+    *,
+    route_conflicts: set[tuple[str, ...]] | None = None,
+    release_conflicts: set[tuple[str, ...]] | None = None,
 ) -> tuple[list[EntitySignature], dict[str, int]]:
     """Group nodes within a single graph into canonical within-document entity slots."""
     sigs: list[EntitySignature] = []
     node_to_slot: dict[str, int] = {}
 
     for node_id, node in nodes.items():
-        sig = build_entity_signature(node, doc_id, doc_text, doc_abbr_pairs, alias_map=alias_map)
-        matched_slot = None
+        sig = build_entity_signature(
+            node,
+            doc_id,
+            doc_text,
+            doc_abbr_pairs,
+            alias_map=alias_map,
+            route_conflicts=route_conflicts,
+            release_conflicts=release_conflicts,
+        )
+        best_slot = None
+        best_w = 0
         for idx, existing in enumerate(sigs):
-            if entity_pair_weight(existing, sig) > 0:
-                matched_slot = idx
-                break
-        if matched_slot is None:
+            w = entity_pair_weight(existing, sig)
+            if w > best_w:
+                best_w = w
+                best_slot = idx
+        if best_slot is None:
             node_to_slot[node_id] = len(sigs)
             sigs.append(sig)
         else:
-            # Merge alias keys into the canonical slot while keeping the first exact key/raw name.
-            prev = sigs[matched_slot]
-            sigs[matched_slot] = EntitySignature(
+            prev = sigs[best_slot]
+            merged_ver = (
+                prev.version_sig[0] | sig.version_sig[0],
+                prev.version_sig[1] | sig.version_sig[1],
+            )
+            sigs[best_slot] = EntitySignature(
                 label=prev.label,
                 raw_name=prev.raw_name,
                 exact_key=prev.exact_key,
+                primary_keys=prev.primary_keys | sig.primary_keys,
                 alias_keys=prev.alias_keys | sig.alias_keys,
                 explicit_codes=prev.explicit_codes | sig.explicit_codes,
-                version_sig=prev.version_sig,
+                version_sig=merged_ver,
             )
-            node_to_slot[node_id] = matched_slot
+            node_to_slot[node_id] = best_slot
     return sigs, node_to_slot
 
 
@@ -674,14 +1177,28 @@ def align_document_graphs(
     entity-level match diagnostics (exact vs alias), and slot metadata.
     """
     doc_abbr_pairs = extract_document_abbreviations(doc_text)
+    all_doc_nodes = list(ref_nodes.values()) + list(pred_nodes.values())
+    route_conflicts, release_conflicts = _compute_contrasting_moieties(all_doc_nodes, doc_text)
+
     ref_sigs, ref_node_to_slot = _deduplicate_graph_entities(
-        ref_nodes, doc_id, doc_text, doc_abbr_pairs, alias_map=alias_map
+        ref_nodes,
+        doc_id,
+        doc_text,
+        doc_abbr_pairs,
+        alias_map=alias_map,
+        route_conflicts=route_conflicts,
+        release_conflicts=release_conflicts,
     )
     pred_sigs, pred_node_to_slot = _deduplicate_graph_entities(
-        pred_nodes, doc_id, doc_text, doc_abbr_pairs, alias_map=alias_map
+        pred_nodes,
+        doc_id,
+        doc_text,
+        doc_abbr_pairs,
+        alias_map=alias_map,
+        route_conflicts=route_conflicts,
+        release_conflicts=release_conflicts,
     )
 
-    # Group slot indices by entity label so matching never crosses types.
     ref_by_label: dict[str, list[int]] = {}
     pred_by_label: dict[str, list[int]] = {}
     for idx, sig in enumerate(ref_sigs):
@@ -712,7 +1229,6 @@ def align_document_graphs(
             matched_r.add(ri)
             matched_p.add(pi)
             r_sig, p_sig = ref_sigs[ri], pred_sigs[pi]
-            # Shared canonical key uses reference exact key (unique per label).
             shared_key = ("ok", label, r_sig.exact_key)
             ref_slot_to_key[ri] = shared_key
             pred_slot_to_key[pi] = shared_key
@@ -756,20 +1272,28 @@ def _canonicalize_relation_edge(
     target_key: tuple,
     rules: OntologyClosureRules,
 ) -> tuple[tuple, str, tuple, str]:
-    """Normalize a single relation edge under symmetric and inverse rules.
+    """Normalize a single relation edge under typed rewrites, inverse, and symmetric rules.
 
     Returns ``(norm_source_key, norm_relation, norm_target_key, origin)`` where
-    ``origin`` is ``'original'``, ``'symmetric'``, or ``'inverse'``.
+    ``origin`` is ``'original'``, ``'typed_rewrite'``, ``'inverse'``, or ``'symmetric'``.
     """
     inv_map = dict(rules.inverse_relations)
     origin = "original"
     s_key, rel, t_key = source_key, relation, target_key
 
+    for src_types, match_rel, tgt_types, canon_rel, rev in rules.typed_edge_rewrites:
+        if rel == match_rel and s_key[1] in src_types and t_key[1] in tgt_types:
+            if rev:
+                s_key, rel, t_key = t_key, canon_rel, s_key
+            else:
+                rel = canon_rel
+            origin = "typed_rewrite"
+            break
+
     if rel in inv_map:
         s_key, rel, t_key = t_key, inv_map[rel], s_key
         origin = "inverse"
     elif rel in rules.symmetric_relations:
-        # Canonical undirected ordering across (label, canonical_name).
         if (s_key[1], s_key[2]) > (t_key[1], t_key[2]):
             s_key, t_key = t_key, s_key
             origin = "symmetric"
@@ -822,39 +1346,28 @@ def extract_aligned_relations(
     return items, valid_edges
 
 
-def compute_ontology_closure_relations(
+def _edge_tuple_key(s_key: tuple, rel: str, t_key: tuple) -> tuple:
+    return ("ok", s_key[1], s_key[2], rel, t_key[1], t_key[2])
+
+
+def _materialize_single_graph_closure(
     valid_edges: list[tuple[tuple, str, tuple]],
-    invalid_items: dict[tuple, tuple],
-    rules: OntologyClosureRules = DEFAULT_CLOSURE_RULES,
-) -> tuple[dict[tuple, tuple], dict[tuple, str]]:
-    """Apply L3 deterministic ontology closure to entity-aligned edges.
-
-    Performs symmetric/inverse canonicalization and fixpoint property-chain
-    materialization, then projects expanded hierarchy branches (``has_subsymptom``
-    edges that fired a concrete disease/patient chain) into their derived leaf
-    edges to avoid denominator inflation and double-counting while keeping
-    parent-to-disease edges and standalone hierarchies intact.
-
-    Returns ``(items, provenance)`` where ``items`` maps each canonical edge key
-    to its category ``(source_type, relation, target_type)`` and ``provenance``
-    records whether each key came from ``'original'``, ``'symmetric'``,
-    ``'inverse'``, ``'transitive'``, or ``'property_chain'``.
-    """
+    rules: OntologyClosureRules,
+    *,
+    include_non_hierarchy_chains: bool = True,
+) -> tuple[set[tuple[tuple, str, tuple]], dict[tuple, str]]:
+    """Compute single-graph canonical edge set and provenance with ``has_subsymptom`` projection."""
     edge_set: set[tuple[tuple, str, tuple]] = set()
     provenance: dict[tuple, str] = {}
     expanded_hierarchy_edges: set[tuple[tuple, str, tuple]] = set()
 
-    def _edge_key(s_key: tuple, rel: str, t_key: tuple) -> tuple:
-        return ("ok", s_key[1], s_key[2], rel, t_key[1], t_key[2])
-
     for s_key, rel, t_key in valid_edges:
         ns, nrel, nt, origin = _canonicalize_relation_edge(s_key, rel, t_key, rules)
         edge_set.add((ns, nrel, nt))
-        ek = _edge_key(ns, nrel, nt)
+        ek = _edge_tuple_key(ns, nrel, nt)
         if ek not in provenance or origin == "original":
             provenance[ek] = origin
 
-    # Fixpoint closure over transitive relations and property chains.
     changed = True
     while changed:
         changed = False
@@ -864,70 +1377,255 @@ def compute_ontology_closure_relations(
         for s_key, rel, t_key in edge_set:
             by_rel.setdefault(rel, []).append((s_key, t_key))
 
-        # 1. Transitive closure (e.g., has_subsymptom)
+        # 1. Transitive closure (e.g., has_subsymptom, subtype_of)
         for rel in rules.transitive_relations:
+            if not include_non_hierarchy_chains and rel != "has_subsymptom":
+                continue
             pairs = by_rel.get(rel, [])
             if len(pairs) < 2:
                 continue
+            origin_tag = "transitive" if rel == "has_subsymptom" else "non_hier_chain"
             adj: dict[tuple, list[tuple]] = {}
             for u, v in pairs:
                 adj.setdefault(u, []).append(v)
             for u, v in pairs:
                 for w in adj.get(v, ()):
                     if u != w and (u, rel, w) not in edge_set:
-                        new_edges.append((u, rel, w, "transitive"))
+                        new_edges.append((u, rel, w, origin_tag))
 
         # 2. Shared-source property chains: (X, r1, S) & (X, r2, D) -> (S, r_out, D)
         for r1, r2, r_out in rules.shared_source_chains:
+            is_hier = r1 == "has_subsymptom"
+            if not include_non_hierarchy_chains and not is_hier:
+                continue
             p1 = by_rel.get(r1, [])
             p2 = by_rel.get(r2, [])
             if not p1 or not p2:
                 continue
+            origin_tag = "property_chain" if is_hier else "non_hier_chain"
             r2_by_src: dict[tuple, list[tuple]] = {}
             for x, d in p2:
                 r2_by_src.setdefault(x, []).append(d)
             for x, s in p1:
                 targets = r2_by_src.get(x, ())
-                if targets:
+                if targets and is_hier:
                     expanded_hierarchy_edges.add((x, r1, s))
                 for d in targets:
                     if s != d:
                         ns, nrel, nt, _ = _canonicalize_relation_edge(s, r_out, d, rules)
                         if (ns, nrel, nt) not in edge_set:
-                            new_edges.append((ns, nrel, nt, "property_chain"))
+                            new_edges.append((ns, nrel, nt, origin_tag))
 
-        # 3. Sequential property chains: (P, r1, X) & (X, r2, S) -> (P, r_out, S)
+        # 3. Sequential property chains: (U, r1, M) & (M, r2, V) -> (U, r_out, V)
         for r1, r2, r_out in rules.sequential_chains:
+            is_hier = (r1 == "has_subsymptom") or (r2 == "has_subsymptom")
+            if not include_non_hierarchy_chains and not is_hier:
+                continue
             p1 = by_rel.get(r1, [])
             p2 = by_rel.get(r2, [])
             if not p1 or not p2:
                 continue
+            origin_tag = "property_chain" if is_hier else "non_hier_chain"
             r2_by_src = {}
             for x, s in p2:
                 r2_by_src.setdefault(x, []).append(s)
             for p_node, x in p1:
                 for s in r2_by_src.get(x, ()):
-                    expanded_hierarchy_edges.add((x, r2, s))
+                    if r2 == "has_subsymptom":
+                        expanded_hierarchy_edges.add((x, r2, s))
                     if p_node != s:
                         ns, nrel, nt, _ = _canonicalize_relation_edge(p_node, r_out, s, rules)
                         if (ns, nrel, nt) not in edge_set:
-                            new_edges.append((ns, nrel, nt, "property_chain"))
+                            new_edges.append((ns, nrel, nt, origin_tag))
 
         for ns, nrel, nt, origin in new_edges:
             if (ns, nrel, nt) not in edge_set:
                 edge_set.add((ns, nrel, nt))
-                ek = _edge_key(ns, nrel, nt)
+                ek = _edge_tuple_key(ns, nrel, nt)
                 provenance.setdefault(ek, origin)
                 changed = True
 
+    kept_edges = {e for e in edge_set if e not in expanded_hierarchy_edges}
+    return kept_edges, provenance
+
+
+def _edges_to_items(
+    edges: set[tuple[tuple, str, tuple]],
+    provenance: dict[tuple, str],
+    invalid_items: dict[tuple, tuple],
+) -> tuple[dict[tuple, tuple], dict[tuple, str]]:
     items: dict[tuple, tuple] = dict(invalid_items)
     kept_provenance: dict[tuple, str] = {}
-    for edge in edge_set:
-        if edge in expanded_hierarchy_edges:
-            continue
-        s_key, rel, t_key = edge
-        ek = _edge_key(s_key, rel, t_key)
+    for s_key, rel, t_key in edges:
+        ek = _edge_tuple_key(s_key, rel, t_key)
         items[ek] = (s_key[1], rel, t_key[1])
         kept_provenance[ek] = provenance.get(ek, "original")
-
     return items, kept_provenance
+
+
+def compute_ontology_closure_relations(
+    valid_edges: list[tuple[tuple, str, tuple]],
+    invalid_items: dict[tuple, tuple],
+    rules: OntologyClosureRules = DEFAULT_CLOSURE_RULES,
+) -> tuple[dict[tuple, tuple], dict[tuple, str]]:
+    """Apply L3 single-graph deterministic ontology closure to entity-aligned edges."""
+    kept_edges, provenance = _materialize_single_graph_closure(
+        valid_edges, rules, include_non_hierarchy_chains=False
+    )
+    return _edges_to_items(kept_edges, provenance, invalid_items)
+
+
+def reconcile_ontology_closure_pair(
+    ref_valid_edges: list[tuple[tuple, str, tuple]],
+    pred_valid_edges: list[tuple[tuple, str, tuple]],
+    *,
+    ref_invalid_items: dict[tuple, tuple] | None = None,
+    pred_invalid_items: dict[tuple, tuple] | None = None,
+    rules: OntologyClosureRules = DEFAULT_CLOSURE_RULES,
+) -> tuple[dict[tuple, tuple], dict[tuple, tuple], dict[tuple, str], dict[tuple, str]]:
+    """Compute symmetric L3 pair-reconciled closure sets for ``(reference, prediction)``.
+
+    Handles non-1-to-1 / multi-hop / triangle redundancy symmetrically:
+    1. **Transitive reduction on shared chains**: When both sides contain the 2-hop
+       premises ``(u, r1, m)`` and ``(m, r2, v)`` (or transitive hops), any derived
+       shortcut ``(u, r_out, v)`` not explicitly asserted on both sides is folded
+       out so neither side is penalized for omitting or explicitly adding it, nor
+       is TP inflated.
+    2. **Cross-granularity bridge folding**: When one side expresses ``(u, r_out, v)``
+       via ``(u, r1, m) + (m, r2, v)`` while the other side expresses ``(u, r_out, v)``
+       directly without the bridge ``(u, r1, m)``, the fine-grained bridge ``(u, r1, m)``
+       is folded into ``(u, r_out, v)``.
+    3. **Reversible symptom-relief triangle folding**: Configured via
+       ``rules.symptom_relief_triangles``.
+    """
+    ref_edges, ref_prov = _materialize_single_graph_closure(
+        ref_valid_edges, rules, include_non_hierarchy_chains=True
+    )
+    pred_edges, pred_prov = _materialize_single_graph_closure(
+        pred_valid_edges, rules, include_non_hierarchy_chains=True
+    )
+
+    # Prune purely synthetic non-hierarchy derived edges that do not bridge to any edge
+    # on the opposite side (prevents denominator inflation when neither side asserted them),
+    # and normalize surviving bridge provenance tag to 'property_chain'.
+    ref_unmatched_synth = {
+        e for e in ref_edges
+        if ref_prov.get(_edge_tuple_key(*e)) == "non_hier_chain" and e not in pred_edges
+    }
+    pred_unmatched_synth = {
+        e for e in pred_edges
+        if pred_prov.get(_edge_tuple_key(*e)) == "non_hier_chain" and e not in ref_edges
+    }
+    ref_edges -= ref_unmatched_synth
+    pred_edges -= pred_unmatched_synth
+    for prov_map in (ref_prov, pred_prov):
+        for k, v in list(prov_map.items()):
+            if v == "non_hier_chain":
+                prov_map[k] = "property_chain"
+
+    drop_ref: set[tuple[tuple, str, tuple]] = set()
+    drop_pred: set[tuple[tuple, str, tuple]] = set()
+
+    # A. Transitive-relation shortcut reconciliation (e.g., subtype_of 2-hop vs 1-hop).
+    for rel in rules.transitive_relations:
+        if rel == "has_subsymptom":
+            continue
+        for own_edges, opp_edges, own_drop, opp_drop, own_prov, opp_prov in (
+            (ref_edges, pred_edges, drop_ref, drop_pred, ref_prov, pred_prov),
+            (pred_edges, ref_edges, drop_pred, drop_ref, pred_prov, ref_prov),
+        ):
+            adj: dict[tuple, list[tuple]] = {}
+            for u, r, v in own_edges:
+                if r == rel:
+                    adj.setdefault(u, []).append(v)
+            for u, mids in adj.items():
+                for m in mids:
+                    for v in adj.get(m, ()):
+                        if u == v:
+                            continue
+                        alpha = (u, rel, m)
+                        beta = (m, rel, v)
+                        gamma = (u, rel, v)
+                        if gamma not in own_edges:
+                            continue
+                        ek_g = _edge_tuple_key(*gamma)
+                        if alpha in opp_edges and beta in opp_edges:
+                            if own_prov.get(ek_g) != "original" or opp_prov.get(ek_g) != "original":
+                                own_drop.add(gamma)
+                                opp_drop.add(gamma)
+
+    # B. Sequential property-chain reconciliation (non-has_subsymptom triangles).
+    for r1, r2, r_out in rules.sequential_chains:
+        if r1 == "has_subsymptom" or r2 == "has_subsymptom":
+            continue
+        for own_edges, opp_edges, own_drop, opp_drop, own_prov, opp_prov in (
+            (ref_edges, pred_edges, drop_ref, drop_pred, ref_prov, pred_prov),
+            (pred_edges, ref_edges, drop_pred, drop_ref, pred_prov, ref_prov),
+        ):
+            r1_pairs = [(u, m) for u, r, m in own_edges if r == r1]
+            if not r1_pairs:
+                continue
+            r2_by_src: dict[tuple, list[tuple]] = {}
+            for m, r, v in own_edges:
+                if r == r2:
+                    r2_by_src.setdefault(m, []).append(v)
+            if not r2_by_src:
+                continue
+
+            for u, m in r1_pairs:
+                for v in r2_by_src.get(m, ()):
+                    if u == v or u == m or m == v:
+                        continue
+                    alpha = (u, r1, m)
+                    beta = (m, r2, v)
+                    ns, nrel, nt, _ = _canonicalize_relation_edge(u, r_out, v, rules)
+                    gamma = (ns, nrel, nt)
+                    if gamma == alpha or gamma == beta or gamma not in own_edges:
+                        continue
+                    ek_g = _edge_tuple_key(*gamma)
+
+                    if alpha in opp_edges and beta in opp_edges:
+                        # Both sides share the 2-hop chain: drop derived/unilateral redundant shortcut.
+                        if own_prov.get(ek_g) != "original" or opp_prov.get(ek_g) != "original":
+                            own_drop.add(gamma)
+                            opp_drop.add(gamma)
+                    elif gamma in opp_edges and alpha not in opp_edges:
+                        # Opposite side expressed the coarse 1-hop conclusion directly: fold bridge alpha into gamma.
+                        own_drop.add(alpha)
+                        own_prov[ek_g] = "property_chain"
+
+    # C. Reversible symptom-relief triangle redundancy folding.
+    if rules.symptom_relief_triangles:
+        union_edges = ref_edges | pred_edges
+        for sym_rel, sym_to_dis_rel, ind_rels in rules.symptom_relief_triangles:
+            sym_to_diseases: dict[tuple, list[tuple]] = {}
+            for s, r, d in union_edges:
+                if r == sym_to_dis_rel:
+                    sym_to_diseases.setdefault(s, []).append(d)
+            if not sym_to_diseases:
+                continue
+
+            ref_ind_pairs = {(m, d) for m, r, d in ref_edges if r in ind_rels}
+            pred_ind_pairs = {(m, d) for m, r, d in pred_edges if r in ind_rels}
+            shared_ind_pairs = ref_ind_pairs & pred_ind_pairs
+            if not shared_ind_pairs:
+                continue
+
+            for own_edges, opp_edges, own_drop in (
+                (ref_edges, pred_edges, drop_ref),
+                (pred_edges, ref_edges, drop_pred),
+            ):
+                for s, r, m in own_edges:
+                    if r != sym_rel or (s, r, m) in opp_edges:
+                        continue
+                    for d in sym_to_diseases.get(s, ()):
+                        if (m, d) in shared_ind_pairs:
+                            own_drop.add((s, r, m))
+                            break
+
+    final_ref = ref_edges - drop_ref
+    final_pred = pred_edges - drop_pred
+
+    ref_items, ref_kept_prov = _edges_to_items(final_ref, ref_prov, ref_invalid_items or {})
+    pred_items, pred_kept_prov = _edges_to_items(final_pred, pred_prov, pred_invalid_items or {})
+    return ref_items, pred_items, ref_kept_prov, pred_kept_prov
