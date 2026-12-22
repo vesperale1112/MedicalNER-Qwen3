@@ -103,6 +103,8 @@ def execute(args, *, generator_factory=None):
     """Return result envelope, full private trace, and a process exit code."""
     generator_factory = generator_factory or SemanticGenerator
     entity_variant = getattr(args, "entity_variant", "full_source")
+    canonicalize_entities = bool(getattr(args, "canonicalize_entities", True))
+    filter_secondary_language = bool(getattr(args, "filter_secondary_language", True))
     trace = {"output_contract": CONTRACT, "status": "running", "started_unix": time.time(),
              "variant": args.variant, "entity_variant": entity_variant, "entity_strategy": None,
              "source_input": None, "title_source_input": None,
@@ -170,6 +172,8 @@ def execute(args, *, generator_factory=None):
             deadline = time.monotonic() + args.timeout_seconds if args.timeout_seconds else None
             result = run_document(raw, metadata, generator, variant=args.variant, entity_variant=entity_variant, mode="live",
                 short_chars=args.short_chars, deadline=deadline,
+                canonicalize_entities=canonicalize_entities,
+                filter_secondary_language=filter_secondary_language,
                 on_generation=lambda event: trace["generation_events"].append(deepcopy(event)))
         envelope["entity_strategy"], trace["entity_strategy"] = deepcopy(strategy), deepcopy(strategy)
         result["trace"]["entity_variant"] = entity_variant
@@ -225,6 +229,20 @@ def main(argv=None):
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--short-chars", type=int, default=2400)
     parser.add_argument("--timeout-seconds", type=float)
+    parser.add_argument(
+        "--no-canonicalize-entities",
+        dest="canonicalize_entities",
+        action="store_false",
+        default=True,
+        help="Disable Stage 1.5 within-document entity canonicalization and coreference merging",
+    )
+    parser.add_argument(
+        "--no-filter-secondary-language",
+        dest="filter_secondary_language",
+        action="store_false",
+        default=True,
+        help="Disable Stage 1.5 filtering of entities grounded only in appended translated abstract sections",
+    )
     args = parser.parse_args(argv)
     if args.timeout_seconds is not None and not 0 < args.timeout_seconds < float("inf"):
         parser.error("--timeout-seconds must be a finite positive duration")

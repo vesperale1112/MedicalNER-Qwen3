@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from generative.chat import render_prompt
 from generative.train import adapter_fingerprint
 from kg_agent.choice_backend import adapter_files_digest, base_input_digest
+from semantic.canonicalize import canonicalize_entity_result
 from semantic.data import VARIANTS, canonical, sha, source_windows
 from semantic import protocol as p
 
@@ -415,7 +416,8 @@ def _graph(entities, relations):
 
 
 def run_documents(documents, generator, *, variant="full_source", entity_variant="full_source", mode="live", short_chars=2400,
-                  overlap=None, deadline=None, on_generation=None, on_document=None):
+                  overlap=None, deadline=None, on_generation=None, on_document=None,
+                  canonicalize_entities=True, filter_secondary_language=True):
     """Batch explicit full/short source entities, then all relation windows.
 
     documents contain text/metadata/id; oracle mode additionally requires an
@@ -469,6 +471,14 @@ def run_documents(documents, generator, *, variant="full_source", entity_variant
         for state in states:
             if "structured_graph" not in state:
                 state["entity"] = _merge_entity_windows(state["entity_runs"])
+    if mode == "live" and canonicalize_entities:
+        for state in states:
+            if "structured_graph" not in state and state["entity"].get("valid"):
+                state["entity"] = canonicalize_entity_result(
+                    state["document"]["text"],
+                    state["entity"],
+                    filter_secondary_language=filter_secondary_language,
+                )
     relation_jobs = []
     for index, state in enumerate(states):
         document, entity_result = state["document"], state["entity"]
@@ -509,7 +519,10 @@ def run_documents(documents, generator, *, variant="full_source", entity_variant
             "filtered_graph": _graph(er["filtered_entities"], _merge_relations(rr, "filtered_relations")),
             "trace": {"entity_source": mode, "entity_context": entity_variant if mode == "live" else "oracle",
                 **entity_contract, "relation_order": order,
-                "entity_strategy_applied": mode == "live", "entity_window_count": len(state["entity_runs"]),
+                "entity_strategy_applied": mode == "live",
+                "canonicalize_entities": bool(canonicalize_entities) if mode == "live" else False,
+                "filter_secondary_language": bool(filter_secondary_language) if (mode == "live" and canonicalize_entities) else False,
+                "entity_window_count": len(state["entity_runs"]),
                 "entity_successful_windows": sum(run["status"] == "complete" for run in state["entity_runs"]),
                 "entity_complete": all(run["status"] == "complete" for run in state["entity_runs"]),
                 "relation_entity_table_scope": "complete_filtered_entity_stage_table" if mode == "live" else "complete_oracle_table",

@@ -380,6 +380,12 @@ def _build_prediction_payload(
             "drop_invalid_relation_records": bool(drop_relations),
             "sanitize_base_output": adapter_mode == "base",
             "strict_stage2_status": bool(strict_stage2),
+            "canonicalize_entities": bool(getattr(args, "canonicalize_entities", True)),
+            "filter_secondary_language": (
+                bool(getattr(args, "filter_secondary_language", True))
+                if bool(getattr(args, "canonicalize_entities", True))
+                else False
+            ),
             "variant": args.variant,
             "entity_variant": args.entity_variant,
             "short_chars": args.short_chars,
@@ -465,6 +471,13 @@ def _prepare_resume_state(
                     f"Cannot --resume run_dir {run_dir}: decoding mismatch "
                     f"(existing={prev_decoding}, requested={cur_decoding})"
                 )
+            prev_canon = prev.get("canonicalize_entities")
+            cur_canon = bool(getattr(args, "canonicalize_entities", True))
+            if prev_canon is not None and bool(prev_canon) != cur_canon:
+                raise ValueError(
+                    f"Cannot --resume run_dir {run_dir}: canonicalize_entities mismatch "
+                    f"(existing={prev_canon!r}, requested={cur_canon!r})"
+                )
         for index, doc_id in enumerate(ordered_doc_ids, 1):
             rec_file = records_dir / f"{index:05d}.json"
             if not rec_file.is_file():
@@ -528,6 +541,8 @@ def run_benchmark(
     schema_protocol = SchemaSemanticProtocol(schema_spec, prompt_style=prompt_style)
     drop_entities, drop_relations = _drop_invalid_policies(args, adapter_mode=mode)
     strict_stage2 = _resolve_strict_stage2(args, adapter_mode=mode)
+    canonicalize_entities = bool(getattr(args, "canonicalize_entities", True))
+    filter_secondary_language = bool(getattr(args, "filter_secondary_language", True))
 
     output_path, run_dir = _resolve_paths(args, adapter_mode=mode)
     sources_dir = run_dir / "sources"
@@ -617,6 +632,8 @@ def run_benchmark(
                 "entity_variant": args.entity_variant,
                 "short_chars": args.short_chars,
                 "window_overlap": window_overlap,
+                "canonicalize_entities": canonicalize_entities,
+                "filter_secondary_language": filter_secondary_language if canonicalize_entities else False,
                 "decoding": {
                     "do_sample": bool(getattr(args, "do_sample", False)),
                     "temperature": getattr(args, "temperature", None) if getattr(args, "do_sample", False) else None,
@@ -675,6 +692,8 @@ def run_benchmark(
                 sanitize_base_entity_output=(mode == "base"),
                 sanitize_base_relation_output=(mode == "base"),
                 strict_stage2_status=strict_stage2,
+                canonicalize_entities=canonicalize_entities,
+                filter_secondary_language=filter_secondary_language,
             )
             doc_trace = doc_result["trace"]
             complete = doc_trace.get("document_status_complete") is True
@@ -1024,6 +1043,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="Mark whole doc failed if Stage 2 fails (default: True for lora, False for base)",
+    )
+    parser.add_argument(
+        "--canonicalize-entities",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable Stage 1.5 within-document entity canonicalization before Stage 2 (default: enabled)",
+    )
+    parser.add_argument(
+        "--filter-secondary-language",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Filter entities grounded only in appended non-English translated abstract sections during Stage 1.5 (default: enabled)",
     )
     parser.add_argument(
         "--resume",

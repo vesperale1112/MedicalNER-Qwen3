@@ -32,6 +32,7 @@ if str(AGENT_DIR) not in sys.path:
 from data_repair.text_normalization import find_mentions
 from kg_agent.contracts import ONTOLOGY as SCHEMA1115_ONTOLOGY
 from semantic import protocol as base_protocol
+from semantic.canonicalize import canonicalize_entity_result
 from semantic.data import VARIANTS, source_windows
 from semantic.runtime import (
     ENTITY_VARIANTS,
@@ -816,6 +817,8 @@ def run_document_with_schema(
     sanitize_base_entity_output: bool | None = None,
     sanitize_base_relation_output: bool | None = None,
     strict_stage2_status: bool | None = None,
+    canonicalize_entities: bool = True,
+    filter_secondary_language: bool = True,
 ) -> dict[str, Any]:
     """Run two-stage entity -> relation extraction on one document with a target schema."""
     if adapter_mode not in ("lora", "base"):
@@ -945,6 +948,13 @@ def run_document_with_schema(
     else:
         entity_result = _merge_entity_windows(entity_runs)
 
+    if canonicalize_entities and entity_result.get("valid"):
+        entity_result = canonicalize_entity_result(
+            text,
+            entity_result,
+            filter_secondary_language=filter_secondary_language,
+        )
+
     entity_complete = bool(entity_runs) and all(run["status"] == "complete" for run in entity_runs)
 
     # Stage 2: Relations
@@ -1039,6 +1049,8 @@ def run_document_with_schema(
             "sanitize_base_entity_output": bool(san_ent),
             "sanitize_base_relation_output": bool(san_rel),
             "strict_stage2_status": bool(strict_s2),
+            "canonicalize_entities": bool(canonicalize_entities),
+            "filter_secondary_language": bool(filter_secondary_language) if canonicalize_entities else False,
             "relation_order": order,
             "entity_strategy_applied": True,
             "entity_window_count": len(entity_runs),
