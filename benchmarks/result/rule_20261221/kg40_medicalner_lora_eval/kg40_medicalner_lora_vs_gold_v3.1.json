@@ -53,7 +53,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -2699,14 +2699,14 @@
       "micro": {
         "tp": 67,
         "fp": 213,
-        "fn": 542,
-        "support": 609,
+        "fn": 552,
+        "support": 619,
         "precision": 0.2392857142857143,
-        "recall": 0.11001642036124795,
-        "f1": 0.15073115860517436
+        "recall": 0.10823909531502424,
+        "f1": 0.14905450500556175
       },
-      "macro_f1": 0.038126584085763186,
-      "macro_categories": 72,
+      "macro_f1": 0.03760430211198561,
+      "macro_categories": 73,
       "per_category": [
         {
           "category": [
@@ -3299,6 +3299,20 @@
         {
           "category": [
             "Medication",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "support": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Medication",
             "requires_monitoring_of",
             "Examination"
           ],
@@ -3323,6 +3337,20 @@
           "precision": 0.19047619047619047,
           "recall": 0.12903225806451613,
           "f1": 0.15384615384615383
+        },
+        {
+          "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 13,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -3471,9 +3499,9 @@
             "Medication"
           ],
           "tp": 0,
-          "fp": 13,
-          "fn": 8,
-          "support": 8,
+          "fp": 0,
+          "fn": 14,
+          "support": 14,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -3486,8 +3514,8 @@
           ],
           "tp": 0,
           "fp": 0,
-          "fn": 11,
-          "support": 11,
+          "fn": 13,
+          "support": 13,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -8708,11 +8736,11 @@
         "graph_closure_relation": {
           "tp": 1,
           "fp": 1,
-          "fn": 6,
-          "support": 7,
+          "fn": 7,
+          "support": 8,
           "precision": 0.5,
-          "recall": 0.14285714285714285,
-          "f1": 0.22222222222222224,
+          "recall": 0.125,
+          "f1": 0.2,
           "false_positives": [
             [
               "ok",
@@ -8771,6 +8799,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "pediatric anxiety disorders"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "anxiety symptoms",
+              "relieved_by",
+              "Medication",
+              "escitalopram"
             ]
           ]
         }
@@ -9148,11 +9184,11 @@
         "graph_closure_relation": {
           "tp": 3,
           "fp": 1,
-          "fn": 7,
-          "support": 10,
+          "fn": 8,
+          "support": 11,
           "precision": 0.75,
-          "recall": 0.3,
-          "f1": 0.4285714285714285,
+          "recall": 0.2727272727272727,
+          "f1": 0.39999999999999997,
           "false_positives": [
             [
               "ok",
@@ -9219,6 +9255,14 @@
               "is_symptom_of",
               "Disease",
               "attention-deficit/hyperactivity disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "adhd symptoms",
+              "relieved_by",
+              "Medication",
+              "viloxazine extended-release"
             ]
           ]
         }
@@ -9857,11 +9901,11 @@
         "graph_closure_relation": {
           "tp": 1,
           "fp": 13,
-          "fn": 8,
-          "support": 9,
+          "fn": 10,
+          "support": 11,
           "precision": 0.07142857142857142,
-          "recall": 0.1111111111111111,
-          "f1": 0.08695652173913043,
+          "recall": 0.09090909090909091,
+          "f1": 0.08,
           "false_positives": [
             [
               "ok",
@@ -9874,10 +9918,58 @@
             [
               "ok",
               "Medication",
+              "lemborexant 10 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep efficiency"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant 10 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep maintenance"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant 10 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep onset"
+            ],
+            [
+              "ok",
+              "Medication",
               "lemborexant 5 mg",
               "therapeutically_indicated_for",
               "Disease",
               "insomnia disorder"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant 5 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep efficiency"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant 5 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep maintenance"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant 5 mg",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep onset"
             ],
             [
               "ok",
@@ -9890,82 +9982,34 @@
             [
               "ok",
               "Medication",
+              "lemborexant",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep efficiency"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep maintenance"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lemborexant",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "sleep onset"
+            ],
+            [
+              "ok",
+              "Medication",
               "zolpidem tartrate extended release",
               "contraindicated_in",
               "Disease",
               "insomnia disorder"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep efficiency",
-              "relieved_by",
-              "Medication",
-              "lemborexant 10 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep efficiency",
-              "relieved_by",
-              "Medication",
-              "lemborexant 5 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep efficiency",
-              "relieved_by",
-              "Medication",
-              "lemborexant"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep maintenance",
-              "relieved_by",
-              "Medication",
-              "lemborexant 10 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep maintenance",
-              "relieved_by",
-              "Medication",
-              "lemborexant 5 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep maintenance",
-              "relieved_by",
-              "Medication",
-              "lemborexant"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep onset",
-              "relieved_by",
-              "Medication",
-              "lemborexant 10 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep onset",
-              "relieved_by",
-              "Medication",
-              "lemborexant 5 mg"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "sleep onset",
-              "relieved_by",
-              "Medication",
-              "lemborexant"
             ]
           ],
           "false_negatives": [
@@ -10028,10 +10072,26 @@
             [
               "ok",
               "Symptom",
+              "sleep maintenance difficulties",
+              "relieved_by",
+              "Medication",
+              "lemborexant"
+            ],
+            [
+              "ok",
+              "Symptom",
               "sleep onset difficulties",
               "is_symptom_of",
               "Disease",
               "insomnia disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "sleep onset difficulties",
+              "relieved_by",
+              "Medication",
+              "lemborexant"
             ]
           ]
         }
@@ -12333,6 +12393,30 @@
             ],
             [
               "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "activities of daily living"
+            ],
+            [
+              "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "clinician-rated global clinical state"
+            ],
+            [
+              "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "cognitive function"
+            ],
+            [
+              "ok",
               "Symptom",
               "alzheimer's disease cooperative study activities of daily living score for severe alzheimer's disease",
               "is_symptom_of",
@@ -12366,26 +12450,10 @@
             [
               "ok",
               "Symptom",
-              "activities of daily living",
-              "relieved_by",
-              "Medication",
-              "donepezil"
-            ],
-            [
-              "ok",
-              "Symptom",
               "clinician-rated global clinical state",
               "is_symptom_of",
               "Disease",
               "dementia due to alzheimer's disease"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "clinician-rated global clinical state",
-              "relieved_by",
-              "Medication",
-              "donepezil"
             ],
             [
               "ok",
@@ -12410,14 +12478,6 @@
               "is_symptom_of",
               "Disease",
               "dementia due to alzheimer's disease"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "cognitive function",
-              "relieved_by",
-              "Medication",
-              "donepezil"
             ],
             [
               "ok",
@@ -12916,11 +12976,11 @@
         "graph_closure_relation": {
           "tp": 8,
           "fp": 3,
-          "fn": 6,
-          "support": 14,
+          "fn": 9,
+          "support": 17,
           "precision": 0.7272727272727273,
-          "recall": 0.5714285714285714,
-          "f1": 0.64,
+          "recall": 0.47058823529411764,
+          "f1": 0.5714285714285714,
           "false_positives": [
             [
               "ok",
@@ -12983,6 +13043,14 @@
             [
               "ok",
               "Symptom",
+              "hyperactivity",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "irritability",
               "is_symptom_of",
               "Disease",
@@ -12991,10 +13059,26 @@
             [
               "ok",
               "Symptom",
+              "irritability",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "stereotypies",
               "is_symptom_of",
               "Disease",
               "autism spectrum disorders"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "stereotypies",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
             ]
           ]
         }
@@ -19225,11 +19309,11 @@
         "graph_closure_relation": {
           "tp": 10,
           "fp": 40,
-          "fn": 41,
-          "support": 51,
+          "fn": 42,
+          "support": 52,
           "precision": 0.2,
-          "recall": 0.19607843137254902,
-          "f1": 0.198019801980198,
+          "recall": 0.19230769230769232,
+          "f1": 0.19607843137254902,
           "false_positives": [
             [
               "ok",
@@ -19784,6 +19868,14 @@
               "relieved_by",
               "Medication",
               "clonazepam"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "catatonic symptoms",
+              "relieved_by",
+              "Treatment",
+              "electroconvulsive therapy"
             ],
             [
               "ok",
@@ -25824,11 +25916,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
               "Medication",
-              "3,4-methylenedioxymethamphetamine"
+              "3,4-methylenedioxymethamphetamine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ]
           ],
           "false_negatives": [
@@ -29322,8 +29414,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 4,
-          "fn": 8,
-          "support": 8,
+          "fn": 9,
+          "support": 9,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -29389,6 +29481,14 @@
             [
               "ok",
               "Medication",
+              "melatonin",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
+            ],
+            [
+              "ok",
+              "Medication",
               "memantine",
               "combined_with",
               "Treatment",
@@ -29396,11 +29496,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive disorders",
-              "relieved_by",
               "Medication",
-              "melatonin"
+              "memantine",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
             ],
             [
               "ok",
@@ -29977,11 +30077,11 @@
         "graph_closure_relation": {
           "tp": 5,
           "fp": 13,
-          "fn": 4,
-          "support": 9,
+          "fn": 5,
+          "support": 10,
           "precision": 0.2777777777777778,
-          "recall": 0.5555555555555556,
-          "f1": 0.3703703703703704,
+          "recall": 0.5,
+          "f1": 0.35714285714285715,
           "false_positives": [
             [
               "ok",
@@ -30112,6 +30212,14 @@
               "co_occurs_with",
               "Disease",
               "heart failure with reduced ejection fraction"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "subjective daytime sleepiness",
+              "relieved_by",
+              "Treatment",
+              "transvenous phrenic nerve stimulation"
             ],
             [
               "ok",

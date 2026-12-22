@@ -55,7 +55,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -2333,11 +2333,11 @@
       "micro": {
         "tp": 24,
         "fp": 144,
-        "fn": 445,
-        "support": 469,
+        "fn": 447,
+        "support": 471,
         "precision": 0.14285714285714285,
-        "recall": 0.0511727078891258,
-        "f1": 0.07535321821036106
+        "recall": 0.050955414012738856,
+        "f1": 0.0751173708920188
       },
       "macro_f1": 0.022194902073674853,
       "macro_categories": 57,
@@ -2848,6 +2848,20 @@
         },
         {
           "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 7,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
             "Patient",
             "presents_with",
             "Symptom"
@@ -2965,9 +2979,9 @@
             "Medication"
           ],
           "tp": 0,
-          "fp": 8,
-          "fn": 6,
-          "support": 6,
+          "fp": 1,
+          "fn": 7,
+          "support": 7,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -2980,8 +2994,8 @@
           ],
           "tp": 0,
           "fp": 0,
-          "fn": 9,
-          "support": 9,
+          "fn": 10,
+          "support": 10,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -4698,8 +4712,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 4,
-          "fn": 8,
-          "support": 8,
+          "fn": 9,
+          "support": 9,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -4801,6 +4815,14 @@
               "is_symptom_of",
               "Disease",
               "schizophrenia"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "psychosis",
+              "relieved_by",
+              "Medication",
+              "xanomeline-trospium chloride (karxt)"
             ]
           ]
         }
@@ -8366,11 +8388,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "hyperactivity",
-              "relieved_by",
               "Medication",
-              "spn-812 (viloxazine extended-release)"
+              "spn-812 (viloxazine extended-release)",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "hyperactivity"
             ]
           ],
           "false_negatives": [
@@ -11180,51 +11202,51 @@
             ],
             [
               "ok",
-              "Symptom",
-              "activities of daily living",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "activities of daily living"
             ],
             [
               "ok",
-              "Symptom",
-              "clinician-rated global clinical state",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "clinician-rated global clinical state"
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive function",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "cognitive function"
             ],
             [
               "ok",
-              "Symptom",
-              "mini-mental state examination",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "mini-mental state examination"
             ],
             [
               "ok",
-              "Symptom",
-              "quality of life",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "quality of life"
             ],
             [
               "ok",
-              "Symptom",
-              "severe impairment battery",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "severe impairment battery"
             ]
           ],
           "false_negatives": [
@@ -24705,11 +24727,11 @@
         "graph_closure_relation": {
           "tp": 4,
           "fp": 0,
-          "fn": 6,
-          "support": 10,
+          "fn": 7,
+          "support": 11,
           "precision": 1.0,
-          "recall": 0.4,
-          "f1": 0.5714285714285715,
+          "recall": 0.36363636363636365,
+          "f1": 0.5333333333333333,
           "false_positives": [],
           "false_negatives": [
             [
@@ -24743,6 +24765,14 @@
               "is_symptom_of",
               "Disease",
               "central sleep apnea (csa)"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "daytime sleepiness",
+              "relieved_by",
+              "Treatment",
+              "transvenous phrenic nerve stimulation (tpns)"
             ],
             [
               "ok",

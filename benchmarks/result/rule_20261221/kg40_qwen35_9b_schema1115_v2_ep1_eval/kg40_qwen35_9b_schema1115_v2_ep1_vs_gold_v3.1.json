@@ -55,7 +55,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -2915,16 +2915,16 @@
     },
     "graph_closure_relation": {
       "micro": {
-        "tp": 166,
-        "fp": 176,
-        "fn": 438,
-        "support": 604,
-        "precision": 0.4853801169590643,
-        "recall": 0.27483443708609273,
-        "f1": 0.35095137420718814
+        "tp": 157,
+        "fp": 186,
+        "fn": 460,
+        "support": 617,
+        "precision": 0.4577259475218659,
+        "recall": 0.2544570502431118,
+        "f1": 0.32708333333333334
       },
-      "macro_f1": 0.1533498359077498,
-      "macro_categories": 72,
+      "macro_f1": 0.1372819224961744,
+      "macro_categories": 73,
       "per_category": [
         {
           "category": [
@@ -3559,6 +3559,20 @@
         {
           "category": [
             "Medication",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "support": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Medication",
             "requires_monitoring_of",
             "Examination"
           ],
@@ -3597,6 +3611,20 @@
           "precision": 0.5,
           "recall": 0.22580645161290322,
           "f1": 0.3111111111111111
+        },
+        {
+          "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 11,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -3744,13 +3772,13 @@
             "relieved_by",
             "Medication"
           ],
-          "tp": 6,
-          "fp": 4,
-          "fn": 2,
-          "support": 8,
-          "precision": 0.6,
-          "recall": 0.75,
-          "f1": 0.6666666666666665
+          "tp": 0,
+          "fp": 0,
+          "fn": 14,
+          "support": 14,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -3758,13 +3786,13 @@
             "relieved_by",
             "Treatment"
           ],
-          "tp": 3,
-          "fp": 6,
-          "fn": 5,
-          "support": 8,
-          "precision": 0.3333333333333333,
-          "recall": 0.375,
-          "f1": 0.35294117647058826
+          "tp": 0,
+          "fp": 0,
+          "fn": 13,
+          "support": 13,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -3905,6 +3933,20 @@
           "precision": 0.23529411764705882,
           "recall": 0.25,
           "f1": 0.24242424242424243
+        },
+        {
+          "category": [
+            "Treatment",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 9,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -4339,11 +4381,11 @@
         "graph_closure_relation": {
           "tp": 6,
           "fp": 1,
-          "fn": 5,
-          "support": 11,
+          "fn": 6,
+          "support": 12,
           "precision": 0.8571428571428571,
-          "recall": 0.5454545454545454,
-          "f1": 0.6666666666666665,
+          "recall": 0.5,
+          "f1": 0.631578947368421,
           "false_positives": [
             [
               "ok",
@@ -4378,6 +4420,14 @@
               "investigational_treatment_for",
               "Disease",
               "treatment-resistant depression"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "depressive symptoms",
+              "relieved_by",
+              "Medication",
+              "esketamine nasal spray"
             ],
             [
               "ok",
@@ -4882,12 +4932,12 @@
         },
         "graph_closure_relation": {
           "tp": 7,
-          "fp": 8,
-          "fn": 2,
-          "support": 9,
-          "precision": 0.4666666666666667,
-          "recall": 0.7777777777777778,
-          "f1": 0.5833333333333334,
+          "fp": 9,
+          "fn": 4,
+          "support": 11,
+          "precision": 0.4375,
+          "recall": 0.6363636363636364,
+          "f1": 0.5185185185185185,
           "false_positives": [
             [
               "ok",
@@ -4924,18 +4974,26 @@
             [
               "ok",
               "Medication",
+              "lamotrigine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "depressive symptoms"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lamotrigine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "recurrence of manic symptom"
+            ],
+            [
+              "ok",
+              "Medication",
               "lithium",
               "causes_side_effect",
               "Symptom",
               "adverse effects"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "depressive symptoms",
-              "relieved_by",
-              "Medication",
-              "lamotrigine"
             ],
             [
               "ok",
@@ -4970,6 +5028,22 @@
               "therapeutically_indicated_for",
               "Disease",
               "bipolar disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "depressive episodes",
+              "relieved_by",
+              "Medication",
+              "lamotrigine"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "mania",
+              "relieved_by",
+              "Medication",
+              "lamotrigine"
             ]
           ]
         }
@@ -5246,13 +5320,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 8,
-          "fp": 1,
-          "fn": 2,
+          "tp": 7,
+          "fp": 2,
+          "fn": 3,
           "support": 10,
-          "precision": 0.8888888888888888,
-          "recall": 0.8,
-          "f1": 0.8421052631578948,
+          "precision": 0.7777777777777778,
+          "recall": 0.7,
+          "f1": 0.7368421052631577,
           "false_positives": [
             [
               "ok",
@@ -5261,6 +5335,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "bipolar i depression"
+            ],
+            [
+              "ok",
+              "Medication",
+              "cariprazine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "depressive symptoms"
             ]
           ],
           "false_negatives": [
@@ -5279,6 +5361,14 @@
               "investigational_treatment_for",
               "Disease",
               "bipolar i depression"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "depressive symptoms",
+              "relieved_by",
+              "Medication",
+              "cariprazine"
             ]
           ]
         }
@@ -5308,20 +5398,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "depressive symptoms",
-              "relieved_by",
-              "Medication",
-              "cariprazine"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -5759,13 +5836,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 8,
-          "fp": 6,
-          "fn": 1,
+          "tp": 7,
+          "fp": 7,
+          "fn": 2,
           "support": 9,
-          "precision": 0.5714285714285714,
-          "recall": 0.8888888888888888,
-          "f1": 0.6956521739130435,
+          "precision": 0.5,
+          "recall": 0.7777777777777778,
+          "f1": 0.6086956521739131,
           "false_positives": [
             [
               "ok",
@@ -5814,6 +5891,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "schizophrenia"
+            ],
+            [
+              "ok",
+              "Medication",
+              "xanomeline-trospium chloride",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "psychosis"
             ]
           ],
           "false_negatives": [
@@ -5824,6 +5909,14 @@
               "investigational_treatment_for",
               "Disease",
               "schizophrenia"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "psychosis",
+              "relieved_by",
+              "Medication",
+              "xanomeline-trospium chloride"
             ]
           ]
         }
@@ -5863,20 +5956,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "psychosis",
-              "relieved_by",
-              "Medication",
-              "xanomeline-trospium chloride"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -6764,13 +6844,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 12,
-          "fp": 2,
-          "fn": 8,
+          "tp": 11,
+          "fp": 3,
+          "fn": 9,
           "support": 20,
-          "precision": 0.8571428571428571,
-          "recall": 0.6,
-          "f1": 0.7058823529411764,
+          "precision": 0.7857142857142857,
+          "recall": 0.55,
+          "f1": 0.6470588235294117,
           "false_positives": [
             [
               "ok",
@@ -6787,6 +6867,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "schizophrenia"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "music therapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "negative symptoms"
             ]
           ],
           "false_negatives": [
@@ -6848,6 +6936,14 @@
             ],
             [
               "ok",
+              "Symptom",
+              "negative symptoms",
+              "relieved_by",
+              "Treatment",
+              "music therapy"
+            ],
+            [
+              "ok",
               "Treatment",
               "music therapy",
               "investigational_treatment_for",
@@ -6880,20 +6976,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "negative symptoms",
-              "relieved_by",
-              "Treatment",
-              "music therapy"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -7886,20 +7969,12 @@
         "graph_closure_relation": {
           "tp": 3,
           "fp": 2,
-          "fn": 5,
-          "support": 8,
+          "fn": 9,
+          "support": 12,
           "precision": 0.6,
-          "recall": 0.375,
-          "f1": 0.4615384615384615,
+          "recall": 0.25,
+          "f1": 0.35294117647058826,
           "false_positives": [
-            [
-              "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
-              "Treatment",
-              "cpt-tau"
-            ],
             [
               "ok",
               "Treatment",
@@ -7907,6 +7982,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "posttraumatic stress disorder"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "cpt-tau",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ]
           ],
           "false_negatives": [
@@ -7929,10 +8012,26 @@
             [
               "ok",
               "Symptom",
+              "depression",
+              "relieved_by",
+              "Treatment",
+              "cognitive processing therapy"
+            ],
+            [
+              "ok",
+              "Symptom",
               "disability",
               "is_symptom_of",
               "Disease",
               "posttraumatic stress disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "disability",
+              "relieved_by",
+              "Treatment",
+              "cognitive processing therapy"
             ],
             [
               "ok",
@@ -7945,10 +8044,26 @@
             [
               "ok",
               "Symptom",
+              "ptsd symptoms",
+              "relieved_by",
+              "Treatment",
+              "cognitive processing therapy"
+            ],
+            [
+              "ok",
+              "Symptom",
               "suicidal ideation",
               "is_symptom_of",
               "Disease",
               "posttraumatic stress disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "suicidal ideation",
+              "relieved_by",
+              "Treatment",
+              "cognitive processing therapy"
             ]
           ]
         }
@@ -8969,22 +9084,14 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 3,
-          "fp": 4,
-          "fn": 7,
+          "tp": 2,
+          "fp": 5,
+          "fn": 8,
           "support": 10,
-          "precision": 0.42857142857142855,
-          "recall": 0.3,
-          "f1": 0.3529411764705882,
+          "precision": 0.2857142857142857,
+          "recall": 0.2,
+          "f1": 0.23529411764705882,
           "false_positives": [
-            [
-              "ok",
-              "Symptom",
-              "social anxiety",
-              "relieved_by",
-              "Treatment",
-              "internet-delivered cognitive behavioral therapy"
-            ],
             [
               "ok",
               "Treatment",
@@ -8992,6 +9099,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "social anxiety disorder"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "internet-delivered cognitive behavioral therapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "social anxiety"
             ],
             [
               "ok",
@@ -9008,6 +9123,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "social anxiety disorder"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "therapist-guided internet-delivered cognitive behavioral therapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "social anxiety"
             ]
           ],
           "false_negatives": [
@@ -9042,6 +9165,14 @@
               "is_symptom_of",
               "Disease",
               "social anxiety disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "social anxiety",
+              "relieved_by",
+              "Treatment",
+              "therapist-guided internet-delivered cognitive behavioral therapy"
             ],
             [
               "ok",
@@ -9107,20 +9238,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "social anxiety",
-              "relieved_by",
-              "Treatment",
-              "therapist-guided internet-delivered cognitive behavioral therapy"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -9380,13 +9498,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 3,
-          "fp": 1,
-          "fn": 5,
+          "tp": 2,
+          "fp": 2,
+          "fn": 6,
           "support": 8,
-          "precision": 0.75,
-          "recall": 0.375,
-          "f1": 0.5,
+          "precision": 0.5,
+          "recall": 0.25,
+          "f1": 0.3333333333333333,
           "false_positives": [
             [
               "ok",
@@ -9395,6 +9513,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "generalized anxiety disorder"
+            ],
+            [
+              "ok",
+              "Medication",
+              "escitalopram",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "anxiety symptoms"
             ]
           ],
           "false_negatives": [
@@ -9437,6 +9563,14 @@
               "is_symptom_of",
               "Disease",
               "generalized anxiety disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "anxiety symptoms",
+              "relieved_by",
+              "Medication",
+              "escitalopram"
             ]
           ]
         }
@@ -9490,20 +9624,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "anxiety symptoms",
-              "relieved_by",
-              "Medication",
-              "escitalopram"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -9740,11 +9861,11 @@
         "graph_closure_relation": {
           "tp": 9,
           "fp": 0,
-          "fn": 1,
-          "support": 10,
+          "fn": 2,
+          "support": 11,
           "precision": 1.0,
-          "recall": 0.9,
-          "f1": 0.9473684210526316,
+          "recall": 0.8181818181818182,
+          "f1": 0.9,
           "false_positives": [],
           "false_negatives": [
             [
@@ -9754,6 +9875,14 @@
               "is_symptom_of",
               "Disease",
               "attention-deficit/hyperactivity disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "adhd symptoms",
+              "relieved_by",
+              "Medication",
+              "viloxazine extended-release"
             ]
           ]
         }
@@ -10002,11 +10131,11 @@
         "graph_closure_relation": {
           "tp": 6,
           "fp": 1,
-          "fn": 3,
-          "support": 9,
+          "fn": 5,
+          "support": 11,
           "precision": 0.8571428571428571,
-          "recall": 0.6666666666666666,
-          "f1": 0.75,
+          "recall": 0.5454545454545454,
+          "f1": 0.6666666666666665,
           "false_positives": [
             [
               "ok",
@@ -10041,6 +10170,22 @@
               "therapeutically_indicated_for",
               "Disease",
               "insomnia disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "sleep maintenance difficulties",
+              "relieved_by",
+              "Medication",
+              "lemborexant"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "sleep onset difficulties",
+              "relieved_by",
+              "Medication",
+              "lemborexant"
             ]
           ]
         }
@@ -10544,13 +10689,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 5,
-          "fp": 7,
-          "fn": 7,
+          "tp": 4,
+          "fp": 8,
+          "fn": 8,
           "support": 12,
-          "precision": 0.4166666666666667,
-          "recall": 0.4166666666666667,
-          "f1": 0.4166666666666667,
+          "precision": 0.3333333333333333,
+          "recall": 0.3333333333333333,
+          "f1": 0.3333333333333333,
           "false_positives": [
             [
               "ok",
@@ -10587,14 +10732,6 @@
             [
               "ok",
               "Symptom",
-              "insomnia symptoms during pregnancy",
-              "relieved_by",
-              "Treatment",
-              "digital cognitive behavioral therapy"
-            ],
-            [
-              "ok",
-              "Symptom",
               "insomnia symptoms",
               "is_symptom_of",
               "Disease",
@@ -10602,11 +10739,27 @@
             ],
             [
               "ok",
-              "Symptom",
-              "insomnia symptoms",
-              "relieved_by",
               "Treatment",
-              "digital cognitive behavioral therapy"
+              "digital cognitive behavioral therapy for insomnia",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "insomnia symptoms"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "insomnia symptoms during pregnancy"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "insomnia symptoms"
             ]
           ],
           "false_negatives": [
@@ -10660,6 +10813,14 @@
             ],
             [
               "ok",
+              "Symptom",
+              "insomnia symptoms",
+              "relieved_by",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia"
+            ],
+            [
+              "ok",
               "Treatment",
               "digital cognitive behavioral therapy for insomnia",
               "investigational_treatment_for",
@@ -10696,20 +10857,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "insomnia symptoms",
-              "relieved_by",
-              "Treatment",
-              "digital cognitive behavioral therapy for insomnia"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -11033,11 +11181,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "relapse",
-              "relieved_by",
               "Medication",
-              "baclofen"
+              "baclofen",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "relapse"
             ]
           ],
           "false_negatives": [
@@ -12278,14 +12426,39 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 13,
-          "fp": 0,
-          "fn": 4,
+          "tp": 10,
+          "fp": 3,
+          "fn": 7,
           "support": 17,
-          "precision": 1.0,
-          "recall": 0.7647058823529411,
-          "f1": 0.8666666666666666,
-          "false_positives": [],
+          "precision": 0.7692307692307693,
+          "recall": 0.5882352941176471,
+          "f1": 0.6666666666666667,
+          "false_positives": [
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "hyperactivity"
+            ],
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "irritability"
+            ],
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "stereotypies"
+            ]
+          ],
           "false_negatives": [
             [
               "ok",
@@ -12306,6 +12479,14 @@
             [
               "ok",
               "Symptom",
+              "hyperactivity",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "irritability",
               "is_symptom_of",
               "Disease",
@@ -12314,10 +12495,26 @@
             [
               "ok",
               "Symptom",
+              "irritability",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "stereotypies",
               "is_symptom_of",
               "Disease",
               "autism spectrum disorders"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "stereotypies",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
             ]
           ]
         }
@@ -12407,44 +12604,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "hyperactivity",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          },
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "irritability",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          },
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "stereotypies",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -18738,11 +18898,11 @@
         "graph_closure_relation": {
           "tp": 12,
           "fp": 4,
-          "fn": 38,
-          "support": 50,
+          "fn": 40,
+          "support": 52,
           "precision": 0.75,
-          "recall": 0.24,
-          "f1": 0.36363636363636365,
+          "recall": 0.23076923076923078,
+          "f1": 0.3529411764705882,
           "false_positives": [
             [
               "ok",
@@ -18977,6 +19137,22 @@
               "precedes",
               "Symptom",
               "dysautonomic signs"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "catatonic symptoms",
+              "relieved_by",
+              "Medication",
+              "clonazepam"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "catatonic symptoms",
+              "relieved_by",
+              "Treatment",
+              "electroconvulsive therapy"
             ],
             [
               "ok",
@@ -24765,19 +24941,19 @@
             ],
             [
               "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
               "Medication",
-              "3,4-methylenedioxymethamphetamine"
+              "3,4-methylenedioxymethamphetamine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ],
             [
               "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
               "Treatment",
-              "mdma-assisted psychotherapy"
+              "mdma-assisted psychotherapy",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ]
           ],
           "false_negatives": [
@@ -26442,14 +26618,6 @@
             [
               "ok",
               "Symptom",
-              "depressive symptoms",
-              "relieved_by",
-              "Treatment",
-              "measurement-based care"
-            ],
-            [
-              "ok",
-              "Symptom",
               "severe depression",
               "is_symptom_of",
               "Disease",
@@ -26462,6 +26630,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "major depressive disorder"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "measurement-based care",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "depressive symptoms"
             ]
           ],
           "false_negatives": [
@@ -27944,11 +28120,11 @@
         "graph_closure_relation": {
           "tp": 2,
           "fp": 3,
-          "fn": 6,
-          "support": 8,
+          "fn": 7,
+          "support": 9,
           "precision": 0.4,
-          "recall": 0.25,
-          "f1": 0.3076923076923077,
+          "recall": 0.2222222222222222,
+          "f1": 0.2857142857142857,
           "false_positives": [
             [
               "ok",
@@ -27995,6 +28171,14 @@
             [
               "ok",
               "Medication",
+              "melatonin",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
+            ],
+            [
+              "ok",
+              "Medication",
               "memantine",
               "combined_with",
               "Treatment",
@@ -28002,11 +28186,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive disorders",
-              "relieved_by",
               "Medication",
-              "melatonin"
+              "memantine",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
             ],
             [
               "ok",
@@ -28456,11 +28640,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "subjective daytime sleepiness",
-              "relieved_by",
               "Medication",
-              "transvenous phrenic nerve stimulation (tpns)"
+              "transvenous phrenic nerve stimulation (tpns)",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "subjective daytime sleepiness"
             ]
           ],
           "false_negatives": [

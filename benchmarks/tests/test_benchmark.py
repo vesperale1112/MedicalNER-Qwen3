@@ -448,7 +448,7 @@ class BenchmarkTests(unittest.TestCase):
         )
         self.assertEqual(micro(res_c, "graph_aligned_entity")["tp"], 0)
 
-    def test_l3_rule_20261221_multihop_redundancy_and_reversible_symptom_relief(self):
+    def test_l3_rule_20261221_multihop_redundancy_and_strict_medication_symptom_separation(self):
         text = "Cariprazine improved depressive symptoms on MADRS in bipolar I depression."
         base_entities = [
             {"id": "as", "label": "Assessment Scale", "name": "MADRS"},
@@ -457,7 +457,7 @@ class BenchmarkTests(unittest.TestCase):
             {"id": "med", "label": "Medication", "name": "cariprazine"},
         ]
         # Pred has BOTH 2-hop (MADRS->sym + sym->dis) AND redundant 1-hop (MADRS->dis),
-        # plus Medication -> Symptom indication and investigational -> Disease.
+        # plus Medication -> Symptom indication and Medication -> Disease indication.
         pred = {
             "id": "214128_like", "text": text, "status": "complete",
             "graph": {
@@ -489,9 +489,10 @@ class BenchmarkTests(unittest.TestCase):
             dataset([pred], "prediction", tasks=["graph"]),
             ["graph_closure"],
         )
-        # Redundant 1-hop MADRS->dis is NOT penalized as FP; Med->Sym matches Sym--relieved_by-->Med;
-        # ONLY therapeutically_indicated_for vs investigational_treatment_for on Disease remains 1 FP + 1 FN!
-        self.assertEqual([micro(res_fine, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [3, 1, 1])
+        # Redundant 1-hop MADRS->dis is NOT penalized as FP (2 TP: MADRS->sym, sym->dis);
+        # Med->Sym does NOT align with Sym--relieved_by-->Med, and therapeutically_indicated_for
+        # does NOT align with investigational_treatment_for (2 TP, 2 FP, 2 FN).
+        self.assertEqual([micro(res_fine, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 2, 2])
 
         # Ref B (Youya coarse style): only 1-hop MADRS->dis and therapeutically_indicated_for -> Disease.
         ref_coarse = {
@@ -509,20 +510,31 @@ class BenchmarkTests(unittest.TestCase):
             dataset([pred], "prediction", tasks=["graph"]),
             ["graph_closure"],
         )
-        # MADRS->sym folds into MADRS->dis, and Med->sym folds via symptom_relief_triangles;
-        # only sym->dis remains 1 FP (2 TP, 1 FP, 0 FN).
-        self.assertEqual([micro(res_coarse, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 1, 0])
+        # MADRS->sym folds into MADRS->dis (TP), Med->dis matches (TP);
+        # Med->sym is NOT folded into Med->dis, and sym->dis stays extra (2 TP, 2 FP, 0 FN).
+        self.assertEqual([micro(res_coarse, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 2, 0])
 
-        # Reversibility check: removing typed_edge_rewrites and symptom_relief_triangles disables symptom-relief rules cleanly.
-        strict_rules = OntologyClosureRules(typed_edge_rewrites=(), symptom_relief_triangles=())
-        res_no_relief = evaluate(
+        # Verify relieved_by aligns ONLY when both graphs explicitly assert relieved_by.
+        pred_explicit_relief = deepcopy(pred)
+        pred_explicit_relief["graph"]["relations"][3] = {"source": "sym", "target": "med", "relation": "relieved_by"}
+        res_explicit = evaluate(
             dataset([ref_fine], tasks=["graph"]),
-            dataset([pred], "prediction", tasks=["graph"]),
+            dataset([pred_explicit_relief], "prediction", tasks=["graph"]),
             ["graph_closure"],
-            closure_rules=strict_rules,
         )
-        # Without symptom-relief equivalence, Med->Sym vs Sym--relieved_by-->Med becomes an additional FP + FN (2 TP, 2 FP, 2 FN).
-        self.assertEqual([micro(res_no_relief, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [2, 2, 2])
+        self.assertEqual([micro(res_explicit, "graph_closure_relation")[k] for k in ("tp", "fp", "fn")], [3, 1, 1])
+
+        # Verify symmetry of L3 F1 on cross-granularity pairs.
+        res_coarse_rev = evaluate(
+            dataset([pred], tasks=["graph"]),
+            dataset([ref_coarse], "prediction", tasks=["graph"]),
+            ["graph_closure"],
+        )
+        self.assertAlmostEqual(
+            micro(res_coarse, "graph_closure_relation")["f1"],
+            micro(res_coarse_rev, "graph_closure_relation")["f1"],
+            places=12,
+        )
 
 
 if __name__ == "__main__":

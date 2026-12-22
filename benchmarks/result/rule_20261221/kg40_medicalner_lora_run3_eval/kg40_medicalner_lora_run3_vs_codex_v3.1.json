@@ -48,7 +48,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -1854,14 +1854,14 @@
       "micro": {
         "tp": 20,
         "fp": 203,
-        "fn": 187,
-        "support": 207,
+        "fn": 190,
+        "support": 210,
         "precision": 0.08968609865470852,
-        "recall": 0.0966183574879227,
-        "f1": 0.09302325581395349
+        "recall": 0.09523809523809523,
+        "f1": 0.09237875288683602
       },
-      "macro_f1": 0.04891609570260836,
-      "macro_categories": 44,
+      "macro_f1": 0.04678930893292974,
+      "macro_categories": 46,
       "per_category": [
         {
           "category": [
@@ -2272,6 +2272,20 @@
         {
           "category": [
             "Medication",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Medication",
             "requires_monitoring_of",
             "Examination"
           ],
@@ -2361,8 +2375,8 @@
           ],
           "tp": 0,
           "fp": 0,
-          "fn": 3,
-          "support": 3,
+          "fn": 4,
+          "support": 4,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -2419,6 +2433,20 @@
           "fp": 0,
           "fn": 12,
           "support": 12,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Treatment",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "support": 1,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -7788,8 +7816,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 1,
-          "fn": 6,
-          "support": 6,
+          "fn": 7,
+          "support": 7,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -7851,6 +7879,14 @@
               "is_symptom_of",
               "Disease",
               "attention-deficit/hyperactivity disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "adhd symptoms",
+              "relieved_by",
+              "Medication",
+              "viloxazine extended-release"
             ]
           ]
         }
@@ -8647,8 +8683,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 1,
-          "fn": 5,
-          "support": 5,
+          "fn": 6,
+          "support": 6,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -8702,6 +8738,14 @@
               "relieved_by",
               "Treatment",
               "digital cognitive behavioral therapy for insomnia"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia",
+              "investigational_treatment_for",
+              "Symptom",
+              "insomnia symptoms"
             ]
           ]
         }
@@ -10710,11 +10754,11 @@
         "graph_closure_relation": {
           "tp": 1,
           "fp": 4,
-          "fn": 2,
-          "support": 3,
+          "fn": 3,
+          "support": 4,
           "precision": 0.2,
-          "recall": 0.3333333333333333,
-          "f1": 0.25,
+          "recall": 0.25,
+          "f1": 0.22222222222222224,
           "false_positives": [
             [
               "ok",
@@ -10757,6 +10801,14 @@
               "is_symptom_of",
               "Disease",
               "binge eating disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "objective binge eating episodes",
+              "relieved_by",
+              "Treatment",
+              "cognitive behavioral therapy"
             ],
             [
               "ok",
@@ -18741,11 +18793,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive disorders",
-              "relieved_by",
               "Medication",
-              "memantine"
+              "memantine",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
             ],
             [
               "ok",

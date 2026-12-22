@@ -47,7 +47,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -1467,15 +1467,15 @@
     },
     "graph_closure_relation": {
       "micro": {
-        "tp": 18,
-        "fp": 110,
-        "fn": 272,
+        "tp": 14,
+        "fp": 114,
+        "fn": 276,
         "support": 290,
-        "precision": 0.140625,
-        "recall": 0.06206896551724138,
-        "f1": 0.08612440191387559
+        "precision": 0.109375,
+        "recall": 0.04827586206896552,
+        "f1": 0.06698564593301436
       },
-      "macro_f1": 0.11406649616368286,
+      "macro_f1": 0.09002557544757032,
       "macro_categories": 23,
       "per_category": [
         {
@@ -1718,6 +1718,20 @@
         },
         {
           "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 7,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
             "Patient",
             "has_risk",
             "Risk"
@@ -1806,13 +1820,13 @@
             "relieved_by",
             "Medication"
           ],
-          "tp": 3,
-          "fp": 4,
-          "fn": 7,
+          "tp": 0,
+          "fp": 0,
+          "fn": 10,
           "support": 10,
-          "precision": 0.42857142857142855,
-          "recall": 0.3,
-          "f1": 0.3529411764705882
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -1820,13 +1834,13 @@
             "relieved_by",
             "Treatment"
           ],
-          "tp": 1,
-          "fp": 1,
-          "fn": 7,
+          "tp": 0,
+          "fp": 0,
+          "fn": 8,
           "support": 8,
-          "precision": 0.5,
-          "recall": 0.125,
-          "f1": 0.2
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -1835,7 +1849,7 @@
             "Treatment Plan"
           ],
           "tp": 0,
-          "fp": 2,
+          "fp": 0,
           "fn": 5,
           "support": 5,
           "precision": 0.0,
@@ -1878,6 +1892,20 @@
           ],
           "tp": 0,
           "fp": 11,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Treatment",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 2,
           "fn": 0,
           "support": 0,
           "precision": 0.0,
@@ -1945,6 +1973,20 @@
             "Treatment Plan",
             "therapeutically_indicated_for",
             "Disease"
+          ],
+          "tp": 0,
+          "fp": 2,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Treatment Plan",
+            "therapeutically_indicated_for",
+            "Symptom"
           ],
           "tp": 0,
           "fp": 2,
@@ -3059,6 +3101,14 @@
             [
               "ok",
               "Medication",
+              "lamotrigine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "recurrence of mania episode"
+            ],
+            [
+              "ok",
+              "Medication",
               "lithium",
               "causes_side_effect",
               "Symptom",
@@ -3079,14 +3129,6 @@
               "is_symptom_of",
               "Disease",
               "bipolar disorder"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "recurrence of mania episode",
-              "relieved_by",
-              "Medication",
-              "lamotrigine"
             ],
             [
               "ok",
@@ -4439,19 +4481,19 @@
             ],
             [
               "ok",
+              "Medication",
+              "xanomeline-trospium chloride (karxt)",
+              "therapeutically_indicated_for",
               "Symptom",
-              "acute psychosis",
-              "is_symptom_of",
-              "Disease",
-              "schizophrenia"
+              "acute psychosis"
             ],
             [
               "ok",
               "Symptom",
               "acute psychosis",
-              "relieved_by",
-              "Medication",
-              "xanomeline-trospium chloride (karxt)"
+              "is_symptom_of",
+              "Disease",
+              "schizophrenia"
             ],
             [
               "ok",
@@ -6799,14 +6841,6 @@
             ],
             [
               "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
-              "Treatment Plan",
-              "brexpiprazole + sertraline"
-            ],
-            [
-              "ok",
               "Treatment Plan",
               "brexpiprazole + sertraline",
               "causes_side_effect",
@@ -6860,6 +6894,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "posttraumatic stress disorder (ptsd)"
+            ],
+            [
+              "ok",
+              "Treatment Plan",
+              "brexpiprazole + sertraline",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ]
           ],
           "false_negatives": [
@@ -7466,14 +7508,6 @@
             ],
             [
               "ok",
-              "Symptom",
-              "ptsd symptoms",
-              "relieved_by",
-              "Treatment Plan",
-              "cpt-tau"
-            ],
-            [
-              "ok",
               "Treatment Plan",
               "cpt-tau",
               "consists_of_treatment",
@@ -7487,6 +7521,14 @@
               "therapeutically_indicated_for",
               "Disease",
               "posttraumatic stress disorder"
+            ],
+            [
+              "ok",
+              "Treatment Plan",
+              "cpt-tau",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "ptsd symptoms"
             ],
             [
               "ok",
@@ -11357,13 +11399,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 1,
-          "fp": 13,
-          "fn": 16,
+          "tp": 0,
+          "fp": 14,
+          "fn": 17,
           "support": 17,
-          "precision": 0.07142857142857142,
-          "recall": 0.058823529411764705,
-          "f1": 0.06451612903225808,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
           "false_positives": [
             [
               "ok",
@@ -11439,14 +11481,6 @@
             ],
             [
               "ok",
-              "Symptom",
-              "insomnia symptoms during pregnancy",
-              "relieved_by",
-              "Treatment",
-              "digital cognitive behavioral therapy for insomnia"
-            ],
-            [
-              "ok",
               "Treatment",
               "digital cognitive behavioral therapy for insomnia",
               "combined_with",
@@ -11460,6 +11494,22 @@
               "therapeutically_indicated_for",
               "Disease",
               "insomnia"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "insomnia symptoms during pregnancy"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "insomnia symptoms"
             ],
             [
               "ok",
@@ -11569,6 +11619,14 @@
             ],
             [
               "ok",
+              "Symptom",
+              "insomnia symptoms",
+              "relieved_by",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia"
+            ],
+            [
+              "ok",
               "Treatment Plan",
               "digital cbt-i",
               "applicable_to",
@@ -11629,20 +11687,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "insomnia symptoms",
-              "relieved_by",
-              "Treatment",
-              "digital cognitive behavioral therapy for insomnia"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {
@@ -11978,19 +12023,19 @@
             ],
             [
               "ok",
-              "Symptom",
-              "craving",
-              "relieved_by",
               "Medication",
-              "baclofen"
+              "baclofen",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "craving"
             ],
             [
               "ok",
-              "Symptom",
-              "relapse",
-              "relieved_by",
               "Medication",
-              "baclofen"
+              "baclofen",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "relapse"
             ]
           ],
           "false_negatives": [
@@ -14410,13 +14455,13 @@
           ]
         },
         "graph_closure_relation": {
-          "tp": 5,
-          "fp": 1,
-          "fn": 22,
+          "tp": 2,
+          "fp": 4,
+          "fn": 25,
           "support": 27,
-          "precision": 0.8333333333333334,
-          "recall": 0.18518518518518517,
-          "f1": 0.303030303030303,
+          "precision": 0.3333333333333333,
+          "recall": 0.07407407407407407,
+          "f1": 0.12121212121212122,
           "false_positives": [
             [
               "ok",
@@ -14425,6 +14470,30 @@
               "evaluates",
               "Symptom",
               "irritability"
+            ],
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "hyperactivity"
+            ],
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "irritability"
+            ],
+            [
+              "ok",
+              "Medication",
+              "aripiprazole",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "stereotypies"
             ]
           ],
           "false_negatives": [
@@ -14543,6 +14612,14 @@
             [
               "ok",
               "Symptom",
+              "hyperactivity",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "irritability",
               "is_associated_symptom_of",
               "Disease",
@@ -14551,10 +14628,26 @@
             [
               "ok",
               "Symptom",
+              "irritability",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
+            ],
+            [
+              "ok",
+              "Symptom",
               "stereotypies",
               "is_associated_symptom_of",
               "Disease",
               "autism spectrum disorders (asd)"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "stereotypies",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
             ],
             [
               "ok",
@@ -14674,44 +14767,7 @@
             "match_kind": "alias"
           }
         ],
-        "closure_rule_matches": [
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "hyperactivity",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          },
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "irritability",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          },
-          {
-            "key": [
-              "ok",
-              "Symptom",
-              "stereotypies",
-              "relieved_by",
-              "Medication",
-              "aripiprazole"
-            ],
-            "ref_origin": "original",
-            "pred_origin": "typed_rewrite"
-          }
-        ]
+        "closure_rule_matches": []
       }
     },
     {

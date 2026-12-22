@@ -55,7 +55,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -1533,14 +1533,14 @@
       "micro": {
         "tp": 18,
         "fp": 150,
-        "fn": 282,
-        "support": 300,
+        "fn": 283,
+        "support": 301,
         "precision": 0.10714285714285714,
-        "recall": 0.06,
-        "f1": 0.07692307692307691
+        "recall": 0.059800664451827246,
+        "f1": 0.0767590618336887
       },
-      "macro_f1": 0.03060453182157036,
-      "macro_categories": 30,
+      "macro_f1": 0.029617288859584222,
+      "macro_categories": 31,
       "per_category": [
         {
           "category": [
@@ -1867,6 +1867,20 @@
         {
           "category": [
             "Medication",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Medication",
             "therapeutically_indicated_for",
             "Disease"
           ],
@@ -1877,6 +1891,20 @@
           "precision": 0.14285714285714285,
           "recall": 0.045454545454545456,
           "f1": 0.06896551724137931
+        },
+        {
+          "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 7,
+          "fn": 1,
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -1913,9 +1941,9 @@
             "Medication"
           ],
           "tp": 0,
-          "fp": 8,
-          "fn": 1,
-          "support": 1,
+          "fp": 1,
+          "fn": 0,
+          "support": 0,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -2916,11 +2944,11 @@
         "graph_closure_relation": {
           "tp": 1,
           "fp": 5,
-          "fn": 8,
-          "support": 9,
+          "fn": 9,
+          "support": 10,
           "precision": 0.16666666666666666,
-          "recall": 0.1111111111111111,
-          "f1": 0.13333333333333333,
+          "recall": 0.1,
+          "f1": 0.125,
           "false_positives": [
             [
               "ok",
@@ -2987,6 +3015,14 @@
               "associated_with_risk",
               "Risk",
               "suicide"
+            ],
+            [
+              "ok",
+              "Medication",
+              "lamotrigine",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "depressive episodes"
             ],
             [
               "ok",
@@ -7131,18 +7167,18 @@
             [
               "ok",
               "Medication",
+              "escitalopram pharmacokinetics",
+              "investigational_treatment_for",
+              "Symptom",
+              "anxiety symptoms"
+            ],
+            [
+              "ok",
+              "Medication",
               "selective serotonin reuptake inhibitors (ssris)",
               "therapeutically_indicated_for",
               "Disease",
               "generalized anxiety disorder (gad)"
-            ],
-            [
-              "ok",
-              "Symptom",
-              "anxiety symptoms",
-              "relieved_by",
-              "Medication",
-              "escitalopram pharmacokinetics"
             ]
           ]
         }
@@ -7591,11 +7627,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "hyperactivity",
-              "relieved_by",
               "Medication",
-              "spn-812 (viloxazine extended-release)"
+              "spn-812 (viloxazine extended-release)",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "hyperactivity"
             ]
           ],
           "false_negatives": [
@@ -9907,51 +9943,51 @@
             ],
             [
               "ok",
-              "Symptom",
-              "activities of daily living",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "activities of daily living"
             ],
             [
               "ok",
-              "Symptom",
-              "clinician-rated global clinical state",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "clinician-rated global clinical state"
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive function",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "cognitive function"
             ],
             [
               "ok",
-              "Symptom",
-              "mini-mental state examination",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "mini-mental state examination"
             ],
             [
               "ok",
-              "Symptom",
-              "quality of life",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "quality of life"
             ],
             [
               "ok",
-              "Symptom",
-              "severe impairment battery",
-              "relieved_by",
               "Medication",
-              "donepezil"
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "severe impairment battery"
             ]
           ],
           "false_negatives": [

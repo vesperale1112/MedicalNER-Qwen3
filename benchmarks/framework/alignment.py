@@ -189,30 +189,11 @@ class OntologyClosureRules:
         ("recommended_by", "based_on"),
     )
 
-    # 3. Endpoint-typed edge rewrites (REVERSIBLE: delete tuples below to disable).
+    # 3. Endpoint-typed edge rewrites (empty by default).
     # Format: (allowed_source_types, relation, allowed_target_types, canonical_relation, reverse_endpoints)
-    # Maps Intervention --[therapeutically_indicated_for | investigational_treatment_for]--> Symptom
-    # onto Symptom --[relieved_by]--> Intervention.
-    # Disease targets are NOT included, keeping investigational_treatment_for -> Disease and
-    # therapeutically_indicated_for -> Disease strictly distinct.
-    typed_edge_rewrites: tuple[tuple[frozenset[str], str, frozenset[str], str, bool], ...] = (
-        # --- BEGIN REVERSIBLE SYMPTOM-RELIEF EQUIVALENCE (delete these 2 tuples to disable) ---
-        (
-            frozenset({"Medication", "Treatment", "Treatment Plan"}),
-            "therapeutically_indicated_for",
-            frozenset({"Symptom"}),
-            "relieved_by",
-            True,
-        ),
-        (
-            frozenset({"Medication", "Treatment", "Treatment Plan"}),
-            "investigational_treatment_for",
-            frozenset({"Symptom"}),
-            "relieved_by",
-            True,
-        ),
-        # --- END REVERSIBLE SYMPTOM-RELIEF EQUIVALENCE ---
-    )
+    # Clinically, medication-to-disease indications and medication-to-symptom / relieved_by
+    # edges are NOT equivalent and must NOT be rewritten onto each other.
+    typed_edge_rewrites: tuple[tuple[frozenset[str], str, frozenset[str], str, bool], ...] = ()
 
     # 4. Transitive relations: (A, r, B) & (B, r, C) -> (A, r, C)
     transitive_relations: frozenset[str] = frozenset({
@@ -239,19 +220,11 @@ class OntologyClosureRules:
         ("evaluates", "subtype_of", "evaluates"),
     )
 
-    # 7. Symptom-relief triangle redundancy rules (REVERSIBLE: delete tuple below to disable).
+    # 7. Symptom-relief triangle redundancy rules (empty by default).
     # Format: (symptom_relief_rel, symptom_to_disease_rel, intervention_to_disease_rels)
-    # When both sides agree on an intervention-to-disease edge (M, r_ind, D) and S is_symptom_of D,
-    # an extra (S, relieved_by, M) edge on only one side is folded as a redundant symptom-level facet.
-    symptom_relief_triangles: tuple[tuple[str, str, frozenset[str]], ...] = (
-        # --- BEGIN REVERSIBLE SYMPTOM-RELIEF TRIANGLE RULE (delete this tuple to disable) ---
-        (
-            "relieved_by",
-            "is_symptom_of",
-            frozenset({"therapeutically_indicated_for", "investigational_treatment_for"}),
-        ),
-        # --- END REVERSIBLE SYMPTOM-RELIEF TRIANGLE RULE ---
-    )
+    # Clinically disabled: medication-disease and medication-symptom / relieved_by must
+    # only align when both reference and prediction explicitly assert the same relation.
+    symptom_relief_triangles: tuple[tuple[str, str, frozenset[str]], ...] = ()
 
 
 DEFAULT_CLOSURE_RULES = OntologyClosureRules()

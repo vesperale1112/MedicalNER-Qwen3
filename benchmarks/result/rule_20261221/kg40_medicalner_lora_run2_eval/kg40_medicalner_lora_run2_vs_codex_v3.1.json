@@ -48,7 +48,7 @@
   "definitions": {
     "graph": "Entity: exact normalized label/name. Relation: directed endpoint label/name and relation. Name normalization is NFKC, casefold and whitespace only; no synonym inference.",
     "graph_aligned": "L2 entity alignment: same entity type plus document-anchored abbreviation extraction (Schwartz-Hearst + verified biomedical codes across ()/[], including phrase-internal expansion), conservative singular/dash/slash/article normalization, type-scoped metric/wrapper suffix stripping, non-contrasting pharmaceutical active-moiety/salt/dosage-form and combination alignment, explicit/external aliases, and 1-to-1 Hungarian matching; relations scored on aligned endpoints.",
-    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), unconditional & typed inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on, symptom-targeted indication->relieved_by), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/triangle redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct on diseases and prohibits cross-type or unsafe compound-component propagation.",
+    "graph_closure": "L3 ontology closure on top of L2-aligned entities: symmetric relation canonicalization (co_occurs_with, combined_with, differentiates_from, interacts_with), exact inverse normalization (follows->precedes, contraindicated_for->contraindicated_in, recommended_by->based_on), safe property chains (has_subsymptom, evaluates+is_symptom_of, measures+associated_with, upward subtype_of symptom/scale inheritance), and symmetric cross-granularity bridge/shortcut redundancy folding. Keeps investigational vs therapeutically_indicated strictly distinct, keeps medication-disease and medication-symptom/relieved_by strictly separate, and prohibits cross-type or unsafe compound-component propagation.",
     "ner": "Exact section, start/end character offsets, source text and entity label.",
     "nel": "NER match plus the same supplied concept ID.",
     "m_re": "Directed source mention text/type, relation label, target mention text/type; offsets do not enter the relation key.",
@@ -1909,15 +1909,15 @@
     "graph_closure_relation": {
       "micro": {
         "tp": 19,
-        "fp": 313,
-        "fn": 188,
-        "support": 207,
-        "precision": 0.0572289156626506,
-        "recall": 0.09178743961352658,
-        "f1": 0.07050092764378478
+        "fp": 316,
+        "fn": 191,
+        "support": 210,
+        "precision": 0.056716417910447764,
+        "recall": 0.09047619047619047,
+        "f1": 0.06972477064220184
       },
-      "macro_f1": 0.032717248316421865,
-      "macro_categories": 44,
+      "macro_f1": 0.03129475925918613,
+      "macro_categories": 46,
       "per_category": [
         {
           "category": [
@@ -2328,6 +2328,20 @@
         {
           "category": [
             "Medication",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Medication",
             "requires_monitoring_of",
             "Examination"
           ],
@@ -2352,6 +2366,20 @@
           "precision": 0.058823529411764705,
           "recall": 0.25,
           "f1": 0.09523809523809523
+        },
+        {
+          "category": [
+            "Medication",
+            "therapeutically_indicated_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 3,
+          "fn": 0,
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
         },
         {
           "category": [
@@ -2417,8 +2445,8 @@
           ],
           "tp": 0,
           "fp": 0,
-          "fn": 4,
-          "support": 4,
+          "fn": 5,
+          "support": 5,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -2489,6 +2517,20 @@
           "fp": 0,
           "fn": 12,
           "support": 12,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        {
+          "category": [
+            "Treatment",
+            "investigational_treatment_for",
+            "Symptom"
+          ],
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "support": 1,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0
@@ -7394,8 +7436,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 2,
-          "fn": 6,
-          "support": 6,
+          "fn": 7,
+          "support": 7,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -7465,6 +7507,14 @@
               "is_symptom_of",
               "Disease",
               "attention-deficit/hyperactivity disorder"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "adhd symptoms",
+              "relieved_by",
+              "Medication",
+              "viloxazine extended-release"
             ]
           ]
         }
@@ -8350,8 +8400,8 @@
         "graph_closure_relation": {
           "tp": 0,
           "fp": 4,
-          "fn": 5,
-          "support": 5,
+          "fn": 6,
+          "support": 6,
           "precision": 0.0,
           "recall": 0.0,
           "f1": 0.0,
@@ -8429,6 +8479,14 @@
               "relieved_by",
               "Treatment",
               "digital cognitive behavioral therapy for insomnia"
+            ],
+            [
+              "ok",
+              "Treatment",
+              "digital cognitive behavioral therapy for insomnia",
+              "investigational_treatment_for",
+              "Symptom",
+              "insomnia symptoms"
             ]
           ]
         }
@@ -9786,7 +9844,7 @@
         },
         "graph_closure_relation": {
           "tp": 0,
-          "fp": 10,
+          "fp": 13,
           "fn": 4,
           "support": 4,
           "precision": 0.0,
@@ -9800,6 +9858,30 @@
               "therapeutically_indicated_for",
               "Disease",
               "dementia due to alzheimer's disease"
+            ],
+            [
+              "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "activities of daily living"
+            ],
+            [
+              "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "clinician-rated global clinical state"
+            ],
+            [
+              "ok",
+              "Medication",
+              "donepezil",
+              "therapeutically_indicated_for",
+              "Symptom",
+              "cognitive function"
             ],
             [
               "ok",
@@ -10319,11 +10401,11 @@
         "graph_closure_relation": {
           "tp": 3,
           "fp": 8,
-          "fn": 5,
-          "support": 8,
+          "fn": 6,
+          "support": 9,
           "precision": 0.2727272727272727,
-          "recall": 0.375,
-          "f1": 0.3157894736842105,
+          "recall": 0.3333333333333333,
+          "f1": 0.3,
           "false_positives": [
             [
               "ok",
@@ -10422,6 +10504,14 @@
               "is_symptom_of",
               "Disease",
               "autism spectrum disorders"
+            ],
+            [
+              "ok",
+              "Symptom",
+              "irritability",
+              "relieved_by",
+              "Medication",
+              "aripiprazole"
             ],
             [
               "ok",
@@ -21010,11 +21100,11 @@
             ],
             [
               "ok",
-              "Symptom",
-              "cognitive disorders",
-              "relieved_by",
               "Medication",
-              "memantine"
+              "memantine",
+              "investigational_treatment_for",
+              "Symptom",
+              "cognitive disorders"
             ],
             [
               "ok",
