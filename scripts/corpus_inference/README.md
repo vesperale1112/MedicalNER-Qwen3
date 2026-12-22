@@ -73,8 +73,20 @@ bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 1
 bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100
 ```
 
-### 3. 第三步：满额 8 卡并行跑全量（4×1 卡 Qwen3-8B + 1×4 卡 Qwen4-35B-A3B）
+### 3. 第三步：满额 8 卡并行跑全量
 
+**方式 A（推荐）：单作业占满 8 卡队列，容器内 8 路数据并行跑 `Qwen3-8B`（vLLM 动态 LoRA + ACLGraph，不启用 Eager）**
+```bash
+# 先 dry-run 核对：1 个 8 卡作业（-g 8 -c 160 -m 960G），内部起 8 个独立 1 卡 worker（shard 0..7/8）
+bash scripts/corpus_inference/submit_corpus_npu.sh \
+    --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8 --dry-run
+
+# 正式提交（全部 8 路完成后自动执行 merge_corpus_outputs.py 生成 merged_predictions.jsonl）
+bash scripts/corpus_inference/submit_corpus_npu.sh \
+    --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8
+```
+
+**方式 B：4×1 卡 `Qwen3-8B` + 1×4 卡 `Qwen4-35B-A3B` 混合并行**
 ```bash
 # Qwen3-8B：提交 4 个独立 1 卡 vLLM 作业（总计 4 卡，各跑 1/4 分片，v4.1 镜像，各自隔离容器本地 VLLM_CACHE_ROOT）
 bash scripts/corpus_inference/submit_corpus_npu.sh \

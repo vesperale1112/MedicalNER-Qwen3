@@ -11,13 +11,13 @@
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100 --dry-run
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 100 --dry-run
 #
-#   # 3. 正式提交：4 个独立 1 卡 Qwen3-8B 作业（各跑 1/4 分片）+ 1 个 4 卡 Qwen4 作业 = 满额 8 卡并行
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --num-shards 4 --submit-all-shards
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b
+#   # 3. 正式提交（推荐）：单作业占满 8 卡队列，容器内 8 路数据并行跑 Qwen3-8B（vLLM + ACLGraph，v4.1 镜像）
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8 --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8
 #
-#   # 4. Qwen3-8B 走 vLLM-Ascend 动态 LoRA + ACLGraph（自动使用 v4.1 镜像）
+#   # 4. 或拆成 4 个独立 1 卡 Qwen3-8B 作业 + 1 个 4 卡 Qwen4 作业 = 满额 8 卡并行
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --num-shards 4 --submit-all-shards --dry-run
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --dry-run
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,8 +38,11 @@ STAGE1_INPUT="${STAGE1_INPUT:-}"
 INPUT_JSON="${INPUT_JSON:-data/treatment_related_articles/filtering/rescreen_keep_review_dedup.json}"
 OUTPUT_DIR="${OUTPUT_DIR:-}"
 NUM_SHARDS="${NUM_SHARDS:-1}"
+NUM_SHARDS_EXPLICIT=0
 SHARD_ID="${SHARD_ID:-0}"
 SUBMIT_ALL_SHARDS=0
+DP_WORKERS="${DP_WORKERS:-1}"
+DP_STAGGER_SECONDS="${DP_STAGGER_SECONDS:-5}"
 LIMIT="${LIMIT:-}"
 
 NPU_COUNT="${NPU_COUNT:-}"
@@ -84,9 +87,11 @@ while [[ $# -gt 0 ]]; do
         --stage1-input) STAGE1_INPUT="${2:?missing value for $1}"; shift 2 ;;
         --input) INPUT_JSON="${2:?missing value for $1}"; shift 2 ;;
         --output-dir) OUTPUT_DIR="${2:?missing value for $1}"; shift 2 ;;
-        --num-shards) NUM_SHARDS="${2:?missing value for $1}"; shift 2 ;;
+        --num-shards) NUM_SHARDS="${2:?missing value for $1}"; NUM_SHARDS_EXPLICIT=1; shift 2 ;;
         --shard-id) SHARD_ID="${2:?missing value for $1}"; shift 2 ;;
         --submit-all-shards) SUBMIT_ALL_SHARDS=1; shift ;;
+        --dp-workers) DP_WORKERS="${2:?missing value for $1}"; shift 2 ;;
+        --dp-stagger) DP_STAGGER_SECONDS="${2:?missing value for $1}"; shift 2 ;;
         --limit) LIMIT="${2:?missing value for $1}"; shift 2 ;;
         --npu-count) NPU_COUNT="${2:?missing value for $1}"; shift 2 ;;
         --image-tag) IMAGE_TAG="${2:?missing value for $1}"; shift 2 ;;
@@ -156,7 +161,41 @@ else
 fi
 
 IMAGE_TAG="${IMAGE_TAG:-${DEFAULT_IMAGE_TAG}}"
-NPU_COUNT="${NPU_COUNT:-${DEFAULT_NPU_COUNT}}"
+
+if ! [[ "${DP_WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: --dp-workers must be a positive integer, got '${DP_WORKERS}'" >&2
+    exit 1
+fi
+if [[ "${TASK_ACTION}" == "probe_vllm" && "${DP_WORKERS}" -gt 1 ]]; then
+    echo "ERROR: --dp-workers cannot be > 1 when using --probe-vllm" >&2
+    exit 1
+fi
+
+TP_PER_WORKER="${VLLM_TP:-${DEFAULT_NPU_COUNT}}"
+if [[ "${DP_WORKERS}" -gt 1 ]]; then
+    if [[ "${SUBMIT_ALL_SHARDS}" -eq 1 ]]; then
+        echo "ERROR: --dp-workers ${DP_WORKERS} already launches all workers in one multi-NPU job; omit --submit-all-shards" >&2
+        exit 1
+    fi
+    if [[ "${NUM_SHARDS_EXPLICIT}" -eq 0 && "${NUM_SHARDS}" -eq 1 ]]; then
+        NUM_SHARDS="${DP_WORKERS}"
+    fi
+    if (( SHARD_ID + DP_WORKERS > NUM_SHARDS )); then
+        echo "ERROR: SHARD_ID (${SHARD_ID}) + DP_WORKERS (${DP_WORKERS}) exceeds NUM_SHARDS (${NUM_SHARDS})" >&2
+        exit 1
+    fi
+    NEEDED_NPUS=$((DP_WORKERS * TP_PER_WORKER))
+    NPU_COUNT="${NPU_COUNT:-${NEEDED_NPUS}}"
+    if (( NPU_COUNT < NEEDED_NPUS )); then
+        echo "ERROR: NPU_COUNT (${NPU_COUNT}) < DP_WORKERS (${DP_WORKERS}) * TP_PER_WORKER (${TP_PER_WORKER})" >&2
+        exit 1
+    fi
+    if [[ "${BACKEND}" == "vllm" && -z "${VLLM_TP}" ]]; then
+        VLLM_TP="${TP_PER_WORKER}"
+    fi
+else
+    NPU_COUNT="${NPU_COUNT:-${DEFAULT_NPU_COUNT}}"
+fi
 
 if [[ -z "${IMAGE_FULL}" ]]; then
     IMAGE_FULL="hub.szaic.com/sjtu/sjtu_${TEAM}-${IMAGE_NAME}:${IMAGE_TAG}"
@@ -188,6 +227,11 @@ submit_one() {
     local tag_label
     if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
         tag_label="probe_vllm_${PROFILE_SLUG}"
+    elif [[ "${DP_WORKERS}" -gt 1 ]]; then
+        tag_label="corpus_${PROFILE_SLUG}_${BACKEND}_dp${DP_WORKERS}_s${sid}of${NUM_SHARDS}"
+        if [[ -n "${LIMIT}" ]]; then
+            tag_label="${tag_label}_lim${LIMIT}"
+        fi
     else
         tag_label="corpus_${PROFILE_SLUG}_${BACKEND}_s${sid}of${NUM_SHARDS}"
         if [[ -n "${LIMIT}" ]]; then
@@ -199,7 +243,7 @@ submit_one() {
     local log_pattern="${LOG_DIR}/${tag_label}_${STAMP}.JOB.log"
     local log_actual="${LOG_DIR}/${tag_label}_${STAMP}.1.log"
 
-    local inner_env="TASK_ACTION='${TASK_ACTION}' PROFILE='${PROFILE}' BACKEND='${BACKEND}' MODE='${MODE}' STAGE_MODE='${STAGE_MODE}' INPUT_JSON='${INPUT_JSON}' OUTPUT_DIR='${OUTPUT_DIR}' NUM_SHARDS='${NUM_SHARDS}' SHARD_ID='${sid}' SCHEMA='${SCHEMA}' PROMPT_STYLE='${PROMPT_STYLE}' SHORT_CHARS='${SHORT_CHARS}' WINDOW_OVERLAP='${WINDOW_OVERLAP}' ATTN_IMPL='${ATTN_IMPL}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DROP_INVALID_RECORDS='${DROP_INVALID_RECORDS}' STRICT_STAGE2_STATUS='${STRICT_STAGE2_STATUS}' RESUME='${RESUME}' SKIP_FAILED='${SKIP_FAILED}' VLLM_LORA_MODE='${VLLM_LORA_MODE}' VLLM_GPU_MEM_UTIL='${VLLM_GPU_MEM_UTIL}' VLLM_ENFORCE_EAGER='${VLLM_ENFORCE_EAGER}' PROBE_PROMPTS='${PROBE_PROMPTS}'"
+    local inner_env="TASK_ACTION='${TASK_ACTION}' PROFILE='${PROFILE}' BACKEND='${BACKEND}' MODE='${MODE}' STAGE_MODE='${STAGE_MODE}' INPUT_JSON='${INPUT_JSON}' OUTPUT_DIR='${OUTPUT_DIR}' NUM_SHARDS='${NUM_SHARDS}' SHARD_ID='${sid}' DP_WORKERS='${DP_WORKERS}' DP_STAGGER_SECONDS='${DP_STAGGER_SECONDS}' SCHEMA='${SCHEMA}' PROMPT_STYLE='${PROMPT_STYLE}' SHORT_CHARS='${SHORT_CHARS}' WINDOW_OVERLAP='${WINDOW_OVERLAP}' ATTN_IMPL='${ATTN_IMPL}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DROP_INVALID_RECORDS='${DROP_INVALID_RECORDS}' STRICT_STAGE2_STATUS='${STRICT_STAGE2_STATUS}' RESUME='${RESUME}' SKIP_FAILED='${SKIP_FAILED}' VLLM_LORA_MODE='${VLLM_LORA_MODE}' VLLM_GPU_MEM_UTIL='${VLLM_GPU_MEM_UTIL}' VLLM_ENFORCE_EAGER='${VLLM_ENFORCE_EAGER}' PROBE_PROMPTS='${PROBE_PROMPTS}'"
 
     [[ -n "${BASE_MODEL}" ]] && inner_env="${inner_env} BASE_MODEL='${BASE_MODEL}'"
     [[ -n "${ENTITY_ADAPTER}" ]] && inner_env="${inner_env} ENTITY_ADAPTER='${ENTITY_ADAPTER}'"
@@ -233,7 +277,12 @@ submit_one() {
     echo "RESOURCES   : NPU=${NPU_COUNT}, CPU=${CPU_COUNT}, MEM=${MEM_LIMIT} (SJTU 1:20:120)"
     echo "PROFILE     : ${PROFILE} (backend=${BACKEND}, action=${TASK_ACTION}, stage=${STAGE_MODE})"
     echo "SCHEMA      : ${SCHEMA} / prompt_style=${PROMPT_STYLE} (window=${SHORT_CHARS}/${WINDOW_OVERLAP})"
-    echo "SHARD       : ${sid}/${NUM_SHARDS} (limit=${LIMIT:-<all>})"
+    if [[ "${DP_WORKERS}" -gt 1 ]]; then
+        echo "DP_WORKERS  : ${DP_WORKERS} in-container workers (tp_per_worker=${TP_PER_WORKER}, shards=${sid}..$((sid + DP_WORKERS - 1))/${NUM_SHARDS}, eager=${VLLM_ENFORCE_EAGER})"
+    else
+        echo "SHARD       : ${sid}/${NUM_SHARDS} (limit=${LIMIT:-<all>})"
+    fi
+    echo "LIMIT       : ${LIMIT:-<all>}"
     echo "INPUT_JSON  : ${INPUT_JSON}"
     echo "OUTPUT_DIR  : ${OUTPUT_DIR}"
     echo "PLE_OFFLOAD : ${PLE_CPU_OFFLOAD}"

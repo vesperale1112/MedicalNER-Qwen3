@@ -404,6 +404,20 @@ class CorpusInferenceEngineTests(unittest.TestCase):
         self.assertIn("action=probe_vllm", r_probe.stdout)
         self.assertIn("NPU=1, CPU=20, MEM=120G", r_probe.stdout)
 
+        # 5. Single 8-NPU job with 8-way in-container DP for Qwen3-8B vLLM ACLGraph -> 1 job, 8:160:960G, tp=1, eager=0
+        r_dp8 = subprocess.run(
+            ["bash", str(submit_sh), "--profile", "qwen3-8b-v2-ep2", "--backend", "vllm", "--dp-workers", "8", "--dry-run"],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertEqual(r_dp8.stdout.count(" vc submit -p "), 1)
+        self.assertIn(":v4.1", r_dp8.stdout)
+        self.assertIn("NPU=8, CPU=160, MEM=960G", r_dp8.stdout)
+        self.assertIn("DP_WORKERS  : 8 in-container workers (tp_per_worker=1, shards=0..7/8, eager=0)", r_dp8.stdout)
+        self.assertIn("DP_WORKERS=\\'8\\'", r_dp8.stdout)
+        self.assertIn("NUM_SHARDS=\\'8\\'", r_dp8.stdout)
+        self.assertIn("VLLM_TP=\\'1\\'", r_dp8.stdout)
+        self.assertIn("VLLM_ENFORCE_EAGER=\\'0\\'", r_dp8.stdout)
+
     def test_dockerfile_qwen4_v4_1_custom_opp_and_run_script_vllm_cache(self):
         import ast
         import re

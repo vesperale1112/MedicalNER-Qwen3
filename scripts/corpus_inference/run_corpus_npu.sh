@@ -71,6 +71,9 @@ INPUT_JSON="${INPUT_JSON:-data/treatment_related_articles/filtering/rescreen_kee
 OUTPUT_DIR="${OUTPUT_DIR:-}"
 NUM_SHARDS="${NUM_SHARDS:-1}"
 SHARD_ID="${SHARD_ID:-0}"
+DP_WORKERS="${DP_WORKERS:-1}"
+DP_STAGGER_SECONDS="${DP_STAGGER_SECONDS:-5}"
+DP_WORKER_THREADS="${DP_WORKER_THREADS:-8}"
 LIMIT="${LIMIT:-}"
 
 BASE_MODEL="${BASE_MODEL:-}"
@@ -196,7 +199,7 @@ hostname
 date
 echo "TASK_ACTION       : ${TASK_ACTION}"
 echo "PROFILE / BACKEND : ${PROFILE} / ${BACKEND} (mode=${MODE}, stage=${STAGE_MODE})"
-echo "SHARD / LIMIT     : ${SHARD_ID}/${NUM_SHARDS} (limit=${LIMIT:-<all>})"
+echo "SHARD / LIMIT     : ${SHARD_ID}/${NUM_SHARDS} (dp_workers=${DP_WORKERS}, limit=${LIMIT:-<all>})"
 echo "INPUT_JSON        : ${INPUT_JSON}"
 echo "OUTPUT_DIR        : ${OUTPUT_DIR}"
 echo "BASE_MODEL        : ${BASE_MODEL}"
@@ -302,7 +305,7 @@ for req in "${REQUIRED_FILES[@]}"; do
     fi
 done
 
-CMD=(
+BASE_CMD=(
     python3 scripts/corpus_inference/run_corpus_inference.py
     --profile "${PROFILE}"
     --backend "${BACKEND}"
@@ -311,7 +314,6 @@ CMD=(
     --input "${INPUT_JSON}"
     --output-dir "${OUTPUT_DIR}"
     --num-shards "${NUM_SHARDS}"
-    --shard-id "${SHARD_ID}"
     --base-model "${BASE_MODEL}"
     --entity-adapter "${ENTITY_ADAPTER}"
     --relation-adapter "${RELATION_ADAPTER}"
@@ -331,52 +333,214 @@ CMD=(
 )
 
 if [[ -n "${STAGE1_INPUT}" ]]; then
-    CMD+=(--stage1-input "${STAGE1_INPUT}")
+    BASE_CMD+=(--stage1-input "${STAGE1_INPUT}")
 fi
 if [[ -n "${LIMIT}" ]]; then
-    CMD+=(--limit "${LIMIT}")
+    BASE_CMD+=(--limit "${LIMIT}")
 fi
 if [[ "${PLE_CPU_OFFLOAD}" == "1" ]]; then
-    CMD+=(--ple-cpu-offload)
+    BASE_CMD+=(--ple-cpu-offload)
 else
-    CMD+=(--no-ple-cpu-offload)
+    BASE_CMD+=(--no-ple-cpu-offload)
 fi
 if [[ "${NPU_FAST_DELTA_RULE}" == "1" ]]; then
-    CMD+=(--npu-fast-delta-rule)
+    BASE_CMD+=(--npu-fast-delta-rule)
 else
-    CMD+=(--no-npu-fast-delta-rule)
-fi
-if [[ -n "${VLLM_TP}" ]]; then
-    CMD+=(--vllm-tp "${VLLM_TP}")
+    BASE_CMD+=(--no-npu-fast-delta-rule)
 fi
 if [[ -n "${VLLM_MAX_MODEL_LEN}" ]]; then
-    CMD+=(--vllm-max-model-len "${VLLM_MAX_MODEL_LEN}")
+    BASE_CMD+=(--vllm-max-model-len "${VLLM_MAX_MODEL_LEN}")
 fi
 if [[ -n "${VLLM_MAX_NUM_SEQS}" ]]; then
-    CMD+=(--vllm-max-num-seqs "${VLLM_MAX_NUM_SEQS}")
+    BASE_CMD+=(--vllm-max-num-seqs "${VLLM_MAX_NUM_SEQS}")
 fi
 if [[ "${VLLM_ENFORCE_EAGER}" == "1" ]]; then
-    CMD+=(--vllm-enforce-eager)
+    BASE_CMD+=(--vllm-enforce-eager)
 fi
 if [[ "${DROP_INVALID_RECORDS}" == "1" ]]; then
-    CMD+=(--drop-invalid-records)
+    BASE_CMD+=(--drop-invalid-records)
 fi
 if [[ "${STRICT_STAGE2_STATUS}" == "1" ]]; then
-    CMD+=(--strict-stage2-status)
+    BASE_CMD+=(--strict-stage2-status)
 else
-    CMD+=(--no-strict-stage2-status)
+    BASE_CMD+=(--no-strict-stage2-status)
 fi
 if [[ "${RESUME}" == "1" ]]; then
-    CMD+=(--resume)
+    BASE_CMD+=(--resume)
 fi
 if [[ "${SKIP_FAILED}" == "1" ]]; then
-    CMD+=(--skip-failed)
+    BASE_CMD+=(--skip-failed)
 fi
 if [[ "${INCLUDE_TEXT}" == "1" ]]; then
-    CMD+=(--include-text)
+    BASE_CMD+=(--include-text)
 fi
 if [[ "${INCLUDE_RAW_COMPLETIONS}" == "1" ]]; then
-    CMD+=(--include-raw-completions)
+    BASE_CMD+=(--include-raw-completions)
+fi
+
+expand_device_spec() {
+    local spec="$1"
+    local token lo hi i
+    local IFS=','
+    for token in ${spec}; do
+        token="${token//[[:space:]]/}"
+        [[ -z "${token}" ]] && continue
+        if [[ "${token}" == *-* ]]; then
+            lo="${token%-*}"
+            hi="${token#*-}"
+            if [[ "${lo}" =~ ^[0-9]+$ && "${hi}" =~ ^[0-9]+$ && "${hi}" -ge "${lo}" ]]; then
+                for ((i = lo; i <= hi; i++)); do
+                    echo "${i}"
+                done
+                continue
+            fi
+        fi
+        echo "${token}"
+    done
+}
+
+if [[ "${DP_WORKERS}" -gt 1 ]]; then
+    WORKER_NPUS="${VLLM_TP:-1}"
+    if ! [[ "${WORKER_NPUS}" =~ ^[1-9][0-9]*$ ]]; then
+        echo "[ERROR] Invalid per-worker NPU count VLLM_TP='${WORKER_NPUS}'" >&2
+        exit 1
+    fi
+    if (( SHARD_ID + DP_WORKERS > NUM_SHARDS )); then
+        echo "[ERROR] SHARD_ID (${SHARD_ID}) + DP_WORKERS (${DP_WORKERS}) exceeds NUM_SHARDS (${NUM_SHARDS})" >&2
+        exit 1
+    fi
+
+    AVAILABLE_DEVS=()
+    if [[ -n "${ASCEND_RT_VISIBLE_DEVICES:-}" ]]; then
+        mapfile -t AVAILABLE_DEVS < <(expand_device_spec "${ASCEND_RT_VISIBLE_DEVICES}")
+    else
+        DETECTED_COUNT="$(python3 -c '
+try:
+    import torch_npu
+    print(int(torch_npu.npu.device_count()))
+except Exception:
+    print(0)
+' 2>/dev/null || echo 0)"
+        if [[ "${DETECTED_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
+            for ((i = 0; i < DETECTED_COUNT; i++)); do
+                AVAILABLE_DEVS+=("${i}")
+            done
+        else
+            for ((i = 0; i < DP_WORKERS * WORKER_NPUS; i++)); do
+                AVAILABLE_DEVS+=("${i}")
+            done
+        fi
+    fi
+
+    NEEDED_NPUS=$((DP_WORKERS * WORKER_NPUS))
+    if (( ${#AVAILABLE_DEVS[@]} < NEEDED_NPUS )); then
+        echo "[ERROR] DP_WORKERS=${DP_WORKERS} x WORKER_NPUS=${WORKER_NPUS} requires ${NEEDED_NPUS} NPUs, but only ${#AVAILABLE_DEVS[@]} available (${AVAILABLE_DEVS[*]:-none})." >&2
+        exit 1
+    fi
+
+    WORKER_LOG_DIR="${OUTPUT_DIR}/worker_logs"
+    mkdir -p "${WORKER_LOG_DIR}"
+    echo "===== Start Single-Job Multi-Worker DP Extraction ====="
+    echo "DP_WORKERS        : ${DP_WORKERS} (npus_per_worker=${WORKER_NPUS}, stagger=${DP_STAGGER_SECONDS}s)"
+    echo "AVAILABLE_DEVS    : ${AVAILABLE_DEVS[*]}"
+    echo "SHARDS            : ${SHARD_ID}..$((SHARD_ID + DP_WORKERS - 1)) / ${NUM_SHARDS}"
+    echo "WORKER_LOG_DIR    : ${WORKER_LOG_DIR}"
+    echo "Monitor workers   : tail -f ${WORKER_LOG_DIR}/shard_*_of_$(printf '%04d' "${NUM_SHARDS}").log"
+    echo "Monitor progress  : cat ${OUTPUT_DIR}/shards/*.progress.json"
+
+    WORKER_PIDS=()
+    WORKER_SHARDS=()
+    WORKER_LOGS=()
+    cleanup_workers() {
+        echo "[dp-launcher] Signal received, terminating ${#WORKER_PIDS[@]} worker(s)..."
+        for pid in "${WORKER_PIDS[@]}"; do
+            kill -TERM "${pid}" 2>/dev/null || true
+        done
+        wait 2>/dev/null || true
+    }
+    trap cleanup_workers INT TERM
+
+    for ((w = 0; w < DP_WORKERS; w++)); do
+        worker_shard=$((SHARD_ID + w))
+        dev_offset=$((w * WORKER_NPUS))
+        worker_dev_slice=("${AVAILABLE_DEVS[@]:dev_offset:WORKER_NPUS}")
+        worker_devs="$(IFS=,; echo "${worker_dev_slice[*]}")"
+        w_log="${WORKER_LOG_DIR}/shard_$(printf '%04d' "${worker_shard}")_of_$(printf '%04d' "${NUM_SHARDS}").log"
+
+        W_CMD=("${BASE_CMD[@]}" --shard-id "${worker_shard}")
+        if [[ "${BACKEND}" == "vllm" ]]; then
+            W_CMD+=(--vllm-tp "${WORKER_NPUS}")
+        fi
+
+        (
+            export ASCEND_RT_VISIBLE_DEVICES="${worker_devs}"
+            export VLLM_CACHE_ROOT="${TMPDIR}/cv_${JOB_SCOPE}_w${w}"
+            export TRITON_HOME="${TMPDIR}/ct_${JOB_SCOPE}_w${w}"
+            export TRITON_CACHE_DIR="${TRITON_HOME}/cache"
+            export TRITON_DUMP_DIR="${TRITON_HOME}/dump"
+            export TRITON_OVERRIDE_DIR="${TRITON_HOME}/override"
+            export TORCHINDUCTOR_CACHE_DIR="${TMPDIR}/ci_${JOB_SCOPE}_w${w}"
+            export XDG_CACHE_HOME="${TMPDIR}/cx_${JOB_SCOPE}_w${w}"
+            export MASTER_PORT="$((29500 + w * 20))"
+            # 覆盖 Volcano 容器默认注入的 OPENBLAS/NUMEXPR=160，避免 8 进程线程爆炸
+            export OMP_NUM_THREADS="${DP_WORKER_THREADS}"
+            export MKL_NUM_THREADS="${DP_WORKER_THREADS}"
+            export OPENBLAS_NUM_THREADS="${DP_WORKER_THREADS}"
+            export NUMEXPR_NUM_THREADS="${DP_WORKER_THREADS}"
+            mkdir -p "${VLLM_CACHE_ROOT}" "${TRITON_CACHE_DIR}" "${TRITON_DUMP_DIR}" "${TRITON_OVERRIDE_DIR}" "${TORCHINDUCTOR_CACHE_DIR}" "${XDG_CACHE_HOME}" 2>/dev/null || true
+            if [[ "${BACKEND}" == "vllm" ]]; then
+                export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
+            fi
+            unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
+            exec "${W_CMD[@]}"
+        ) >"${w_log}" 2>&1 &
+        wpid=$!
+        WORKER_PIDS+=("${wpid}")
+        WORKER_SHARDS+=("${worker_shard}")
+        WORKER_LOGS+=("${w_log}")
+        echo "[dp-launcher] Started worker ${w}: shard ${worker_shard}/${NUM_SHARDS}, ASCEND_RT_VISIBLE_DEVICES=${worker_devs}, MASTER_PORT=$((29500 + w * 20)), pid=${wpid}, log=${w_log}"
+
+        if (( w + 1 < DP_WORKERS && DP_STAGGER_SECONDS > 0 )); then
+            sleep "${DP_STAGGER_SECONDS}"
+        fi
+    done
+
+    FAILED_WORKERS=0
+    for idx in "${!WORKER_PIDS[@]}"; do
+        pid="${WORKER_PIDS[$idx]}"
+        ws="${WORKER_SHARDS[$idx]}"
+        wl="${WORKER_LOGS[$idx]}"
+        set +e
+        wait "${pid}"
+        rc=$?
+        set -e
+        echo "[dp-launcher] Worker ${idx} (shard ${ws}/${NUM_SHARDS}, pid=${pid}) exited with code ${rc}"
+        if [[ "${rc}" -ne 0 ]]; then
+            FAILED_WORKERS=$((FAILED_WORKERS + 1))
+            echo "----- Tail of failed worker log (${wl}) -----"
+            tail -n 40 "${wl}" || true
+            echo "---------------------------------------------"
+        fi
+    done
+    trap - INT TERM
+
+    if [[ "${FAILED_WORKERS}" -ne 0 ]]; then
+        echo "[dp-launcher] ERROR: ${FAILED_WORKERS}/${DP_WORKERS} worker(s) failed." >&2
+        exit 1
+    fi
+
+    if [[ "${SHARD_ID}" -eq 0 && "${DP_WORKERS}" -eq "${NUM_SHARDS}" && "${STAGE_MODE}" == "interleaved" ]]; then
+        echo "===== Auto-merging ${NUM_SHARDS} completed shards ====="
+        python3 scripts/corpus_inference/merge_corpus_outputs.py --run-dir "${OUTPUT_DIR}"
+    fi
+    echo "===== Done ====="
+    date
+    exit 0
+fi
+
+CMD=("${BASE_CMD[@]}" --shard-id "${SHARD_ID}")
+if [[ -n "${VLLM_TP}" ]]; then
+    CMD+=(--vllm-tp "${VLLM_TP}")
 fi
 
 echo "===== Start Corpus Extraction ====="
