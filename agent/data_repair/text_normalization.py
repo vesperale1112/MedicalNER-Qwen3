@@ -47,12 +47,38 @@ def _word_char(char: str) -> bool:
     return char == "_" or char.isalnum() or unicodedata.category(char)[0] == "M"
 
 
+_DEFAULT_TEXT_CORRECTIONS: dict[str, str] = {
+    "pregnullcy": "pregnancy",
+    "anullkastic": "anankastic",
+    "predominulltly": "predominantly",
+    "maintenullce": "maintenance",
+    "malignullt": "malignant",
+    "dominullt": "dominant",
+    "non-dominullt": "non-dominant",
+    "anullkastia": "anankastia",
+    "finullces": "finances",
+    "predominullt": "predominant",
+    "finullcial": "financial",
+    "consonullts": "consonants",
+    "consonullt": "consonant",
+    "anullcastic": "anancastic",
+    "dominullce": "dominance",
+    "resonullce": "resonance",
+    "unullticipated": "unanticipated",
+    "predominullce": "predominance",
+    "determinullt": "determinant",
+    "pregnullt": "pregnant",
+    "finullce": "finance",
+    "finullcially": "financially",
+}
+
+
 @lru_cache(maxsize=1)
 def _corrections() -> dict[str, str]:
-    # Reuse the same audited dictionary as generative.protocol, without importing
-    # the protocol/pipeline (which may themselves import this independent module).
     path = Path(__file__).resolve().parents[2] / "schemas/v2.0.0/schema.json"
-    return json.loads(path.read_text(encoding="utf-8"))["text_corrections"]
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))["text_corrections"]
+    return dict(_DEFAULT_TEXT_CORRECTIONS)
 
 
 @lru_cache(maxsize=1)

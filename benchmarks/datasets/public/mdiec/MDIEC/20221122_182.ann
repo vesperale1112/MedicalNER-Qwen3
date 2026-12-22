@@ -1,3 +1,0 @@
-T1	disease 0 10	Depression
-T2	disease 31 37	stroke
-R1	associated_with Arg1:T1 Arg2:T2	

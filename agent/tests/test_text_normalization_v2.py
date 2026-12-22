@@ -148,8 +148,7 @@ def test_repair_switch_and_original_mapping_basis_are_explicit():
 
 
 def test_all_audited_dictionary_entries_and_case_variants_are_repaired():
-    path = Path(__file__).resolve().parents[2] / "schemas/v2.0.0/schema.json"
-    pairs = json.loads(path.read_text())["text_corrections"]
+    pairs = normalization_module._corrections()
     assert len(pairs) == 22
     for before, after in pairs.items():
         for variant, expected in [(before, after), (before.upper(), after.upper()),

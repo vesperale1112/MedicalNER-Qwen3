@@ -206,6 +206,82 @@ case "${PROFILE,,}" in
         LORA_STEM="kg40_medicalner_lora"
         BASE_STEM="kg40_qwen3_8b_base"
         ;;
+    qwen3-8b-v2-ep1|qwen3_8b_v2_ep1|qwen3-8b-1115-v2-ep1|qwen3-8b-v2-fixed-ep1)
+        PROFILE="qwen3-8b-v2-ep1"
+        PROFILE_SLUG="qwen3_8b_v2_ep1"
+        DEFAULT_IMAGE_TAG="v3.0"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_MODE="lora"
+        DEFAULT_BASE_MODEL="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B"
+        DEFAULT_ENTITY_ADAPTER="outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep1/entities"
+        DEFAULT_RELATION_ADAPTER="outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep1/relations"
+        DEFAULT_PROMPT_STYLE="schema1115"
+        DEFAULT_SHORT_CHARS="3200"
+        DEFAULT_WINDOW_OVERLAP="600"
+        DEFAULT_BATCH_SIZE="4"
+        DEFAULT_EXPERTS_IMPL="auto"
+        DEFAULT_PLE_CPU_OFFLOAD="0"
+        DEFAULT_NPU_FAST_DELTA_RULE="0"
+        LORA_STEM="kg40_qwen3_8b_schema1115_v2_fixed_ep1"
+        BASE_STEM="kg40_qwen3_8b_base"
+        ;;
+    qwen3-8b-v2|qwen3-8b-v2-ep2|qwen3_8b_v2_ep2|qwen3-8b-1115-v2|qwen3-8b-1115-v2-ep2|qwen3-8b-v2-fixed-ep2)
+        PROFILE="qwen3-8b-v2-ep2"
+        PROFILE_SLUG="qwen3_8b_v2_ep2"
+        DEFAULT_IMAGE_TAG="v3.0"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_MODE="lora"
+        DEFAULT_BASE_MODEL="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B"
+        DEFAULT_ENTITY_ADAPTER="outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep2/entities"
+        DEFAULT_RELATION_ADAPTER="outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep2/relations"
+        DEFAULT_PROMPT_STYLE="schema1115"
+        DEFAULT_SHORT_CHARS="3200"
+        DEFAULT_WINDOW_OVERLAP="600"
+        DEFAULT_BATCH_SIZE="4"
+        DEFAULT_EXPERTS_IMPL="auto"
+        DEFAULT_PLE_CPU_OFFLOAD="0"
+        DEFAULT_NPU_FAST_DELTA_RULE="0"
+        LORA_STEM="kg40_qwen3_8b_schema1115_v2_fixed_ep2"
+        BASE_STEM="kg40_qwen3_8b_base"
+        ;;
+    qwen35-9b-ep1|qwen35_9b_ep1|qwen3.5-9b-ep1|qwen35-ep1)
+        PROFILE="qwen35-9b-ep1"
+        PROFILE_SLUG="qwen35_9b_ep1"
+        DEFAULT_IMAGE_TAG="v3.0"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_MODE="lora"
+        DEFAULT_BASE_MODEL="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3.5-9B"
+        DEFAULT_ENTITY_ADAPTER="outputs/imported_adapters/qwen35_9b_schema1115_v2_ep1/entities"
+        DEFAULT_RELATION_ADAPTER="outputs/imported_adapters/qwen35_9b_schema1115_v2_ep1/relations"
+        DEFAULT_PROMPT_STYLE="schema1115"
+        DEFAULT_SHORT_CHARS="3200"
+        DEFAULT_WINDOW_OVERLAP="600"
+        DEFAULT_BATCH_SIZE="2"
+        DEFAULT_EXPERTS_IMPL="auto"
+        DEFAULT_PLE_CPU_OFFLOAD="0"
+        DEFAULT_NPU_FAST_DELTA_RULE="1"
+        LORA_STEM="kg40_qwen35_9b_schema1115_v2_ep1"
+        BASE_STEM="kg40_qwen35_9b_base"
+        ;;
+    qwen35|qwen3.5|qwen35-9b|qwen3.5-9b|qwen35-9b-ep2|qwen35_9b_ep2|qwen3.5-9b-ep2|qwen35-ep2)
+        PROFILE="qwen35-9b-ep2"
+        PROFILE_SLUG="qwen35_9b_ep2"
+        DEFAULT_IMAGE_TAG="v3.0"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_MODE="lora"
+        DEFAULT_BASE_MODEL="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3.5-9B"
+        DEFAULT_ENTITY_ADAPTER="outputs/imported_adapters/qwen35_9b_schema1115_v2_ep2/entities"
+        DEFAULT_RELATION_ADAPTER="outputs/imported_adapters/qwen35_9b_schema1115_v2_ep2/relations"
+        DEFAULT_PROMPT_STYLE="schema1115"
+        DEFAULT_SHORT_CHARS="3200"
+        DEFAULT_WINDOW_OVERLAP="600"
+        DEFAULT_BATCH_SIZE="2"
+        DEFAULT_EXPERTS_IMPL="auto"
+        DEFAULT_PLE_CPU_OFFLOAD="0"
+        DEFAULT_NPU_FAST_DELTA_RULE="1"
+        LORA_STEM="kg40_qwen35_9b_schema1115_v2_ep2"
+        BASE_STEM="kg40_qwen35_9b_base"
+        ;;
     qwen38|qwen3.8|qwen3.8-27b|qwen38-27b|qwen38_27b)
         PROFILE="qwen38-27b"
         PROFILE_SLUG="qwen38_27b"
@@ -245,7 +321,7 @@ case "${PROFILE,,}" in
         BASE_STEM="kg40_qwen4_35b_base"
         ;;
     *)
-        echo "ERROR: unknown --profile '${PROFILE}' (expected qwen3-8b|qwen38-27b|qwen4-35b)" >&2
+        echo "ERROR: unknown --profile '${PROFILE}' (expected qwen3-8b|qwen3-8b-v2-ep1|qwen3-8b-v2-ep2|qwen35-9b-ep1|qwen35-9b-ep2|qwen38-27b|qwen4-35b)" >&2
         exit 1
         ;;
 esac

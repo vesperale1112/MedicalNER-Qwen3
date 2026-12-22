@@ -80,6 +80,10 @@ def _infer_display_title(predictions: dict[str, Any], pred_path: Path) -> str:
         return "Qwen4-35B-A3B (Base)" if stem.endswith("_base") else "Qwen4-35B-A3B (LoRA)"
     if "qwen38_27b" in stem:
         return "Qwen3.8-27B (Base)" if stem.endswith("_base") else "Qwen3.8-27B (LoRA)"
+    if "qwen35_9b" in stem:
+        return "Qwen3.5-9B (Base)" if stem.endswith("_base") else "Qwen3.5-9B (LoRA)"
+    if "qwen3_8b_schema1115_v2" in stem:
+        return "Qwen3-8B (Schema 1115 v2 LoRA)"
     return "MedicalNER-Qwen3 LoRA"
 
 

@@ -346,11 +346,69 @@ def encode_row(row, tokenizer, max_length, require_train=True, skip_validate=Fal
                                "completion_encoding": "literal_semantic_lines_then_eos"}}
 
 
+def _extract_json_object(text):
+    cleaned = re.sub(r"```(?:json)?", "", text or "", flags=re.IGNORECASE).replace("```", "").strip()
+    if "<output>" in cleaned.lower():
+        cleaned = re.split(r"<output>", cleaned, maxsplit=1, flags=re.IGNORECASE)[1]
+    cleaned = re.sub(r"<\|[^>]+\|>", "", cleaned).strip()
+    try:
+        value = json.loads(cleaned)
+        if isinstance(value, dict):
+            return value
+    except json.JSONDecodeError:
+        pass
+    start = cleaned.find("{")
+    if start < 0:
+        raise ValueError("model output contains no JSON object")
+    depth, in_string, escaped = 0, False, False
+    for index in range(start, len(cleaned)):
+        char = cleaned[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                value = json.loads(cleaned[start : index + 1])
+                if isinstance(value, dict):
+                    return value
+                break
+    raise ValueError("model output contains no complete JSON object")
+
+
+def _extract_graph(value):
+    if isinstance(value, dict) and isinstance(value.get("output"), dict):
+        value = value["output"]
+    if isinstance(value, dict) and isinstance(value.get("output_only"), dict):
+        value = value["output_only"]
+    if isinstance(value, dict) and isinstance(value.get("output"), str):
+        try:
+            value = _extract_json_object(value["output"])
+        except ValueError:
+            return None
+    if isinstance(value, str):
+        try:
+            value = _extract_json_object(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict) or not isinstance(value.get("entities"), list) or not isinstance(value.get("relations"), list):
+        return None
+    return value
+
+
 def compile_eval_record(item, title_context=None):
-    from evaluate import _graph
     original = item["original_record"]
     assistant = [m["content"] for m in original["messages"] if m["role"] == "assistant"]
-    gold = _graph(assistant[0])
+    gold = _extract_graph(assistant[0])
     if gold is None:
         raise ValueError("Invalid original gold")
     metadata = _metadata(item, title_context)

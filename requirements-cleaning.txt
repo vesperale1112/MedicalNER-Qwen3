@@ -1,3 +1,0 @@
-# Minimal CPU-only dependencies for the Schema v2 semantic-audit stages.
-# Do not install the training requirements just to call DeepSeek/WHO APIs.
-pydantic>=2.0.0,<3.0.0

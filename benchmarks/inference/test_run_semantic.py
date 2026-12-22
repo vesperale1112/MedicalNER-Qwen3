@@ -330,6 +330,25 @@ class NpuGeneratorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stage"):
             npu_generator.check_adapter_manifest(ent_dir, "relations")
 
+    def test_imported_schema1115_adapters_pass_manifest_verification(self):
+        import model_profiles as mp
+
+        imported_root = ROOT / "outputs" / "imported_adapters"
+        if not imported_root.is_dir():
+            self.skipTest("outputs/imported_adapters not present locally")
+        for profile_name in ("qwen3-8b-v2-ep1", "qwen3-8b-v2-ep2", "qwen35-9b-ep1", "qwen35-9b-ep2"):
+            prof = mp.get_profile(profile_name)
+            ent_dir = Path(prof.entity_adapter)
+            rel_dir = Path(prof.relation_adapter)
+            if not ent_dir.is_dir() or not rel_dir.is_dir():
+                self.skipTest(f"Adapters for {profile_name} not present locally")
+            ent_receipt = npu_generator.check_adapter_manifest(ent_dir, "entities")
+            rel_receipt = npu_generator.check_adapter_manifest(rel_dir, "relations")
+            self.assertEqual(ent_receipt["variant"], "short_source_complete_windows")
+            self.assertEqual(rel_receipt["variant"], "short_canonical")
+            self.assertEqual(ent_receipt["schema_version"], "medical-kg-extraction-schema1115")
+            self.assertEqual(rel_receipt["schema_version"], "medical-kg-extraction-schema1115")
+
     def test_npu_device_load_oom_retry_and_base_sha_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -495,6 +514,16 @@ class NpuGeneratorTests(unittest.TestCase):
                 "use_qalora": False,
                 "target_parameters": None,
                 "trainable_token_indices": None,
+                # Inert PEFT 0.18–0.22 fields emitted by Qwen3-8B v2_fixed & Qwen3.5-9B adapters
+                "alora_invocation_tokens": None,
+                "arrow_config": None,
+                "astra_config": None,
+                "ensure_weight_tying": False,
+                "kasa_config": None,
+                "lora_ga_config": None,
+                "monteclora_config": None,
+                "use_bdlora": None,
+                "velora_config": None,
             }), encoding="utf-8")
             cfg = npu_generator._build_compat_lora_config(d, OldLoraConfig)
             self.assertEqual(cfg.r, 16)
@@ -555,7 +584,28 @@ class MultiModelProfileAndProtocolTests(unittest.TestCase):
         self.assertEqual(q4.output_stem("lora"), "kg40_qwen4_35b_two_stage_lora")
         self.assertEqual(q4.output_stem("base"), "kg40_qwen4_35b_base")
 
-    def test_schema1115_prompt_style_matches_pilot_and_loads_18_types(self):
+        q3_v2_ep1 = mp.get_profile("qwen3-8b-v2-ep1")
+        q3_v2_ep2 = mp.get_profile("qwen3-8b-v2")
+        q35_ep1 = mp.get_profile("qwen3.5-9b-ep1")
+        q35_ep2 = mp.get_profile("qwen35-9b")
+        self.assertEqual(q3_v2_ep1.name, "qwen3-8b-v2-ep1")
+        self.assertEqual(q3_v2_ep2.name, "qwen3-8b-v2-ep2")
+        self.assertEqual(q3_v2_ep2.image_tag, "v3.0")
+        self.assertEqual(q3_v2_ep2.npu_count, 1)
+        self.assertEqual(q3_v2_ep2.prompt_style, "schema1115")
+        self.assertEqual(q3_v2_ep2.short_chars, 3200)
+        self.assertEqual(q3_v2_ep2.window_overlap, 600)
+        self.assertEqual(q3_v2_ep2.output_stem("lora"), "kg40_qwen3_8b_schema1115_v2_fixed_ep2")
+        self.assertEqual(q35_ep1.name, "qwen35-9b-ep1")
+        self.assertEqual(q35_ep2.name, "qwen35-9b-ep2")
+        self.assertEqual(q35_ep2.image_tag, "v3.0")
+        self.assertEqual(q35_ep2.npu_count, 1)
+        self.assertTrue(q35_ep2.npu_fast_delta_rule)
+        self.assertEqual(q35_ep1.output_stem("lora"), "kg40_qwen35_9b_schema1115_v2_ep1")
+        self.assertEqual(q35_ep2.output_stem("lora"), "kg40_qwen35_9b_schema1115_v2_ep2")
+        self.assertEqual(q35_ep2.output_stem("base"), "kg40_qwen35_9b_base")
+
+    def test_schema1115_prompt_style_loads_18_types_and_formats_both_stages(self):
         s1115 = sp.load_schema("schema1115")
         self.assertEqual(len(s1115.entity_labels), 18)
         self.assertIn("Prognosis", s1115.entity_labels)
@@ -567,25 +617,14 @@ class MultiModelProfileAndProtocolTests(unittest.TestCase):
         self.assertIn("For research_article input, clinical entity names must come from the Abstract", ent_prompt)
         self.assertNotIn("Prognosis", ent_prompt)
 
-        # Verify byte-exact parity with pilot_protocol.py
-        pilot_dir = ROOT / "benchmarks" / "kg40_qwen38_27b_pilot"
-        if str(pilot_dir) not in sys.path:
-            sys.path.insert(0, str(pilot_dir))
-        import pilot_protocol as pp
-
-        pilot_proto = pp.PilotSemanticProtocol(pp.load_pilot_schema("v3.1.0"))
-        self.assertEqual(
-            ent_prompt,
-            pilot_proto.build_entity_prompt("Lithium treats bipolar disorder.", {"source_type": "free_text"}),
-        )
         ents = [
             {"id": "e1", "label": "Medication", "name": "Lithium"},
             {"id": "e2", "label": "Disease", "name": "bipolar disorder"},
         ]
-        self.assertEqual(
-            proto.build_relation_prompt("Lithium treats bipolar disorder.", ents, {"source_type": "free_text"}, "canonical"),
-            pilot_proto.build_relation_prompt("Lithium treats bipolar disorder.", ents, {"source_type": "free_text"}, "canonical"),
-        )
+        rel_prompt = proto.build_relation_prompt("Lithium treats bipolar disorder.", ents, {"source_type": "free_text"}, "canonical")
+        self.assertIn("Schema: medical-kg-extraction-v3.1.0; authority source SHA256:", rel_prompt)
+        self.assertIn("Medication\tLithium", rel_prompt)
+        self.assertIn("Disease\tbipolar disorder", rel_prompt)
 
     def test_base_stage1_and_stage2_sanitization_and_fault_tolerance(self):
         proto = sp.SchemaSemanticProtocol(sp.load_schema("v3.1.0"), prompt_style="schema1115")
@@ -1097,6 +1136,31 @@ class DualModeAndArchitectureTests(unittest.TestCase):
         self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q3.stdout)
         self.assertIn("PROFILE / MODE   : qwen3-8b / lora", dry_q3.stdout)
         self.assertIn("benchmarks/predictions/kg40_medicalner_lora_run2.json", dry_q3.stdout)
+
+        # Imported Qwen3-8B Schema 1115 v2_fixed ep2 (1x NPU, v3.0, schema1115 3200/600)
+        dry_q3_v2 = subprocess.run(
+            ["bash", str(submit), "--profile", "qwen3-8b-v2-ep2", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q3_v2.returncode, 0, msg=dry_q3_v2.stderr)
+        self.assertIn(":v3.0", dry_q3_v2.stdout)
+        self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q3_v2.stdout)
+        self.assertIn("PROFILE / MODE   : qwen3-8b-v2-ep2 / lora", dry_q3_v2.stdout)
+        self.assertIn("outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep2/entities", dry_q3_v2.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen3_8b_schema1115_v2_fixed_ep2.json", dry_q3_v2.stdout)
+
+        # Imported Qwen3.5-9B Schema 1115 v2 ep1 (1x NPU, v3.0, DeltaNet patch enabled)
+        dry_q35 = subprocess.run(
+            ["bash", str(submit), "--profile", "qwen35-9b-ep1", "--dry-run"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(dry_q35.returncode, 0, msg=dry_q35.stderr)
+        self.assertIn(":v3.0", dry_q35.stdout)
+        self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q35.stdout)
+        self.assertIn("PROFILE / MODE   : qwen35-9b-ep1 / lora", dry_q35.stdout)
+        self.assertIn("delta_rule=1", dry_q35.stdout)
+        self.assertIn("outputs/imported_adapters/qwen35_9b_schema1115_v2_ep1/entities", dry_q35.stdout)
+        self.assertIn("benchmarks/predictions/kg40_qwen35_9b_schema1115_v2_ep1.json", dry_q35.stdout)
 
     def test_supports_use_model_defaults_unwraps_peft_and_rejects_var_keyword_only(self):
         class TransformersV5Base:

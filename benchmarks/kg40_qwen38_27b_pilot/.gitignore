@@ -1,3 +1,0 @@
-# Intermediate per-document run caches and job logs inside the pilot directory
-predictions/*_run/
-logs/

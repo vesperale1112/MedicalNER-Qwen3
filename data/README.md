@@ -1,32 +1,10 @@
 # Data Layout
 
-This repository includes the data needed to train the 0413 Qwen3 LoRA runs on a
-server without regenerating Gemini outputs.
+- `schema1115_two_stage/` — Active Schema 1115 two-stage training releases (`STAGE_RELEASE.json` manifests are tracked; large `*.jsonl` datasets and raw GPT-6.2 annotations are gitignored). See [schema1115_two_stage/README.md](schema1115_two_stage/README.md).
+  - `merged_with_gpt62_1000/`: Primary NPU training release (16,299 entity rows / 15,328 relation rows).
+  - `base/`: Frozen baseline release before merging GPT-6.2 1,000-article annotations.
+  - `gpt62_1000/`: Selected candidates and GPT-6.2-sol annotations (local untracked).
+- `treatment_related_articles/` — Local screened mental-health literature corpus (`articles.json` and `filtering/*.json` are local untracked; `screening_review_40/review_articles_original.json` is kept for deduplication in `scripts/schema1115_gpt62/select_articles_1000.py`).
+- `MedicalNER_Training_and_DeepSeek_Data_20261130.zip` — Local untracked archive containing baseline training data and upstream DeepSeek corpora.
 
-- `raw/`: source disorder records.
-- `generated/`: Gemini CoT extraction outputs.
-- `llamafactory/`: converted ShareGPT datasets and `dataset_info.json`.
-- `samples/`: small evaluation fixtures.
-- `schema_regression/`: known structural failure cases derived from the original
-  training source; not an independent test set.
-- `schema_v2/`: source manifest, deterministic migration, manual-review queue,
-  and hierarchy-grouped train/validation/held-out splits.
-
-Treatment-article screening review: [treatment_related_articles/screening_review_40/](treatment_related_articles/screening_review_40/README.md).
-KG benchmark datasets and tools: [../benchmarks/](../benchmarks/README.md).
-
-Committed deployment files:
-
-- `raw/mental_disorders_20251125_165535.json`
-- `generated/0413_cot_specific_614_12000_8000.json`
-- `generated/0413_cot_standard_635_12000_8000.json`
-- `llamafactory/kg_cot_specific_614.json`
-- `llamafactory/kg_cot_standard_635.json`
-
-The `llamafactory/` datasets are the files used directly by
-`scripts/03_train_lora.sh specific` and `scripts/03_train_lora.sh standard`.
-
-Schema v2 artifacts remain a draft until the medical conflicts in
-`schemas/v2.0.0/conflicts.json` are resolved. Do not train on
-`data/schema_v2/splits/train_v2.json` as-is while validation errors or unresolved
-manual-review items remain.
+KG-40 evaluation datasets and adjudicated gold files live under [../benchmarks/](../benchmarks/README.md).

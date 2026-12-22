@@ -1,49 +1,37 @@
-# KG benchmark
+# KG-40 Benchmark
 
-这里集中保存本项目知识图谱抽取 benchmark 的方案、阅读资料、20 篇人工试标和模型对照结果。2026-10-27 从 `temp/` 整理迁入；此次仅调整目录、构建路径和文档，没有重新训练或推理。
+本目录集中维护精神疾病知识图谱抽取的 **KG-40 Benchmark** 评测框架、多模型 NPU/CUDA 推理流水线、三人工试标与裁决金标、模型预测以及正式对比结果。
 
-## 入口
+## 核心入口
 
-- [Benchmark 框架及使用说明](framework/README.md)：人工金标、模型银标、四层匹配、现有图评测和人工证据复核。
-- [Benchmark 方案](docs/benchmark_review.md)
-- [当前训练路线及实验梳理](docs/repo_training_review.md)：2026-10-26 调研快照，代码及结果来源见文内引用。
-- [论文与阅读资料索引](references/README.md)
-- [20 篇人工试标选文](datasets/kg_pilot_20/kg_article_selection_20.json)
-- [离线 KG 标注页](datasets/kg_pilot_20/pages/kg_annotation_20.html)
-- [三人 KG 对照页](datasets/kg_pilot_20/pages/MedicalNER_三人知识图谱对照.html)
-- [20 篇 GPT 抽取结果](predictions/kg_pilot_20_gpt61sol.json)
-- [MDIEC 公开语料说明](datasets/public/mdiec/README.md)
+- [多模型 NPU 推理与评测说明](inference/README.md)：统一支持 `qwen4-35b`、`qwen38-27b`、`qwen35-9b-ep1/ep2`、`qwen3-8b-v2-ep1/ep2`、`qwen3-8b`，含 Stage 1.5 实体对齐与 LoRA/Base 串跑。
+- [Benchmark 评分框架说明](framework/README.md)：L1 硬匹配、L2 实体对齐、L3 本体闭包指标及人工复核格式。
+- [KG-40 数据集说明](datasets/kg_40/README.md) 与 [标准样例/金标索引](examples/README.md)。
+- [设计文档](docs/benchmark_review.md)、[对齐调研](docs/entity_relation_alignment_survey.md)、[历史训练路线梳理](docs/repo_training_review.md)。
 
-训练路线文档是 2026-10-26 的调研快照。2026-10-27 整理时所检出的旧版本没有 `agent/`；2026-11-09 检查时当前工作树已包含 `agent/`，使用前仍应以当前代码和模型回执为准。
+## 目录结构
 
-## 文件组织
+| 目录 / 文件 | 说明 |
+| :--- | :--- |
+| `benchmark.py` | 评分框架 CLI 入口 |
+| `framework/` | L1 / L2 / L3 对齐与 Micro F1 评分核心引擎 |
+| `inference/` | 多模型 NPU/CUDA 推理（`run_semantic.py`、`model_profiles.py`、`npu_generator.py`）、单模型评测（`evaluate_kg40.py`）、横向对比（`compare_kg40_models.py`）与交互式病例 HTML 生成（`build_kg40_final_cases_html.py`） |
+| `datasets/kg_40/` | 40 篇三人工标注（DHY / 尤雅 / 标注员）及原始导出 |
+| `examples/` | 裁决金标 `kg40_adjudicated_gold_v3.1.json`、Codex 银标 `kg40_codex_v3.1.json` 与单元测试样例 |
+| `predictions/` | 各模型 KG-40 合并预测 JSON（`*_run/` 中间产物已 `.gitignore`） |
+| `result/` | 现行规则 `rule_20261221/` 正式评分结果与交互式病例对比页 `kg40_qwen38_qwen4_final_cases.html` |
+| `tests/` | Benchmark 框架单元测试 |
 
-| 目录 | 内容 |
-|---|---|
-| `docs/` | Benchmark 设计和训练路线梳理 |
-| `references/` | 论文 PDF、PyMuPDF 提取文本和会议页面 |
-| `datasets/kg_pilot_20/` | 选文清单、三份人工原始导出、离线页面 |
-| `datasets/public/mdiec/` | 下载包、原生 BRAT 语料、schema 资料和盘点 |
-| `tools/` | 标注页、对照页的构建源码 |
-| `predictions/` | 与试标集对应的模型预测 |
-
-20 篇试标来自 `data/treatment_related_articles/` 的筛选结果，选文文件保留来源路径和文章 `index`。三份人工导出的 `records[*].index`、选文的 `records[*].index` 与模型预测的 `[*].article_index` 对应同一批文章；实体 ID 仅在各文章、各标注版本内部有效，不能跨文件直接合并。
-
-人工原始导出保存在 [annotations/](datasets/kg_pilot_20/annotations/)，此次未修改内容。截至本次整理，DHY 和尤雅各有 20 篇标记为 completed，第三份导出的 20 篇仍标记为 in_progress。这里是试标材料，尚未生成仲裁金标；后续仲裁应另存文件。
-
-人工工具使用 `schemas/v3.0.0/final_schema.xlsx`，新 semantic 模型使用 `agent/kg_agent/ontology.json`；正式计分前须明确标签对应和评测范围。公开 MDIEC 保留原生标签，不直接并入本项目人工金标。
-
-文献筛选的 40 篇人工复查归于 [screening_review_40/](../data/treatment_related_articles/screening_review_40/README.md)。`filtering_tests/` 与历史 22 篇模型实验保留原位，不属于此次整理范围。
-
-## 重新生成离线页面
-
-在仓库根目录运行，无需调用 API：
+## 常用命令
 
 ```bash
-python benchmarks/tools/kg_annotation/build_page.py
-python benchmarks/tools/kg_comparison/build_page.py
+# 重新生成多模型横向对比总表（纯 CPU）
+python3 benchmarks/inference/compare_kg40_models.py
+
+# 重新生成交互式病例 HTML 页面（纯 CPU）
+python3 benchmarks/inference/build_kg40_final_cases_html.py
+
+# 运行 Benchmark 与推理单元测试
+python3 -m unittest discover -s benchmarks/tests -p 'test_*.py' -v
+python3 -m unittest discover -s benchmarks/inference -p 'test_*.py' -v
 ```
-
-两条命令分别读取选文和三份人工原始导出，将页面写入 `datasets/kg_pilot_20/pages/`。生成页面内嵌数据、样式和脚本，可单文件离线打开。
-
-页面的 dataset_id 和 localStorage key 沿用原值。文件路径改变后，浏览器未必继承旧路径的本地进度；导出的 JSON 可通过标注页导入。对照页展示三份原始导出，不代表已完成仲裁。

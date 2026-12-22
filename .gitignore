@@ -1,41 +1,23 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+._*
+*.lock
+*.sqlite3
+*.log
+
 .env
 .env.*
 !.env.example
 .cache/
 .venv/
 venv/
-.venv-cleaning/
+/temp
 
-# Reproducible local semantic-audit intermediates and API state.
-data/schema_v2/cleaned/pro_cot_schema_v2_evidence.json
-data/schema_v2/cleaned/pro_cot_schema_v2_icd_validated.json
-data/schema_v2/cleaned/pro_cot_schema_v2_semantic_clean.json
-data/schema_v2/semantic_audit/
-reports/semantic_audit_progress.json
-reports/semantic_clean_application_report.json
-
-data/raw/*
-!data/raw/.gitkeep
-!data/raw/mental_disorders_20251125_165535.json
-data/generated/*
-!data/generated/.gitkeep
-!data/generated/0413_cot_specific_614_12000_8000.json
-!data/generated/0413_cot_standard_635_12000_8000.json
-!data/generated/gemini_split/
-!data/generated/gemini_split/*.json
-!data/generated/16384cutoff/
-!data/generated/16384cutoff/**
-
+# Training outputs, checkpoints, model weights, and imported adapters (untracked)
 outputs/*
 !outputs/.gitkeep
-
-# Per-record benchmark run intermediates (reproducible; only merged predictions are committed).
-benchmarks/predictions/*_run/
-
-
+/models/medicalner-lora
 *.safetensors
 *.pt
 *.pth
@@ -46,27 +28,30 @@ optimizer.pt
 scheduler.pt
 rng_state.pth
 
+# Ascend NPU runtime artifacts and logs
 logs/
 kernel_meta/
 
+# Benchmark per-record intermediates and server-side archived pilot artifacts
+benchmarks/predictions/*_run/
+benchmarks/kg40_qwen38_27b_pilot/
+
+# Local raw / screened literature corpora
 data/Embase
 data/pubmed
 data/cochrane
 data/treatment_related_articles/articles.json
-/temp
-data/treatment_related_articles/filtering/gpt56_luna_article_screening.json
-data/treatment_related_articles/filtering/gpt56_luna_article_screening_checkpoint.jsonl
-data/treatment_related_articles/filtering/treatment_article_rescreen.json
-data/treatment_related_articles/filtering/treatment_article_rescreen_checkpoint.jsonl
-/models/medicalner-lora
+data/treatment_related_articles/filtering/*.json
+data/treatment_related_articles/filtering/*.jsonl
 
-# macOS metadata, runtime locks, logs, and local SQLite state
-._*
-*.lock
-*.sqlite3
-*.log
+# Schema 1115 two-stage JSONL datasets and raw archives (keep STAGE_RELEASE.json & README.md)
+data/MedicalNER_Training_and_DeepSeek_Data_20261130.zip
+data/schema1115_two_stage/**/*.jsonl
+data/schema1115_two_stage/gpt62_1000/annotated_1000.json
+data/schema1115_two_stage/gpt62_1000/selected_candidates.json
+data/schema1115_two_stage/gpt62_1000/pilot_annotated.json
 
-# Experiment datasets, model predictions, raw annotations, and duplicated local code snapshots
+# Experiment datasets, predictions, raw annotations, and local snapshots (robo_lakeside reference)
 experiments/**/data/*.json
 experiments/**/data/*.jsonl
 !experiments/**/data/STAGE_RELEASE.json
@@ -99,20 +84,5 @@ experiments/**/sequence_eos_recovered/
 experiments/**/reports/
 experiments/**/reference_repo/
 experiments/**/implementation/
-experiments/robo_lakeside_schema1026_who_articles_20261109/code/
 experiments/**/evaluation/*.html
 experiments/**/evaluation/*.csv
-experiments/robo_lakeside_schema1026_two_stage_20261109/*schema*.xlsx
-experiments/robo_lakeside_schema1026_two_stage_20261109/*Schema*.xlsx
-experiments/robo_lakeside_schema1026_two_stage_20261109/*.json
-!experiments/robo_lakeside_schema1026_two_stage_20261109/STAGE_RELEASE.json
-!experiments/robo_lakeside_schema1026_two_stage_20261109/TRAINING_RESULTS.json
-!experiments/robo_lakeside_schema1026_two_stage_20261109/WORKFLOW_STATUS.json
-
-# Schema 1115 two-stage archive, JSONL datasets, and large raw GPT-6.2 JSON corpora (keep STAGE_RELEASE.json, manifests, and README.md)
-data/MedicalNER_Training_and_DeepSeek_Data_20261130.zip
-data/schema1115_two_stage/**/*.jsonl
-data/schema1115_two_stage/gpt62_1000/annotated_1000.json
-data/schema1115_two_stage/gpt62_1000/selected_candidates.json
-data/schema1115_two_stage/gpt62_1000/pilot_annotated.json
-

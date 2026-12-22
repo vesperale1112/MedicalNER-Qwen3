@@ -1,83 +1,45 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for coding agents working in `MedicalNER-Qwen3`.
 
 ## Project Overview
 
-KG LoRA is a pipeline for generating mental-health knowledge graph extraction training data using Gemini, then fine-tuning Qwen3-8B with QLoRA via LLaMA-Factory. The domain is DSM-5 mental disorder records; the KG schema covers 10 entity types (Disease, Symptom, Diagnostic Criteria, etc.) and 22 relation types.
+Two-stage medical knowledge graph extraction (**Schema 1115**: 18 entity types, 55 relation labels, 124 legal signatures; evaluated on **KG-40** under Schema v3.1.0 and Schema 1115) targeting **Huawei Ascend 910B NPU** training, multi-architecture inference, and benchmark evaluation.
 
-## Setup
+- **Stage 1 (`entities`)**: `full_type<TAB>source_mention<TAB>full_name`
+- **Stage 1.5 (`canonicalize`)**: Deterministic entity canonicalization and secondary-language filtering (`agent/semantic/canonicalize.py`)
+- **Stage 2 (`relations`)**: `source_type<TAB>source_name<TAB>relation_label<TAB>target_type<TAB>target_name<TAB>evidence_text`
+- **Output contract**: `semantic-text-v1` (non-thinking `enable_thinking=False`, Python assembles graph JSON; models never emit JSON).
 
-**Local environment:**
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # fill GEMINI_API_KEY for data generation
-```
+## Repository Layout
 
-**ModelArts (Huawei Cloud):**
-```bash
-ENV_PREFIX=/cache/llc/KG bash scripts/setup_modelarts_env.sh
-source /home/ma-user/miniconda3/bin/activate /cache/llc/KG
-export PYTHONNOUSERSITE=1
-```
+- `agent/` — Core runtime & protocol imported on `sys.path` by trainers, inference, and benchmarks:
+  - `agent/semantic/{protocol,data,canonicalize,runtime,train}.py`
+  - `agent/kg_agent/{ontology.json,contracts,assemble,source,choice_backend}.py`
+  - `agent/generative/{chat,train}.py` (`render_prompt`, `adapter_fingerprint`)
+  - `agent/data_repair/text_normalization.py` (`find_mentions`, `normalize_with_offsets`)
+  - `agent/train_sft.py` (`CausalCollator`), `agent/run_semantic_pipeline.py` (single-doc CLI)
+- `experiments/` — Two-stage training suites:
+  - `qwen38_27b_schema1115_two_stage/` (4× 910B, `:v3.0`, `npu_gated_delta_rule.py`)
+  - `qwen4_35b_schema1115_two_stage/` (4×/8× 910B, `:v4.0`, FSDP2 + PLE CPU offload + `qwen4_encoding.py`)
+  - `robo_lakeside_schema1115_two_stage/` (4090 GPU reference scripts for Qwen3-8B v2_fixed and Qwen3.5-9B)
+- `benchmarks/` — KG-40 scoring engine (`framework/`), unified multi-profile NPU/CUDA inference (`inference/`), KG-40 human annotations (`datasets/kg_40/`), adjudicated gold (`examples/`), predictions (`predictions/`), and active `rule_20261221` results (`result/`).
+- `docker/` & `scripts/build_medicalner_qwen{3,4}_npu_image.sh` — Ascend NPU Dockerfiles (`:v3.0`, `:v4.0`), `requirements-npu*.txt`, and `npu_flash_attn.py`.
+- `scripts/schema1115_gpt62/` — GPT-6.2-sol 1,000-article selection, annotation, and merge scripts for `data/schema1115_two_stage/merged_with_gpt62_1000/`.
+- `schemas/` — `1115/` (authoritative Schema 1115), `v3.1.0/schema1026.xlsx` (KG-40 default), `v3.2.0/schema1115.xlsx`.
+- `outputs/` & `models/` — Gitignored trained adapters (`qwen38_*`, `qwen4_*`, `imported_adapters/`, `models/medicalner-lora/`).
 
-LLaMA-Factory must be installed separately (`llamafactory-cli` on PATH). Training from committed datasets does not require `GEMINI_API_KEY`.
+## Key Invariants & Guardrails
 
-## Pipeline Commands
+1. **Ontology SHA-256**: `agent/kg_agent/ontology.json` must remain LF-SHA256-matched to `data/schema1115_two_stage/merged_with_gpt62_1000/STAGE_RELEASE.json` (`496a2208a235563d8f5346d182a15212d54df05010950f68904c9d4af4d6200f`) and identical to `schemas/1115/ontology.json`.
+2. **Adapter Contract Verification**: Never edit `adapter_config.json` inside trained adapters; `npu_generator.check_adapter_manifest()` verifies `adapter_files_digest` + `adapter_final_sha256` against `training_manifest.json`.
+3. **NPU Server Untracked Paths**: Preserve `.gitignore` coverage and paths listed in `docs/untracked_files.md` (`outputs/*`, `models/medicalner-lora/`, `data/schema1115_two_stage/**/*.jsonl`, `benchmarks/predictions/*_run/`, `logs/`, `.cache/`, `kernel_meta/`).
+4. **Cross-Module Runtime Imports**: `benchmarks/inference/npu_generator.py` imports `docker/npu_flash_attn.py`, `experiments/qwen38_27b_schema1115_two_stage/scripts/npu_gated_delta_rule.py`, and `experiments/qwen4_35b_schema1115_two_stage/scripts/{qwen4_encoding.py,train_qwen4_npu.py}`.
 
-All scripts run from the repo root. They source `.env` and set `PYTHONPATH=src`.
-
-```bash
-# 1. Generate CoT extraction data (smoke test)
-MAX_SAMPLES=3 WORKERS=1 bash scripts/01_generate_cot_data.sh
-
-# 1. Full generation (specific-CoT style)
-COT_STYLE=specific WORKERS=4 bash scripts/01_generate_cot_data.sh
-
-# 2. Convert filtered output to LLaMA-Factory ShareGPT format
-bash scripts/02_convert_to_llamafactory.sh data/generated/cot_filtered_merged.json kg_cot_specific_614 specific
-
-# 3. Train QLoRA adapter (specific | standard | sft)
-PYTHONNOUSERSITE=1 bash scripts/03_train_lora.sh specific
-
-# 4. Compare base vs adapter outputs on eval cases
-bash scripts/04_compare_outputs.sh
-
-# End-to-end specific-CoT pipeline (generate + convert + train)
-bash scripts/run_specific_pipeline.sh data/raw/mental_disorders_20251125_165535.json
-```
-
-## Running Python Modules Directly
-
-Scripts invoke Python modules with `PYTHONPATH=src python3 -m kg_lora.<module>`. To run a module directly:
+## Running Tests (CPU-only, no weights needed)
 
 ```bash
-PYTHONPATH=src python3 -m kg_lora.generate_cot_data --help
-PYTHONPATH=src python3 -m kg_lora.convert_to_llamafactory --help
-PYTHONPATH=src python3 -m kg_lora.compare_qwen_outputs --help
-PYTHONPATH=src python3 -m kg_lora.analyze_compare_outputs --input <path>
-PYTHONPATH=src python3 -m kg_lora.analyze_kg_outputs --input <path>
+pytest -q
+python3 -m unittest discover -s benchmarks/tests -p 'test_*.py' -v
+python3 -m unittest discover -s benchmarks/inference -p 'test_*.py' -v
 ```
-
-## Architecture
-
-**Data flow:** raw disorder JSON -> Gemini CoT generation -> filtered JSON -> ShareGPT conversion (with think-tag normalization) -> LLaMA-Factory QLoRA training -> adapter evaluation
-
-**`src/kg_lora/` modules:**
-- `generate_cot_data.py` — Calls Gemini API (via raw urllib, no SDK) to extract KG triples from medical text. Supports two extraction modes: `single_pass` (truncate long texts) and `chunk_merge` (split into overlapping chunks, merge entities/relations, then run a repair pass). Two CoT prompt styles: `specific` (sample-specific reasoning) and `template` (generic 6-step reasoning). Includes quality filtering that rejects outputs with <3 entities or dangling ("ghost") relations.
-- `convert_to_llamafactory.py` — Converts generation output to ShareGPT message format (system/user/assistant turns) and registers the dataset in `data/llamafactory/dataset_info.json`. Normalizes Gemini-style `<thinking>` tags to Qwen3-native `<think>` tags. Can export chunk-level traces as standalone SFT samples.
-- `compare_qwen_outputs.py` — Loads base Qwen3-8B and LoRA adapters one at a time (to save GPU memory), runs inference on eval cases, saves per-model output JSONs. Supports 4-bit/8-bit quantization.
-- `analyze_compare_outputs.py` / `analyze_kg_outputs.py` — Summary statistics (entity/relation counts, valid JSON ratio) over output files.
-
-**Key conventions:**
-- The KG system prompt and schema tables are duplicated across `generate_cot_data.py`, `convert_to_llamafactory.py`, and `compare_qwen_outputs.py` as module-level constants (`SYSTEM_PROMPT`, `HIGH_COVERAGE_REQUIREMENTS`, `COT_TEMPLATE_PROMPT`, `COT_SPECIFIC_PROMPT`). Changes to the schema must be synchronized across all three files.
-- **Think tag convention:** Gemini generation uses `<thinking>`/`</thinking>` tags. The conversion step normalizes these to Qwen3-native `<think>`/`</think>` tags via `normalize_qwen_think_tags()`. The training script (`03_train_lora.sh`) validates that no `<thinking>` tags remain in the dataset before launching training.
-- Entity deduplication uses `(label, normalized_name)` as the key; relation deduplication uses the full 5-tuple `(source, target, relation_type, relation_name, relation)`.
-- All JSON output uses `ensure_ascii=False` and `indent=2`.
-- Training configs use `Qwen/Qwen3-8B` (base, not Instruct — the Instruct variant is unavailable on the Huawei HF mirror) with 4-bit QLoRA (bitsandbytes), LoRA rank 8, `lora_target: all`, bf16 compute, cosine LR schedule. CoT configs use `cutoff_len: 16384`; plain SFT uses `cutoff_len: 4096`. Eval and checkpointing run every 10 steps with `load_best_model_at_end: true`.
-- The training script sets HF cache paths under `.cache/` by default. Override `KG_CACHE_ROOT` or `HF_HOME` for different disk layouts.
-
-**Environment variables** (see `.env.example`): `GEMINI_API_KEY` (required for generation), `BASE_MODEL`, `SPECIFIC_ADAPTER`, `STANDARD_ADAPTER`, `KG_DATA_PATH`, `KG_OUTPUT_ROOT`, `KG_CACHE_ROOT`.
-
-**Committed data:** Raw source JSON, two generated CoT datasets (0413), and two converted LLaMA-Factory training JSONs are committed. Model weights are not committed.

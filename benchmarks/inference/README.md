@@ -1,6 +1,6 @@
-# KG40 多模型两阶段推理与一致性评测（Qwen3-8B / Qwen3.8-27B / Qwen4-35B-A3B）
+# KG40 多模型两阶段推理与一致性评测（Qwen3-8B / Qwen3.5-9B / Qwen3.8-27B / Qwen4-35B-A3B）
 
-本目录提供统一的两阶段 KG 抽取推理与评测流水线，原生兼容 **昇腾 NPU（`torch_npu`）** 与 **CUDA**，通过 `--profile` 适配三套模型架构与镜像，并支持 **同作业串跑 LoRA + 纯基模（`--mode both`）**——底座模型仅加载一次，LoRA 跑完后通过 `model.disable_adapter()` 零显存切换为纯基模，使用 **逐字完全一致的 Prompt（`enable_thinking=False`）** 完成公平对照。
+本目录提供统一的两阶段 KG 抽取推理与评测流水线，原生兼容 **昇腾 NPU（`torch_npu`）** 与 **CUDA**，通过 `--profile` 适配多套模型架构与镜像，并支持 **同作业串跑 LoRA + 纯基模（`--mode both`）**——底座模型仅加载一次，LoRA 跑完后通过 `model.disable_adapter()` 零显存切换为纯基模，使用 **逐字完全一致的 Prompt（`enable_thinking=False`）** 完成公平对照。
 
 ## 模型 Profile 总览
 
@@ -8,6 +8,8 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | `qwen4-35b` | `Qwen4-35B-A3B` | `v4.0` | **2× 910B** (`-g 2 -c 40 -m 240G`，可 `--npu-count 4`) | `both` (`lora` + `base`) | `trust_remote_code=True`、`qwen4_encoding.py` 防注入直编、Layer-2 38.15 GiB PLE CPU 卸载 + 均匀多卡分发、`grouped_mm`、本地 `/tmp` Triton 缓存隔离 |
 | `qwen38-27b` | `Qwen3.8-27B` | `v3.0` | **2× 910B** (`-g 2 -c 40 -m 240G`) | `both` (`lora` + `base`) | `device_map="balanced"`、`npu_flash_attn.py` SDPA 自检、`npu_gated_delta_rule.py` 线性注意力补丁 |
+| `qwen35-9b-ep1` / `qwen35-9b-ep2` | `Qwen3.5-9B` | `v3.0` | **1× 910B** (`-g 1 -c 20 -m 120G`) | `lora` | `qwen3_5` 混合注意力架构 + `npu_gated_delta_rule.py` 补丁、Schema 1115 `3200/600` 切窗、权重位于 `outputs/imported_adapters/` |
+| `qwen3-8b-v2-ep1` / `qwen3-8b-v2-ep2` | `Qwen3-8B` | `v3.0` | **1× 910B** (`-g 1 -c 20 -m 120G`) | `lora` | Schema 1115 `v2_fixed` 纯 BF16 LoRA、`3200/600` 切窗、权重位于 `outputs/imported_adapters/` |
 | `qwen3-8b` | `Qwen3-8B` | `v2.0` | **1× 910B** (`-g 1 -c 20 -m 120G`) | `lora` | 向后兼容旧版 MedicalNER-Qwen3 LoRA（`legacy` prompt、`2400/400` 切窗） |
 
 - `qwen38-27b` 与 `qwen4-35b` 默认均采用：**Schema 1115 训练 Prompt 头部 + `3200/600` 切窗 + Schema v3.1.0 实体/关系词表约束**（自动过滤并审计超纲行；支持 `--schema schema1115` 切换），**贪心确定性解码（`do_sample=False`）**，**`enable_thinking=False`（无思维链）**。

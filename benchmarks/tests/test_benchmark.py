@@ -173,7 +173,7 @@ class BenchmarkTests(unittest.TestCase):
 
             def generate_many(self, prompts, stage, **kwargs):
                 output = ("Disease\tAlpha\tAlpha\nSymptom\tbeta\tbeta\n" if stage == "entities" else
-                          "Symptom\tbeta\tis_associated_symptom_of\tDisease\tAlpha\tAlpha has beta.\n")
+                          "Symptom\tbeta\tis_symptom_of\tDisease\tAlpha\tAlpha has beta.\n")
                 return [{"completion_text": output, "trace": {"complete": True, "eos_observed": True,
                         "budget_exhausted": False, "deadline_exhausted": False}} for _ in prompts]
 

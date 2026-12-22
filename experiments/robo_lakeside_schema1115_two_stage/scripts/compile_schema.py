@@ -14,7 +14,9 @@ CORPUS = RELEASE.parent / "robo_lakeside_schema1026_who_articles_20261109"
 SCHEMA_DIR = REPO / "schemas/1115"
 WORKBOOK = SCHEMA_DIR / "schema1115.xlsx"
 ONTOLOGY_FILE = SCHEMA_DIR / "ontology.json"
-sys.path.insert(0, str(CORPUS / "code/src"))
+sys.path.insert(0, str(REPO / "src"))
+if (CORPUS / "code/src").is_dir():
+    sys.path.insert(0, str(CORPUS / "code/src"))
 from kg_lora.workbook_schema import read_workbook_tables, split_properties
 
 
