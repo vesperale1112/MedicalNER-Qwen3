@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
 cd "${PROJECT_DIR}"
 
-# 兜底加载昇腾 CANN 环境（v4.0 / verl-910b 基础镜像可能未自动导出）
+# 兜底加载昇腾 CANN 环境（v4.x / verl-910b 基础镜像可能未自动导出）
 if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -z "${ASCEND_HOME_PATH:-}" ]]; then
     for _ascend_env in /usr/local/Ascend/cann/set_env.sh /usr/local/Ascend/ascend-toolkit/set_env.sh; do
         if [[ -f "${_ascend_env}" ]]; then
@@ -20,7 +20,20 @@ if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -z "${ASCEND_HOME_PATH:-}" ]]; then
     done
 fi
 
-# 缓存放共享存储，TMPDIR 与 Triton/Inductor 编译缓存必须留在容器本地 /tmp
+# 兜底导出 vllm-ascend 自定义算子包路径（v4.1 已在镜像 ENV 固化；此处保留兼容 v4.0 及防止 set_env.sh 覆盖）
+_VLLM_ASCEND_CUSTOM_OPP="${VLLM_ASCEND_CUSTOM_OPP:-/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer}"
+if [[ -f "${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib/libcust_opapi.so" ]]; then
+    case ":${ASCEND_CUSTOM_OPP_PATH:-}:" in
+        *":${_VLLM_ASCEND_CUSTOM_OPP}:"*) ;;
+        *) export ASCEND_CUSTOM_OPP_PATH="${_VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}" ;;
+    esac
+    case ":${LD_LIBRARY_PATH:-}:" in
+        *":${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib:"*) ;;
+        *) export LD_LIBRARY_PATH="${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
+    esac
+fi
+
+# 缓存放共享存储，TMPDIR 与 Triton/Inductor/vLLM 编译缓存必须留在容器本地 /tmp（防止多作业并发写共享 .cache 互相锁文件）
 KG_CACHE_ROOT="${KG_CACHE_ROOT:-${PROJECT_DIR}/.cache}"
 export HF_HOME="${HF_HOME:-${KG_CACHE_ROOT}/huggingface}"
 export HUGGINGFACE_HUB_CACHE="${HUGGINGFACE_HUB_CACHE:-${HF_HOME}/hub}"
@@ -34,8 +47,9 @@ export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-${TRITON_HOME}/cache}"
 export TRITON_DUMP_DIR="${TRITON_DUMP_DIR:-${TRITON_HOME}/dump}"
 export TRITON_OVERRIDE_DIR="${TRITON_OVERRIDE_DIR:-${TRITON_HOME}/override}"
 export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-${TMPDIR}/corpus_inductor_${JOB_SCOPE}}"
+export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-${TMPDIR}/corpus_vllm_${JOB_SCOPE}}"
 mkdir -p "${HF_HOME}" "${HUGGINGFACE_HUB_CACHE}" "${HF_DATASETS_CACHE}" "${MPLCONFIGDIR}"
-mkdir -p "${TMPDIR}" "${TRITON_CACHE_DIR}" "${TRITON_DUMP_DIR}" "${TRITON_OVERRIDE_DIR}" "${TORCHINDUCTOR_CACHE_DIR}" 2>/dev/null || true
+mkdir -p "${TMPDIR}" "${TRITON_CACHE_DIR}" "${TRITON_DUMP_DIR}" "${TRITON_OVERRIDE_DIR}" "${TORCHINDUCTOR_CACHE_DIR}" "${VLLM_CACHE_ROOT}" 2>/dev/null || true
 
 export PYTHONNOUSERSITE=1
 export PYTHONUNBUFFERED=1
@@ -192,6 +206,8 @@ echo "SCHEMA / STYLE    : ${SCHEMA} / ${PROMPT_STYLE} (window=${SHORT_CHARS}/${W
 echo "BATCH / CHUNK     : batch_size=${BATCH_SIZE}, chunk_docs=${CHUNK_DOCS}"
 echo "RUNTIME           : device=${DEVICE}, attn=${ATTN_IMPL}, experts=${EXPERTS_IMPL}, ple_offload=${PLE_CPU_OFFLOAD}, delta_rule=${NPU_FAST_DELTA_RULE}"
 echo "VLLM              : lora_mode=${VLLM_LORA_MODE}, tp=${VLLM_TP:-auto}, mem_util=${VLLM_GPU_MEM_UTIL}, eager=${VLLM_ENFORCE_EAGER}"
+echo "VLLM_CACHE_ROOT   : ${VLLM_CACHE_ROOT}"
+echo "CUSTOM_OPP_PATH   : ${ASCEND_CUSTOM_OPP_PATH:-<unset>}"
 echo "ASCEND_VISIBLE    : ${ASCEND_VISIBLE_DEVICES:-<unset>}"
 echo "ASCEND_RT_VISIBLE : ${ASCEND_RT_VISIBLE_DEVICES:-<unset>}"
 which python3

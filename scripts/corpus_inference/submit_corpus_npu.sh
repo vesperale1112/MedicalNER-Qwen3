@@ -3,11 +3,11 @@
 # 严格遵循 1:20:120 资源配比与 slurm.pl 风格（JOB=1:1 logs/...JOB.log --cmd "..."）。
 #
 # 常用示例（建议全部先加 --dry-run 核对）：
-#   # 1. 探测 v4.0 镜像中的 vLLM-Ascend（1卡测 Qwen3-8B / 4卡测 Qwen4-35B-A3B）
+#   # 1. 探测 v4.1 镜像中的 vLLM-Ascend（1卡测 Qwen3-8B / 4卡测 Qwen4-35B-A3B）
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen3-8b-v2-ep2 --dry-run
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen4-35b --dry-run
 #
-#   # 2. 先跑 100 篇冒烟测速（HF 后端：Qwen3-8B 1卡 v3.0 / Qwen4 4卡 v4.0 关闭 PLE CPU 卸载）
+#   # 2. 先跑 100 篇冒烟测速（HF 后端：Qwen3-8B 1卡 v3.0 / Qwen4 4卡 v4.1 关闭 PLE CPU 卸载）
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100 --dry-run
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 100 --dry-run
 #
@@ -15,7 +15,7 @@
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --num-shards 4 --submit-all-shards
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b
 #
-#   # 4. 若 vLLM-Ascend 探测通过，一键切 --backend vllm（自动使用 v4.0 镜像）
+#   # 4. Qwen3-8B 走 vLLM-Ascend 动态 LoRA + ACLGraph（自动使用 v4.1 镜像）
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --num-shards 4 --submit-all-shards --dry-run
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --dry-run
 set -euo pipefail
@@ -141,7 +141,7 @@ case "${PROFILE,,}" in
     qwen4|qwen4-35b|qwen4-35b-a3b)
         PROFILE="qwen4-35b"
         DEFAULT_NPU_COUNT="4"
-        DEFAULT_HF_IMAGE_TAG="v4.0"
+        DEFAULT_HF_IMAGE_TAG="v4.1"
         ;;
     *)
         echo "ERROR: unknown --profile '${PROFILE}'" >&2
@@ -150,7 +150,7 @@ case "${PROFILE,,}" in
 esac
 
 if [[ "${TASK_ACTION}" == "probe_vllm" || "${BACKEND}" == "vllm" ]]; then
-    DEFAULT_IMAGE_TAG="v4.0"
+    DEFAULT_IMAGE_TAG="v4.1"
 else
     DEFAULT_IMAGE_TAG="${DEFAULT_HF_IMAGE_TAG}"
 fi

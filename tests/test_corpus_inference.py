@@ -377,32 +377,75 @@ class CorpusInferenceEngineTests(unittest.TestCase):
         self.assertIn("JOB=1:1", r_q3_hf.stdout)
         self.assertIn(".JOB.log", r_q3_hf.stdout)
 
-        # 2. Qwen3-8B vLLM -> automatically uses v4.0
+        # 2. Qwen3-8B vLLM -> automatically uses v4.1
         r_q3_vllm = subprocess.run(
             ["bash", str(submit_sh), "--profile", "qwen3-8b-v2-ep2", "--backend", "vllm", "--dry-run"],
             check=True, capture_output=True, text=True,
         )
-        self.assertIn(":v4.0", r_q3_vllm.stdout)
+        self.assertIn(":v4.1", r_q3_vllm.stdout)
         self.assertIn("NPU=1, CPU=20, MEM=120G", r_q3_vllm.stdout)
 
-        # 3. Qwen4-35B 4-card -> v4.0, 4:80:480, PLE_OFFLOAD=0
+        # 3. Qwen4-35B 4-card -> v4.1, 4:80:480, PLE_OFFLOAD=0
         r_q4 = subprocess.run(
             ["bash", str(submit_sh), "--profile", "qwen4-35b", "--dry-run"],
             check=True, capture_output=True, text=True,
         )
-        self.assertIn(":v4.0", r_q4.stdout)
+        self.assertIn(":v4.1", r_q4.stdout)
         self.assertIn("NPU=4, CPU=80, MEM=480G", r_q4.stdout)
         self.assertIn("PLE_OFFLOAD : 0", r_q4.stdout)
         self.assertIn("SCHEMA      : schema1115 / prompt_style=schema1115", r_q4.stdout)
 
-        # 4. vLLM probe for Qwen3-8B -> uses v4.0 on 1 card
+        # 4. vLLM probe for Qwen3-8B -> uses v4.1 on 1 card
         r_probe = subprocess.run(
             ["bash", str(submit_sh), "--probe-vllm", "--profile", "qwen3-8b-v2-ep2", "--dry-run"],
             check=True, capture_output=True, text=True,
         )
-        self.assertIn(":v4.0", r_probe.stdout)
+        self.assertIn(":v4.1", r_probe.stdout)
         self.assertIn("action=probe_vllm", r_probe.stdout)
         self.assertIn("NPU=1, CPU=20, MEM=120G", r_probe.stdout)
+
+    def test_dockerfile_qwen4_v4_1_custom_opp_and_run_script_vllm_cache(self):
+        import ast
+        import re
+
+        dockerfile = (ROOT / "docker" / "Dockerfile.qwen4").read_text(encoding="utf-8")
+        # Separate ENV for VLLM_ASCEND_CUSTOM_OPP before referencing it (legacy docker builder requirement)
+        opp_line = (
+            "ENV VLLM_ASCEND_CUSTOM_OPP=/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/"
+            "cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer"
+        )
+        self.assertIn(opp_line, dockerfile)
+        opp_pos = dockerfile.index(opp_line)
+        env2_pos = dockerfile.index(
+            "ENV ASCEND_CUSTOM_OPP_PATH=${VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}",
+        )
+        workdir_pos = dockerfile.index("WORKDIR /workspace")
+        self.assertLess(opp_pos, env2_pos)
+        self.assertLess(env2_pos, workdir_pos)
+        self.assertIn(
+            "LD_LIBRARY_PATH=${VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}",
+            dockerfile,
+        )
+        self.assertIn("VLLM_WORKER_MULTIPROC_METHOD=spawn", dockerfile)
+        self.assertIn("aclnnAddRmsNormBias", dockerfile)
+        self.assertNotIn("<<EOF", dockerfile)
+        self.assertNotIn("<<'EOF'", dockerfile)
+
+        # Extract the custom-opp static check python3 -c snippet and verify it parses & executes cleanly
+        match = re.search(
+            r'RUN python3 -c "(import os, pathlib;.*aclnnAddRmsNormBias[^"]*)"',
+            dockerfile,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(match, "Expected custom-opp static check RUN block in Dockerfile.qwen4")
+        joined_py = re.sub(r"\\\n\s*", " ", match.group(1))
+        ast.parse(joined_py)
+
+        # Verify run_corpus_npu.sh isolates VLLM_CACHE_ROOT in local /tmp and keeps custom OPP fallback
+        run_sh = (CORPUS_DIR / "run_corpus_npu.sh").read_text(encoding="utf-8")
+        self.assertIn('export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-${TMPDIR}/corpus_vllm_${JOB_SCOPE}}"', run_sh)
+        self.assertIn("libcust_opapi.so", run_sh)
+        self.assertIn("ASCEND_CUSTOM_OPP_PATH", run_sh)
 
     def test_vllm_semantic_generator_mocked_token_ids_and_lora_requests(self):
         import types

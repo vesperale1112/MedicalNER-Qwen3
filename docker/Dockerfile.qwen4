@@ -98,4 +98,32 @@ RUN python3 -c "import importlib.metadata as md, importlib.util, pathlib, py_com
     print('[docker-qwen4] torch_npu == ' + npu_ver); \
     print('\n'.join('[docker-qwen4] ' + p + ' == ' + md.version(p) for p in ('torch', 'transformers', 'peft', 'accelerate', 'deepspeed', 'safetensors', 'tokenizers', 'tiktoken')))"
 
+# 修复基础镜像 quay.io/ascend/verl:latest-vllm-910b-ubuntu 未导出 vllm-ascend 自定义算子包路径的问题：
+# - aclnnAddRmsNormBias 位于 vllm-ascend 编译生成的 custom_transformer/op_api/lib/libcust_opapi.so，
+#   未导出 ASCEND_CUSTOM_OPP_PATH 与 LD_LIBRARY_PATH 时，vllm-ascend 在图编译与 Eager 模式下均会报错；
+# - 必须采用追加方式，严禁覆盖基础镜像原有 LD_LIBRARY_PATH；
+# - 同时固化 VLLM_WORKER_MULTIPROC_METHOD=spawn，避免昇腾 NPU 下 EngineCore fork 报错；
+# - VLLM_ASCEND_CUSTOM_OPP 单独占一行 ENV，再在下一条 ENV 中引用，兼容 legacy docker builder 展开。
+ENV VLLM_ASCEND_CUSTOM_OPP=/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer
+ENV ASCEND_CUSTOM_OPP_PATH=${VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}} \
+    LD_LIBRARY_PATH=${VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}} \
+    VLLM_WORKER_MULTIPROC_METHOD=spawn
+# 构建期纯静态校验（不导入 torch_npu，避免依赖宿主机 libascend_hal.so）：
+# 若基础镜像包含该自定义算子目录，则确认 libcust_opapi.so 存在且包含 aclnnAddRmsNormBias，且环境变量已正确展开生效。
+RUN python3 -c "import os, pathlib; \
+    opp = pathlib.Path(os.environ['VLLM_ASCEND_CUSTOM_OPP']); \
+    so = opp / 'op_api/lib/libcust_opapi.so'; \
+    custom_opp = os.environ.get('ASCEND_CUSTOM_OPP_PATH', ''); \
+    ld_path = os.environ.get('LD_LIBRARY_PATH', ''); \
+    mp_method = os.environ.get('VLLM_WORKER_MULTIPROC_METHOD', ''); \
+    print('[docker-qwen4] ASCEND_CUSTOM_OPP_PATH =', custom_opp); \
+    print('[docker-qwen4] VLLM_WORKER_MULTIPROC_METHOD =', mp_method); \
+    assert str(opp) in custom_opp and chr(36) not in custom_opp and chr(125) not in custom_opp, f'bad ASCEND_CUSTOM_OPP_PATH={custom_opp}'; \
+    assert str(opp / 'op_api/lib') in ld_path and chr(36) not in ld_path and chr(125) not in ld_path, f'bad LD_LIBRARY_PATH={ld_path}'; \
+    assert mp_method == 'spawn', f'unexpected VLLM_WORKER_MULTIPROC_METHOD={mp_method}'; \
+    has_vllm_ascend = pathlib.Path('/vllm-ascend').is_dir(); \
+    assert (not has_vllm_ascend) or so.is_file(), f'missing {so}'; \
+    assert (not has_vllm_ascend) or (b'aclnnAddRmsNormBias' in so.read_bytes()), f'aclnnAddRmsNormBias not found in {so}'; \
+    print('[docker-qwen4] verified custom op library:', so if has_vllm_ascend else 'skipped (/vllm-ascend absent)')"
+
 WORKDIR /workspace
