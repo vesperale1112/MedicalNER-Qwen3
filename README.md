@@ -41,7 +41,7 @@ MedicalNER-Qwen3/
 │   └── schema1115_two_stage/                     # 两阶段训练集（STAGE_RELEASE.json 已追踪，*.jsonl 本地/服务器未追踪）
 ├── docs/                                         # 运维文档（NPU 镜像防踩坑、服务器未追踪文件清单）与论文/进展材料
 ├── models/                                       # 本地/服务器未追踪模型权重（如 medicalner-lora/）
-├── outputs/                                      # 未追踪训练产物与导入权重（qwen38_*/qwen4_*/imported_adapters/）
+├── outputs/                                      # 未追踪训练产物与权重（qwen38_*/qwen4_*/qwen35_9b_*/qwen3_8b_*）
 ├── src/kg_lora/workbook_schema.py                # Excel Schema 编译辅助模块
 └── tests/                                        # NPU 两阶段训练流水线测试（Qwen3.8-27B / Qwen4-35B）
 ```
@@ -81,8 +81,8 @@ bash scripts/build_medicalner_qwen4_npu_image.sh
 | :--- | :--- | :---: | :---: | :--- |
 | `qwen4-35b` | `Qwen4-35B-A3B` | `v4.0` | 2× 910B | `outputs/qwen4_35b_schema1115_two_stage/{entities,relations}` |
 | `qwen38-27b` | `Qwen3.8-27B` | `v3.0` | 2× 910B | `outputs/qwen38_27b_schema1115_two_stage/{entities,relations}` |
-| `qwen35-9b-ep1` / `qwen35-9b-ep2` | `Qwen3.5-9B` | `v3.0` | 1× 910B | `outputs/imported_adapters/qwen35_9b_schema1115_v2_ep{1,2}/{entities,relations}` |
-| `qwen3-8b-v2-ep1` / `qwen3-8b-v2-ep2` | `Qwen3-8B` | `v3.0` | 1× 910B | `outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep{1,2}/{entities,relations}` |
+| `qwen35-9b-ep1` / `qwen35-9b-ep2` | `Qwen3.5-9B` | `v3.0` | 1× 910B | `outputs/qwen35_9b_schema1115_v2_ep{1,2}/{entities,relations}` |
+| `qwen3-8b-v2-ep1` / `qwen3-8b-v2-ep2` | `Qwen3-8B` | `v3.0` | 1× 910B | `outputs/qwen3_8b_schema1115_v2_fixed_ep{1,2}/{entities,relations}` |
 | `qwen3-8b` | `Qwen3-8B` | `v2.0` | 1× 910B | `models/medicalner-lora/adapters/...` |
 
 ```bash

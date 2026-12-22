@@ -106,10 +106,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         display_name="Qwen3-8B (Schema 1115 v2 ep1)",
         base_model="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B",
         entity_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen3_8b_schema1115_v2_fixed_ep1" / "entities"
+            ROOT / "outputs" / "qwen3_8b_schema1115_v2_fixed_ep1" / "entities"
         ),
         relation_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen3_8b_schema1115_v2_fixed_ep1" / "relations"
+            ROOT / "outputs" / "qwen3_8b_schema1115_v2_fixed_ep1" / "relations"
         ),
         image_tag="v3.0",
         npu_count=1,
@@ -131,10 +131,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         display_name="Qwen3-8B (Schema 1115 v2 ep2)",
         base_model="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3-8B",
         entity_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen3_8b_schema1115_v2_fixed_ep2" / "entities"
+            ROOT / "outputs" / "qwen3_8b_schema1115_v2_fixed_ep2" / "entities"
         ),
         relation_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen3_8b_schema1115_v2_fixed_ep2" / "relations"
+            ROOT / "outputs" / "qwen3_8b_schema1115_v2_fixed_ep2" / "relations"
         ),
         image_tag="v3.0",
         npu_count=1,
@@ -156,10 +156,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         display_name="Qwen3.5-9B (Schema 1115 v2 ep1)",
         base_model="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3.5-9B",
         entity_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen35_9b_schema1115_v2_ep1" / "entities"
+            ROOT / "outputs" / "qwen35_9b_schema1115_v2_ep1" / "entities"
         ),
         relation_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen35_9b_schema1115_v2_ep1" / "relations"
+            ROOT / "outputs" / "qwen35_9b_schema1115_v2_ep1" / "relations"
         ),
         image_tag="v3.0",
         npu_count=1,
@@ -181,10 +181,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         display_name="Qwen3.5-9B (Schema 1115 v2 ep2)",
         base_model="/aistor/sjtu/hpc_stor01/home/wangxiran/models/Qwen3.5-9B",
         entity_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen35_9b_schema1115_v2_ep2" / "entities"
+            ROOT / "outputs" / "qwen35_9b_schema1115_v2_ep2" / "entities"
         ),
         relation_adapter=str(
-            ROOT / "outputs" / "imported_adapters" / "qwen35_9b_schema1115_v2_ep2" / "relations"
+            ROOT / "outputs" / "qwen35_9b_schema1115_v2_ep2" / "relations"
         ),
         image_tag="v3.0",
         npu_count=1,

@@ -27,7 +27,7 @@ Two-stage medical knowledge graph extraction (**Schema 1115**: 18 entity types, 
 - `docker/` & `scripts/build_medicalner_qwen{3,4}_npu_image.sh` — Ascend NPU Dockerfiles (`:v3.0`, `:v4.0`), `requirements-npu*.txt`, and `npu_flash_attn.py`.
 - `scripts/schema1115_gpt62/` — GPT-6.2-sol 1,000-article selection, annotation, and merge scripts for `data/schema1115_two_stage/merged_with_gpt62_1000/`.
 - `schemas/` — `1115/` (authoritative Schema 1115), `v3.1.0/schema1026.xlsx` (KG-40 default), `v3.2.0/schema1115.xlsx`.
-- `outputs/` & `models/` — Gitignored trained adapters (`qwen38_*`, `qwen4_*`, `imported_adapters/`, `models/medicalner-lora/`).
+- `outputs/` & `models/` — Gitignored trained adapters (`outputs/qwen38_*`, `outputs/qwen4_*`, `outputs/qwen35_9b_*`, `outputs/qwen3_8b_*`, `models/medicalner-lora/`).
 
 ## Key Invariants & Guardrails
 

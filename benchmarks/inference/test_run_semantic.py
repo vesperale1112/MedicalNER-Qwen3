@@ -333,21 +333,22 @@ class NpuGeneratorTests(unittest.TestCase):
     def test_imported_schema1115_adapters_pass_manifest_verification(self):
         import model_profiles as mp
 
-        imported_root = ROOT / "outputs" / "imported_adapters"
-        if not imported_root.is_dir():
-            self.skipTest("outputs/imported_adapters not present locally")
+        checked = 0
         for profile_name in ("qwen3-8b-v2-ep1", "qwen3-8b-v2-ep2", "qwen35-9b-ep1", "qwen35-9b-ep2"):
             prof = mp.get_profile(profile_name)
             ent_dir = Path(prof.entity_adapter)
             rel_dir = Path(prof.relation_adapter)
             if not ent_dir.is_dir() or not rel_dir.is_dir():
-                self.skipTest(f"Adapters for {profile_name} not present locally")
+                continue
             ent_receipt = npu_generator.check_adapter_manifest(ent_dir, "entities")
             rel_receipt = npu_generator.check_adapter_manifest(rel_dir, "relations")
             self.assertEqual(ent_receipt["variant"], "short_source_complete_windows")
             self.assertEqual(rel_receipt["variant"], "short_canonical")
             self.assertEqual(ent_receipt["schema_version"], "medical-kg-extraction-schema1115")
             self.assertEqual(rel_receipt["schema_version"], "medical-kg-extraction-schema1115")
+            checked += 1
+        if checked == 0:
+            self.skipTest("Schema 1115 Qwen3-8B v2 / Qwen3.5-9B adapters not present under outputs/")
 
     def test_npu_device_load_oom_retry_and_base_sha_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1146,7 +1147,7 @@ class DualModeAndArchitectureTests(unittest.TestCase):
         self.assertIn(":v3.0", dry_q3_v2.stdout)
         self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q3_v2.stdout)
         self.assertIn("PROFILE / MODE   : qwen3-8b-v2-ep2 / lora", dry_q3_v2.stdout)
-        self.assertIn("outputs/imported_adapters/qwen3_8b_schema1115_v2_fixed_ep2/entities", dry_q3_v2.stdout)
+        self.assertIn("outputs/qwen3_8b_schema1115_v2_fixed_ep2/entities", dry_q3_v2.stdout)
         self.assertIn("benchmarks/predictions/kg40_qwen3_8b_schema1115_v2_fixed_ep2.json", dry_q3_v2.stdout)
 
         # Imported Qwen3.5-9B Schema 1115 v2 ep1 (1x NPU, v3.0, DeltaNet patch enabled)
@@ -1159,7 +1160,7 @@ class DualModeAndArchitectureTests(unittest.TestCase):
         self.assertIn("NPU=1, CPU=20, MEM=120G", dry_q35.stdout)
         self.assertIn("PROFILE / MODE   : qwen35-9b-ep1 / lora", dry_q35.stdout)
         self.assertIn("delta_rule=1", dry_q35.stdout)
-        self.assertIn("outputs/imported_adapters/qwen35_9b_schema1115_v2_ep1/entities", dry_q35.stdout)
+        self.assertIn("outputs/qwen35_9b_schema1115_v2_ep1/entities", dry_q35.stdout)
         self.assertIn("benchmarks/predictions/kg40_qwen35_9b_schema1115_v2_ep1.json", dry_q35.stdout)
 
     def test_supports_use_model_defaults_unwraps_peft_and_rejects_var_keyword_only(self):
