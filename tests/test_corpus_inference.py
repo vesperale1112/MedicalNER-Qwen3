@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -503,14 +504,16 @@ class CorpusInferenceEngineTests(unittest.TestCase):
             )
 
             with mock.patch.dict(sys.modules, {
-                "torch": fake_torch,
-                "torch_npu": fake_torch_npu,
                 "transformers": fake_transformers,
                 "vllm": fake_vllm,
                 "vllm.inputs": fake_vllm_inputs,
                 "vllm.lora": fake_vllm_lora,
                 "vllm.lora.request": fake_vllm_lora_req,
-            }):
+            }), mock.patch.dict(os.environ, {
+                "ASCEND_VISIBLE_DEVICES": "7,0,1,2,3,4,5,6",
+                "ASCEND_RT_VISIBLE_DEVICES": "4",
+            }, clear=False):
+                os.environ.pop("VLLM_WORKER_MULTIPROC_METHOD", None)
                 gen = runner.VllmSemanticGenerator(
                     base_dir,
                     adapters["entities"],
@@ -521,9 +524,16 @@ class CorpusInferenceEngineTests(unittest.TestCase):
                     max_new_tokens=128,
                     batch_size=16,
                 )
+                self.assertEqual(os.environ.get("VLLM_WORKER_MULTIPROC_METHOD"), "spawn")
+                self.assertEqual(gen.device_info["device"], "npu")
+                self.assertEqual(gen.device_info["device_count"], 1)
                 self.assertTrue(recorded_llm_init["enable_lora"])
                 self.assertEqual(recorded_llm_init["max_lora_rank"], 16)
                 self.assertEqual(recorded_llm_init["tensor_parallel_size"], 1)
+
+                # Also verify range & multi-card env parsing without touching torch_npu
+                self.assertEqual(runner._count_visible_device_spec("0-2,4"), 4)
+                self.assertEqual(runner._count_visible_device_spec("0,1,2,3"), 4)
 
                 outs = gen.generate_many(["prompt A", "prompt B"], "entities", use_adapter=True)
                 self.assertEqual(len(outs), 2)

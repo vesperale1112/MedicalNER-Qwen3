@@ -253,6 +253,9 @@ if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
         PROBE_CMD+=(--input "${INPUT_JSON}")
     fi
     echo "===== Start vLLM-Ascend Probe ====="
+    export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
+    # 清理非标准 VLLM_* 外层脚本变量，避免 vLLM envs.py 打印 Unknown environment variable 警告
+    unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
     printf ' %q' "${PROBE_CMD[@]}"
     echo
     "${PROBE_CMD[@]}"
@@ -361,6 +364,10 @@ if [[ "${INCLUDE_RAW_COMPLETIONS}" == "1" ]]; then
 fi
 
 echo "===== Start Corpus Extraction ====="
+if [[ "${BACKEND}" == "vllm" ]]; then
+    export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
+fi
+unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
 printf ' %q' "${CMD[@]}"
 echo
 "${CMD[@]}"

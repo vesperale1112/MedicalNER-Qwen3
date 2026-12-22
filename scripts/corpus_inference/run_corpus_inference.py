@@ -290,6 +290,43 @@ def _load_stage1_cache_jsonl(stage1_jsonl: Path) -> dict[str, dict[str, Any]]:
     return by_id
 
 
+def _count_visible_device_spec(spec: str | None) -> int | None:
+    """Parse Ascend/CUDA device spec like ``'0,1,2,3'`` or ``'0-2,4'`` without initializing NPU/CUDA."""
+    if not spec or not spec.strip():
+        return None
+    total = 0
+    for token in spec.split(","):
+        part = token.strip()
+        if not part:
+            continue
+        if "-" in part:
+            lo_s, hi_s = part.split("-", 1)
+            if lo_s.strip().isdigit() and hi_s.strip().isdigit():
+                lo, hi = int(lo_s.strip()), int(hi_s.strip())
+                if hi >= lo:
+                    total += hi - lo + 1
+                    continue
+        total += 1
+    return total if total > 0 else None
+
+
+def _detect_vllm_device_from_env() -> tuple[str, int]:
+    """Infer accelerator type & visible count purely from env vars (never touches torch.npu before spawn)."""
+    for env_key in ("ASCEND_RT_VISIBLE_DEVICES", "ASCEND_VISIBLE_DEVICES"):
+        cnt = _count_visible_device_spec(os.environ.get(env_key))
+        if cnt is not None:
+            return "npu", cnt
+    cuda_cnt = _count_visible_device_spec(os.environ.get("CUDA_VISIBLE_DEVICES"))
+    if cuda_cnt is not None:
+        return "cuda", cuda_cnt
+    gpu_per_task = os.environ.get("GPU_PER_TASK")
+    if gpu_per_task and gpu_per_task.strip().isdigit() and int(gpu_per_task.strip()) > 0:
+        is_ascend = bool(os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH"))
+        return ("npu" if is_ascend else "cuda"), int(gpu_per_task.strip())
+    is_ascend = bool(os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH"))
+    return ("npu" if is_ascend else "cuda"), 1
+
+
 class VllmSemanticGenerator:
     """vLLM / vLLM-Ascend batched generator matching ``SemanticModelGenerator``'s contract.
 
@@ -368,7 +405,11 @@ class VllmSemanticGenerator:
         if self.profile_name == "qwen4-35b":
             configure_local_triton_cache()
 
-        import torch
+        # Critical on Ascend NPU: vLLM V1 spawns EngineCore worker subprocesses; CANN/torch_npu
+        # forbids re-initializing NPU inside a forked subprocess, so force 'spawn' BEFORE
+        # importing vllm and NEVER call torch.npu.* in the parent process.
+        os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+
         from transformers import AutoTokenizer
         from vllm import LLM, SamplingParams
 
@@ -385,19 +426,8 @@ class VllmSemanticGenerator:
 
             self._LoRARequest = LoRARequest
 
-        # Detect accelerator count for default TP
-        detected_count = 1
-        device_type = "cuda"
-        try:
-            import torch_npu  # type: ignore  # noqa: F401
-
-            if hasattr(torch, "npu") and torch.npu.is_available():
-                device_type = "npu"
-                detected_count = int(torch.npu.device_count())
-        except ImportError:
-            if hasattr(torch, "cuda") and torch.cuda.is_available():
-                detected_count = int(torch.cuda.device_count())
-
+        # Detect visible accelerator count from env vars without initializing NPU/CUDA runtime
+        device_type, detected_count = _detect_vllm_device_from_env()
         tp = int(tensor_parallel_size) if tensor_parallel_size is not None else max(1, detected_count)
 
         tok_kwargs: dict[str, Any] = {"local_files_only": True}

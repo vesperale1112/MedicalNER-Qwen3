@@ -16,11 +16,17 @@ from __future__ import annotations
 import argparse
 import importlib.metadata as md
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 import traceback
 from typing import Any
+
+# Critical on Ascend NPU: force 'spawn' BEFORE importing vllm so EngineCore never forks
+# an initialized CANN/torch_npu runtime context.
+os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -66,26 +72,33 @@ def collect_environment_info() -> dict[str, Any]:
         },
         "npu": {},
     }
+    # Query NPU HBM in an isolated short-lived subprocess so THIS parent process NEVER
+    # initializes CANN/torch_npu before vLLM launches EngineCore.
+    npu_probe_code = (
+        "import json, torch, torch_npu\n"
+        "cnt = int(torch_npu.npu.device_count())\n"
+        "devs = []\n"
+        "for i in range(cnt):\n"
+        "    e = {'index': i}\n"
+        "    try:\n"
+        "        fb, tb = torch.npu.mem_get_info(i)\n"
+        "        e['free_gb'] = round(fb / (1024**3), 2)\n"
+        "        e['total_gb'] = round(tb / (1024**3), 2)\n"
+        "    except Exception as exc:\n"
+        "        e['error'] = str(exc)\n"
+        "    devs.append(e)\n"
+        "print(json.dumps({'available': bool(torch.npu.is_available()), 'device_count': cnt, 'devices': devs}))\n"
+    )
     try:
-        import torch
-        import torch_npu  # type: ignore
-
-        count = int(torch_npu.npu.device_count())
-        devices = []
-        for idx in range(count):
-            entry: dict[str, Any] = {"index": idx}
-            try:
-                free_b, total_b = torch.npu.mem_get_info(idx)
-                entry["free_gb"] = round(free_b / (1024**3), 2)
-                entry["total_gb"] = round(total_b / (1024**3), 2)
-            except Exception as exc:
-                entry["error"] = str(exc)
-            devices.append(entry)
-        info["npu"] = {
-            "available": bool(torch.npu.is_available()),
-            "device_count": count,
-            "devices": devices,
-        }
+        proc = subprocess.run(
+            [sys.executable, "-c", npu_probe_code],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        last_json = next((ln for ln in reversed(proc.stdout.splitlines()) if ln.strip().startswith("{")), "")
+        info["npu"] = json.loads(last_json) if last_json else {"available": False, "error": "empty subprocess output"}
     except Exception as exc:
         info["npu"] = {"available": False, "error": f"{type(exc).__name__}: {exc}"}
 
