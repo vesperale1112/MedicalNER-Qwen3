@@ -298,6 +298,51 @@ def _build_balanced_max_memory(
     return max_memory
 
 
+def _build_qwen4_no_offload_max_memory(
+    device_type: str,
+    device_info: dict[str, Any],
+    *,
+    ple_card_cap_gib: int = 45,
+    remaining_backbone_gib: float = 62.0,
+    headroom_gib: int = 10,
+    cpu_gib: int = 160,
+) -> dict[int | str, str]:
+    """Compute asymmetric ``max_memory`` for Qwen4-35B-A3B without PLE CPU offload.
+
+    Qwen4's ``model.layers.1`` contains the 38.15 GiB Layer-2 PLE N-gram embedding table
+    (~40 GiB for that single no-split decoder layer), while the remaining 39 layers +
+    embeddings/lm_head total ~63.5 GiB. Standard ``device_map="balanced"`` divides total
+    weights uniformly across cards (~26 GiB/card on 4x 910B), which is smaller than
+    ``model.layers.1`` and causes Accelerate to spill layers onto CPU.
+
+    Instead, pair this ``max_memory`` with ``device_map="auto"`` so card 0 holds
+    ``embed_tokens + layers.0 + layers.1`` (~43 GiB, leaving ~17 GiB HBM headroom on
+    64 GB 910B), middle cards split ``layers.2..39`` evenly (~21 GiB each on 4x 910B),
+    and the last card keeps full usable HBM as a safety absorber against CPU spill.
+    """
+    count = int(device_info.get("device_count", 1))
+    devices_meta = {d["index"]: d for d in device_info.get("devices") or [] if "index" in d}
+    default_total_gib = 64 if device_type == "npu" else 48
+    usable: dict[int, int] = {}
+    for idx in range(count):
+        meta = devices_meta.get(idx, {})
+        free_gb = meta.get("free_memory_gb") or meta.get("total_memory_gb") or default_total_gib
+        usable[idx] = max(16, int(math.floor(float(free_gb) - headroom_gib)))
+
+    max_memory: dict[int | str, str] = {}
+    if count <= 1:
+        max_memory[0] = f"{usable.get(0, 48)}GiB"
+    else:
+        max_memory[0] = f"{min(usable[0], ple_card_cap_gib)}GiB"
+        other_cards = count - 1
+        mid_target = max(12, int(math.ceil((remaining_backbone_gib / other_cards) * 1.08)))
+        for idx in range(1, count - 1):
+            max_memory[idx] = f"{min(usable[idx], mid_target)}GiB"
+        max_memory[count - 1] = f"{usable[count - 1]}GiB"
+    max_memory["cpu"] = f"{cpu_gib}GiB"
+    return max_memory
+
+
 def _model_param_bytes(model: Any) -> int:
     total = 0
     seen: set[int] = set()
@@ -888,17 +933,31 @@ class SemanticModelGenerator:
                 already_placed = True
                 self.device_info["load_strategy"] = "cpu_ple_offload_single_device"
         elif self.device_count >= 2:
-            max_memory = _build_balanced_max_memory(self.device_type, self.device_info)
-            load_kwargs["low_cpu_mem_usage"] = True
-            load_kwargs["device_map"] = "balanced"
-            load_kwargs["max_memory"] = max_memory
-            self.device_info["load_strategy"] = "balanced_multi_device"
-            self.device_info["max_memory"] = max_memory
-            print(
-                f"[{self.profile_name}] Loading {base_path} (balanced across {self.device_count} devices, "
-                f"attn={selected_attn})...",
-                flush=True,
-            )
+            if self.profile_name == "qwen4-35b" and not use_ple_offload:
+                max_memory = _build_qwen4_no_offload_max_memory(self.device_type, self.device_info)
+                load_kwargs["low_cpu_mem_usage"] = True
+                load_kwargs["device_map"] = "auto"
+                load_kwargs["max_memory"] = max_memory
+                self.device_info["load_strategy"] = "qwen4_no_ple_offload_multi_device"
+                self.device_info["max_memory"] = max_memory
+                print(
+                    f"[{self.profile_name}] Loading {base_path} onto {self.device_count} devices "
+                    f"WITHOUT PLE CPU offload (attn={selected_attn}, experts={resolved_experts_impl}, "
+                    f"max_memory={max_memory})...",
+                    flush=True,
+                )
+            else:
+                max_memory = _build_balanced_max_memory(self.device_type, self.device_info)
+                load_kwargs["low_cpu_mem_usage"] = True
+                load_kwargs["device_map"] = "balanced"
+                load_kwargs["max_memory"] = max_memory
+                self.device_info["load_strategy"] = "balanced_multi_device"
+                self.device_info["max_memory"] = max_memory
+                print(
+                    f"[{self.profile_name}] Loading {base_path} (balanced across {self.device_count} devices, "
+                    f"attn={selected_attn})...",
+                    flush=True,
+                )
             t_load = time.monotonic()
             base_obj = AutoModelForCausalLM.from_pretrained(str(base_path), **load_kwargs)
             print(

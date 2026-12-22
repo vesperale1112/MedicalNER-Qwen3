@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+# 在交大昇腾公共调试机（szaic-hpc-debug-0003）上一键向 pdgpu-sjtu-ai 提交大规模文献语料 KG 抽取任务。
+# 严格遵循 1:20:120 资源配比与 slurm.pl 风格（JOB=1:1 logs/...JOB.log --cmd "..."）。
+#
+# 常用示例（建议全部先加 --dry-run 核对）：
+#   # 1. 探测 v4.0 镜像中的 vLLM-Ascend（1卡测 Qwen3-8B / 4卡测 Qwen4-35B-A3B）
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen3-8b-v2-ep2 --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen4-35b --dry-run
+#
+#   # 2. 先跑 100 篇冒烟测速（HF 后端：Qwen3-8B 1卡 v3.0 / Qwen4 4卡 v4.0 关闭 PLE CPU 卸载）
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100 --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 100 --dry-run
+#
+#   # 3. 正式提交：4 个独立 1 卡 Qwen3-8B 作业（各跑 1/4 分片）+ 1 个 4 卡 Qwen4 作业 = 满额 8 卡并行
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --num-shards 4 --submit-all-shards
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b
+#
+#   # 4. 若 vLLM-Ascend 探测通过，一键切 --backend vllm（自动使用 v4.0 镜像）
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --num-shards 4 --submit-all-shards --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --dry-run
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="${PROJECT_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+
+QUEUE="${QUEUE:-pdgpu-sjtu-ai}"
+TEAM="${TEAM:-wumengyue}"
+IMAGE_NAME="${IMAGE_NAME:-xiranwang-medicalner-qwen3}"
+IMAGE_TAG="${IMAGE_TAG:-}"
+IMAGE_FULL="${IMAGE_FULL:-}"
+
+TASK_ACTION="infer"
+PROFILE="${PROFILE:-qwen3-8b-v2-ep2}"
+BACKEND="${BACKEND:-hf}"
+MODE="${MODE:-lora}"
+STAGE_MODE="${STAGE_MODE:-interleaved}"
+STAGE1_INPUT="${STAGE1_INPUT:-}"
+INPUT_JSON="${INPUT_JSON:-data/treatment_related_articles/filtering/rescreen_keep_review_dedup.json}"
+OUTPUT_DIR="${OUTPUT_DIR:-}"
+NUM_SHARDS="${NUM_SHARDS:-1}"
+SHARD_ID="${SHARD_ID:-0}"
+SUBMIT_ALL_SHARDS=0
+LIMIT="${LIMIT:-}"
+
+NPU_COUNT="${NPU_COUNT:-}"
+CPU_COUNT="${CPU_COUNT:-}"
+MEM_LIMIT="${MEM_LIMIT:-}"
+
+BASE_MODEL="${BASE_MODEL:-}"
+ENTITY_ADAPTER="${ENTITY_ADAPTER:-}"
+RELATION_ADAPTER="${RELATION_ADAPTER:-}"
+SCHEMA="${SCHEMA:-schema1115}"
+PROMPT_STYLE="${PROMPT_STYLE:-schema1115}"
+SHORT_CHARS="${SHORT_CHARS:-3200}"
+WINDOW_OVERLAP="${WINDOW_OVERLAP:-600}"
+BATCH_SIZE="${BATCH_SIZE:-}"
+CHUNK_DOCS="${CHUNK_DOCS:-}"
+ATTN_IMPL="${ATTN_IMPL:-auto}"
+EXPERTS_IMPL="${EXPERTS_IMPL:-}"
+PLE_CPU_OFFLOAD="${PLE_CPU_OFFLOAD:-0}"
+NPU_FAST_DELTA_RULE="${NPU_FAST_DELTA_RULE:-}"
+DROP_INVALID_RECORDS="${DROP_INVALID_RECORDS:-0}"
+STRICT_STAGE2_STATUS="${STRICT_STAGE2_STATUS:-1}"
+RESUME="${RESUME:-1}"
+SKIP_FAILED="${SKIP_FAILED:-0}"
+
+VLLM_LORA_MODE="${VLLM_LORA_MODE:-dynamic}"
+VLLM_TP="${VLLM_TP:-}"
+VLLM_GPU_MEM_UTIL="${VLLM_GPU_MEM_UTIL:-0.90}"
+VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-}"
+VLLM_MAX_NUM_SEQS="${VLLM_MAX_NUM_SEQS:-}"
+VLLM_ENFORCE_EAGER="${VLLM_ENFORCE_EAGER:-0}"
+PROBE_PROMPTS="${PROBE_PROMPTS:-16}"
+
+DRY_RUN=0
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --probe-vllm) TASK_ACTION="probe_vllm"; shift ;;
+        --profile) PROFILE="${2:?missing value for $1}"; shift 2 ;;
+        --backend) BACKEND="${2:?missing value for $1}"; shift 2 ;;
+        --mode) MODE="${2:?missing value for $1}"; shift 2 ;;
+        --stage-mode) STAGE_MODE="${2:?missing value for $1}"; shift 2 ;;
+        --stage1-input) STAGE1_INPUT="${2:?missing value for $1}"; shift 2 ;;
+        --input) INPUT_JSON="${2:?missing value for $1}"; shift 2 ;;
+        --output-dir) OUTPUT_DIR="${2:?missing value for $1}"; shift 2 ;;
+        --num-shards) NUM_SHARDS="${2:?missing value for $1}"; shift 2 ;;
+        --shard-id) SHARD_ID="${2:?missing value for $1}"; shift 2 ;;
+        --submit-all-shards) SUBMIT_ALL_SHARDS=1; shift ;;
+        --limit) LIMIT="${2:?missing value for $1}"; shift 2 ;;
+        --npu-count) NPU_COUNT="${2:?missing value for $1}"; shift 2 ;;
+        --image-tag) IMAGE_TAG="${2:?missing value for $1}"; shift 2 ;;
+        --base-model) BASE_MODEL="${2:?missing value for $1}"; shift 2 ;;
+        --entity-adapter) ENTITY_ADAPTER="${2:?missing value for $1}"; shift 2 ;;
+        --relation-adapter) RELATION_ADAPTER="${2:?missing value for $1}"; shift 2 ;;
+        --schema) SCHEMA="${2:?missing value for $1}"; shift 2 ;;
+        --batch-size) BATCH_SIZE="${2:?missing value for $1}"; shift 2 ;;
+        --chunk-docs) CHUNK_DOCS="${2:?missing value for $1}"; shift 2 ;;
+        --attn-impl) ATTN_IMPL="${2:?missing value for $1}"; shift 2 ;;
+        --experts-impl) EXPERTS_IMPL="${2:?missing value for $1}"; shift 2 ;;
+        --ple-cpu-offload) PLE_CPU_OFFLOAD=1; shift ;;
+        --no-ple-cpu-offload) PLE_CPU_OFFLOAD=0; shift ;;
+        --drop-invalid-records) DROP_INVALID_RECORDS=1; shift ;;
+        --no-strict-stage2-status) STRICT_STAGE2_STATUS=0; shift ;;
+        --no-resume) RESUME=0; shift ;;
+        --skip-failed) SKIP_FAILED=1; shift ;;
+        --vllm-lora-mode) VLLM_LORA_MODE="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-tp) VLLM_TP="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-gpu-mem-util) VLLM_GPU_MEM_UTIL="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-max-model-len) VLLM_MAX_MODEL_LEN="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-max-num-seqs) VLLM_MAX_NUM_SEQS="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-enforce-eager) VLLM_ENFORCE_EAGER=1; shift ;;
+        --probe-prompts) PROBE_PROMPTS="${2:?missing value for $1}"; shift 2 ;;
+        --dry-run) DRY_RUN=1; shift ;;
+        -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        *) echo "Unknown argument: $1" >&2; exit 1 ;;
+    esac
+done
+
+case "${PROFILE,,}" in
+    qwen3-8b-v2|qwen3-8b-v2-ep2|qwen3_8b_v2_ep2|qwen3-8b-1115-v2-ep2)
+        PROFILE="qwen3-8b-v2-ep2"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_HF_IMAGE_TAG="v3.0"
+        ;;
+    qwen3-8b-v2-ep1|qwen3_8b_v2_ep1)
+        PROFILE="qwen3-8b-v2-ep1"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_HF_IMAGE_TAG="v3.0"
+        ;;
+    qwen35-9b-ep1|qwen3.5-9b-ep1)
+        PROFILE="qwen35-9b-ep1"
+        DEFAULT_NPU_COUNT="1"
+        DEFAULT_HF_IMAGE_TAG="v3.0"
+        ;;
+    qwen38|qwen38-27b|qwen3.8-27b)
+        PROFILE="qwen38-27b"
+        DEFAULT_NPU_COUNT="2"
+        DEFAULT_HF_IMAGE_TAG="v3.0"
+        ;;
+    qwen4|qwen4-35b|qwen4-35b-a3b)
+        PROFILE="qwen4-35b"
+        DEFAULT_NPU_COUNT="4"
+        DEFAULT_HF_IMAGE_TAG="v4.0"
+        ;;
+    *)
+        echo "ERROR: unknown --profile '${PROFILE}'" >&2
+        exit 1
+        ;;
+esac
+
+if [[ "${TASK_ACTION}" == "probe_vllm" || "${BACKEND}" == "vllm" ]]; then
+    DEFAULT_IMAGE_TAG="v4.0"
+else
+    DEFAULT_IMAGE_TAG="${DEFAULT_HF_IMAGE_TAG}"
+fi
+
+IMAGE_TAG="${IMAGE_TAG:-${DEFAULT_IMAGE_TAG}}"
+NPU_COUNT="${NPU_COUNT:-${DEFAULT_NPU_COUNT}}"
+
+if [[ -z "${IMAGE_FULL}" ]]; then
+    IMAGE_FULL="hub.szaic.com/sjtu/sjtu_${TEAM}-${IMAGE_NAME}:${IMAGE_TAG}"
+fi
+# 严格遵循交大昇腾队列 1:20:120 资源配比
+if [[ -z "${CPU_COUNT}" ]]; then
+    CPU_COUNT=$((NPU_COUNT * 20))
+fi
+if [[ -z "${MEM_LIMIT}" ]]; then
+    MEM_LIMIT="$((NPU_COUNT * 120))G"
+fi
+
+PROFILE_SLUG="${PROFILE//-/_}"
+if [[ -z "${OUTPUT_DIR}" ]]; then
+    if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
+        OUTPUT_DIR="outputs/corpus_kg_extraction/vllm_probes"
+    elif [[ -n "${LIMIT}" ]]; then
+        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_schema1115_${BACKEND}_smoke${LIMIT}"
+    else
+        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_schema1115_${BACKEND}"
+    fi
+fi
+
+LOG_DIR="${PROJECT_DIR}/logs"
+STAMP="$(date +%Y%m%d_%H%M%S)"
+
+submit_one() {
+    local sid="$1"
+    local tag_label
+    if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
+        tag_label="probe_vllm_${PROFILE_SLUG}"
+    else
+        tag_label="corpus_${PROFILE_SLUG}_${BACKEND}_s${sid}of${NUM_SHARDS}"
+        if [[ -n "${LIMIT}" ]]; then
+            tag_label="${tag_label}_lim${LIMIT}"
+        fi
+    fi
+
+    # slurm.pl 风格日志路径必须包含 JOB
+    local log_pattern="${LOG_DIR}/${tag_label}_${STAMP}.JOB.log"
+    local log_actual="${LOG_DIR}/${tag_label}_${STAMP}.1.log"
+
+    local inner_env="TASK_ACTION='${TASK_ACTION}' PROFILE='${PROFILE}' BACKEND='${BACKEND}' MODE='${MODE}' STAGE_MODE='${STAGE_MODE}' INPUT_JSON='${INPUT_JSON}' OUTPUT_DIR='${OUTPUT_DIR}' NUM_SHARDS='${NUM_SHARDS}' SHARD_ID='${sid}' SCHEMA='${SCHEMA}' PROMPT_STYLE='${PROMPT_STYLE}' SHORT_CHARS='${SHORT_CHARS}' WINDOW_OVERLAP='${WINDOW_OVERLAP}' ATTN_IMPL='${ATTN_IMPL}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DROP_INVALID_RECORDS='${DROP_INVALID_RECORDS}' STRICT_STAGE2_STATUS='${STRICT_STAGE2_STATUS}' RESUME='${RESUME}' SKIP_FAILED='${SKIP_FAILED}' VLLM_LORA_MODE='${VLLM_LORA_MODE}' VLLM_GPU_MEM_UTIL='${VLLM_GPU_MEM_UTIL}' VLLM_ENFORCE_EAGER='${VLLM_ENFORCE_EAGER}' PROBE_PROMPTS='${PROBE_PROMPTS}'"
+
+    [[ -n "${BASE_MODEL}" ]] && inner_env="${inner_env} BASE_MODEL='${BASE_MODEL}'"
+    [[ -n "${ENTITY_ADAPTER}" ]] && inner_env="${inner_env} ENTITY_ADAPTER='${ENTITY_ADAPTER}'"
+    [[ -n "${RELATION_ADAPTER}" ]] && inner_env="${inner_env} RELATION_ADAPTER='${RELATION_ADAPTER}'"
+    [[ -n "${STAGE1_INPUT}" ]] && inner_env="${inner_env} STAGE1_INPUT='${STAGE1_INPUT}'"
+    [[ -n "${LIMIT}" ]] && inner_env="${inner_env} LIMIT='${LIMIT}'"
+    [[ -n "${BATCH_SIZE}" ]] && inner_env="${inner_env} BATCH_SIZE='${BATCH_SIZE}'"
+    [[ -n "${CHUNK_DOCS}" ]] && inner_env="${inner_env} CHUNK_DOCS='${CHUNK_DOCS}'"
+    [[ -n "${EXPERTS_IMPL}" ]] && inner_env="${inner_env} EXPERTS_IMPL='${EXPERTS_IMPL}'"
+    [[ -n "${NPU_FAST_DELTA_RULE}" ]] && inner_env="${inner_env} NPU_FAST_DELTA_RULE='${NPU_FAST_DELTA_RULE}'"
+    [[ -n "${VLLM_TP}" ]] && inner_env="${inner_env} VLLM_TP='${VLLM_TP}'"
+    [[ -n "${VLLM_MAX_MODEL_LEN}" ]] && inner_env="${inner_env} VLLM_MAX_MODEL_LEN='${VLLM_MAX_MODEL_LEN}'"
+    [[ -n "${VLLM_MAX_NUM_SEQS}" ]] && inner_env="${inner_env} VLLM_MAX_NUM_SEQS='${VLLM_MAX_NUM_SEQS}'"
+
+    local inner_cmd="${inner_env} bash '${PROJECT_DIR}/scripts/corpus_inference/run_corpus_npu.sh'"
+
+    local cmd=(
+        vc submit
+        -p "${QUEUE}"
+        -i "${IMAGE_FULL}"
+        -g "${NPU_COUNT}"
+        -c "${CPU_COUNT}"
+        -m "${MEM_LIMIT}"
+        "JOB=1:1" "${log_pattern}"
+        --cmd "${inner_cmd}"
+    )
+
+    echo "===== vc submit summary (${tag_label}) ====="
+    echo "QUEUE       : ${QUEUE}"
+    echo "IMAGE       : ${IMAGE_FULL}"
+    echo "RESOURCES   : NPU=${NPU_COUNT}, CPU=${CPU_COUNT}, MEM=${MEM_LIMIT} (SJTU 1:20:120)"
+    echo "PROFILE     : ${PROFILE} (backend=${BACKEND}, action=${TASK_ACTION}, stage=${STAGE_MODE})"
+    echo "SCHEMA      : ${SCHEMA} / prompt_style=${PROMPT_STYLE} (window=${SHORT_CHARS}/${WINDOW_OVERLAP})"
+    echo "SHARD       : ${sid}/${NUM_SHARDS} (limit=${LIMIT:-<all>})"
+    echo "INPUT_JSON  : ${INPUT_JSON}"
+    echo "OUTPUT_DIR  : ${OUTPUT_DIR}"
+    echo "PLE_OFFLOAD : ${PLE_CPU_OFFLOAD}"
+    echo "LOG_FILE    : ${log_actual}"
+    echo "Command:"
+    printf ' %q' "${cmd[@]}"
+    echo
+    echo
+
+    if [[ "${DRY_RUN}" -eq 0 ]]; then
+        mkdir -p "${LOG_DIR}"
+        "${cmd[@]}"
+        echo "Monitor: tail -f ${log_actual}"
+        echo
+    fi
+}
+
+if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
+    submit_one 0
+elif [[ "${SUBMIT_ALL_SHARDS}" -eq 1 ]]; then
+    for ((s = 0; s < NUM_SHARDS; s++)); do
+        submit_one "${s}"
+    done
+else
+    submit_one "${SHARD_ID}"
+fi
+
+if [[ "${DRY_RUN}" -eq 1 ]]; then
+    echo "[dry-run] Not submitted."
+fi
