@@ -1,0 +1,56 @@
+# MedicalNER Qwen4-35B-A3B vLLM-Ascend 推理镜像（昇腾 NPU v4.2，适配 4× Ascend 910B BF16 + 动态 LoRA）
+#
+# 基础镜像（已在 szaic-hpc-debug-0003 完成零权重自检）：
+#   quay.m.daocloud.io/ascend/vllm-ascend:qwen4-35b-a3b
+#   （Python 3.12.13 / CANN 9.3.0.P253 / torch 2.10.0 / torch_npu 2.10.0.post7 /
+#     fla_npu / vllm-ascend dev-qwen4-35b-a3b / transformers 5.19.0 / tiktoken 0.14.0）
+#
+# 原则：
+#   1. 完全独立于旧版 Dockerfile（v3.0）与 Dockerfile.qwen4（v4.0 / v4.1），严禁覆盖任何已有 tag；
+#   2. 不改动基础镜像内的 CANN / torch / torch_npu / fla_npu / vllm / vllm-ascend / transformers；
+#   3. 以追加方式导出 vllm-ascend 自定义算子包路径（保留基础镜像原有的 fla_npu_transformer），
+#      解决 libcust_opapi.so 中 aclnnAddRmsNormBias 未被运行时发现的问题；
+#   4. 固化 VLLM_WORKER_MULTIPROC_METHOD=spawn，避免昇腾 NPU 下 EngineCore fork 报错；
+#   5. 全文不使用 BuildKit heredoc，兼容交大调试机 legacy docker builder。
+#
+# 构建方式（在交大调试机 szaic-hpc-debug-0003 仓库根目录执行）：
+#   IMAGE_TAG=v4.2 bash scripts/build_medicalner_qwen4_vllm_npu_image.sh --push
+ARG BASE_IMAGE=quay.m.daocloud.io/ascend/vllm-ascend:qwen4-35b-a3b
+FROM ${BASE_IMAGE}
+
+SHELL ["/bin/bash", "-c"]
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONNOUSERSITE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_ENDPOINT=https://hf-mirror.com
+
+# VLLM_ASCEND_CUSTOM_OPP 单独占一行 ENV，再在下一条 ENV 中引用，兼容 legacy docker builder 展开；
+# 必须采用追加方式，严禁覆盖基础镜像原有 ASCEND_CUSTOM_OPP_PATH（含 fla_npu_transformer）与 LD_LIBRARY_PATH。
+ENV VLLM_ASCEND_CUSTOM_OPP=/vllm-workspace/vllm-ascend/vllm_ascend/_cann_ops_custom/vendors/custom_transformer
+ENV ASCEND_CUSTOM_OPP_PATH=${VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}} \
+    LD_LIBRARY_PATH=${VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}} \
+    VLLM_WORKER_MULTIPROC_METHOD=spawn
+
+# 构建期纯静态校验（不导入 torch_npu，避免依赖宿主机 libascend_hal.so）：
+# 验证环境变量展开无残留字符、保留了 fla_npu_transformer、libcust_opapi.so 含 aclnnAddRmsNormBias、
+# 且原生 Ascend Qwen4 模型文件与 Qwen4Tokenizer 依赖（transformers/tiktoken）均就位。
+RUN python3 -c "import importlib.metadata as md, os, pathlib; \
+    opp = pathlib.Path(os.environ['VLLM_ASCEND_CUSTOM_OPP']); \
+    so = opp / 'op_api/lib/libcust_opapi.so'; \
+    custom_opp = os.environ.get('ASCEND_CUSTOM_OPP_PATH', ''); \
+    ld_path = os.environ.get('LD_LIBRARY_PATH', ''); \
+    mp_method = os.environ.get('VLLM_WORKER_MULTIPROC_METHOD', ''); \
+    q4_model = pathlib.Path('/vllm-workspace/vllm-ascend/vllm_ascend/models/qwen4_exp/model.py'); \
+    print('[docker-qwen4-vllm] ASCEND_CUSTOM_OPP_PATH =', custom_opp); \
+    print('[docker-qwen4-vllm] VLLM_WORKER_MULTIPROC_METHOD =', mp_method); \
+    assert str(opp) in custom_opp and chr(36) not in custom_opp and chr(125) not in custom_opp, f'bad ASCEND_CUSTOM_OPP_PATH={custom_opp}'; \
+    assert str(opp / 'op_api/lib') in ld_path and chr(36) not in ld_path and chr(125) not in ld_path, f'bad LD_LIBRARY_PATH={ld_path}'; \
+    assert mp_method == 'spawn', f'unexpected VLLM_WORKER_MULTIPROC_METHOD={mp_method}'; \
+    assert so.is_file() and (b'aclnnAddRmsNormBias' in so.read_bytes()), f'missing aclnnAddRmsNormBias in {so}'; \
+    assert q4_model.is_file(), f'missing Ascend Qwen4 model file: {q4_model}'; \
+    print('[docker-qwen4-vllm] verified custom op library:', so); \
+    print('[docker-qwen4-vllm] verified Ascend Qwen4 model:', q4_model); \
+    print('\n'.join('[docker-qwen4-vllm] ' + p + ' == ' + md.version(p) for p in ('torch', 'vllm', 'vllm-ascend', 'transformers', 'tiktoken', 'safetensors')))"
+
+WORKDIR /workspace

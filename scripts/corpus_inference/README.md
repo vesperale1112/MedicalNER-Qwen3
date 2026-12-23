@@ -9,7 +9,7 @@
 | 推理 Schema | **Schema 1115**（`agent/kg_agent/ontology.json`，18 类实体 / 55 种关系标签 / 124 条合法签名） |
 | Prompt 与输入格式 | 训练版 Schema 1115 两阶段 Prompt（`semantic-text-v1`，`enable_thinking=False`，`3200/600` 切窗，Stage 1 `short_source` → Stage 1.5 `canonicalize` → Stage 2 `short_canonical`），单篇文本采用 KG-40 简洁格式 `title\n\nabstract` |
 | 小模型（4 卡并行） | **`Qwen3-8B (Schema 1115 v2_fixed ep2)`**（`qwen3-8b-v2-ep2`），**4 个独立 1 卡作业**（每个 `-g 1 -c 20 -m 120G`），按 `index % 4` 均衡分片；vLLM 模式（推荐，动态 LoRA + ACLGraph，已验证 16/16 通过）使用 **`v4.1`** 镜像，HF 模式使用 **`v3.0`** 镜像 |
-| 大模型（4 卡单作业） | **`Qwen4-35B-A3B`**（`qwen4-35b`），**1 个 4 卡作业**（`-g 4 -c 80 -m 480G`），使用 **`v4.1`** 镜像并走 HF 后端（`vllm 0.23.0` 暂未注册 `Qwen4MoeForConditionalGeneration`），默认 **关闭 PLE CPU 卸载（`--no-ple-cpu-offload`）**，103.4 GiB 权重全量常驻 4×910B HBM（卡 0 装 `embed + layers.0..1` ~43 GiB，卡 1–3 均分 `layers.2..39` ~21 GiB/卡） |
+| 大模型（4 卡单作业） | **`Qwen4-35B-A3B`**（`qwen4-35b`），**1 个 4 卡作业**（`-g 4 -c 80 -m 480G`，严格 1:20:120）：vLLM 模式（推荐，动态 LoRA，默认 **`v4.2`** 镜像，基于 `quay.m.daocloud.io/ascend/vllm-ascend:qwen4-35b-a3b` 固化自定义算子路径与 `spawn`，输出到独立的 `qwen4_35b_schema1115_vllm/`，完成后自动 merge）；HF 兜底模式使用 **`v4.1`** 镜像并默认关闭 PLE CPU 卸载（`--no-ple-cpu-offload`） |
 | 吞吐与容错 | 跨文档宏批次（`--chunk-docs`）按长度排序批推理 + 单实体自动跳过 Stage 2 + O(1) 追加式 JSONL 分片落盘 + 崩溃断尾自动修复与 `--resume` + 容器本地 `VLLM_CACHE_ROOT` 隔离防并发锁冲突 |
 
 ## 文件清单
@@ -42,36 +42,30 @@ cd /aistor/sjtu/hpc_stor01/home/wangxiran/projects/MedicalNER-Qwen3
 git pull
 ```
 
-### 1. 第一步：构建并推送 `v4.1` 镜像（仅需几秒命中缓存，切勿覆盖 `v4.0`）
+### 1. 第一步：构建并推送镜像（切勿覆盖已有 `v4.0` / `v4.1`）
 
-`v4.1` 在 `docker/Dockerfile.qwen4` 末尾导出 `vllm-ascend` 的 `custom_transformer` 算子包路径（解决 `aclnnAddRmsNormBias` 缺失）与 `VLLM_WORKER_MULTIPROC_METHOD=spawn`（详见 [`docs/vllm_ascend_v4.1_changelog.md`](../../docs/vllm_ascend_v4.1_changelog.md)）：
+- `v4.1`（Qwen3-8B vLLM / Qwen4 HF）：在 `docker/Dockerfile.qwen4` 末尾导出 `vllm-ascend` 的 `custom_transformer` 算子包路径与 `VLLM_WORKER_MULTIPROC_METHOD=spawn`（详见 [`docs/vllm_ascend_v4.1_changelog.md`](../../docs/vllm_ascend_v4.1_changelog.md)）：
+  ```bash
+  IMAGE_TAG=v4.1 bash scripts/build_medicalner_qwen4_npu_image.sh --push
+  ```
+- `v4.2`（Qwen4-35B-A3B vLLM-Ascend 专用，基于 `quay.m.daocloud.io/ascend/vllm-ascend:qwen4-35b-a3b` 仅追加 `custom_transformer` 与 `spawn`，构建仅需几秒）：
+  ```bash
+  IMAGE_TAG=v4.2 bash scripts/build_medicalner_qwen4_vllm_npu_image.sh --push
+  ```
+
+### 2. 第二步：Qwen4-35B-A3B 4 卡串行全量（vLLM 后端，独立输出目录，不覆盖 Qwen3-8B）
 
 ```bash
-IMAGE_TAG=v4.1 bash scripts/build_medicalner_qwen4_npu_image.sh --push
+# 100 篇小规模冒烟与测速（输出到 qwen4_35b_schema1115_vllm_smoke100/）
+bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --limit 100 --dry-run
+bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --limit 100
+
+# 正式提交 4 卡串行全量（-g 4 -c 80 -m 480G，v4.2 镜像，输出到 qwen4_35b_schema1115_vllm/，完成后自动 merge）
+bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --dry-run
+bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm
 ```
 
-（可选）如需复测 `v4.1` 镜像中的 vLLM-Ascend 探测：
-```bash
-bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen3-8b-v2-ep2 --dry-run
-bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen3-8b-v2-ep2
-```
-
-### 2. 第二步：100 篇小规模冒烟与测速（校验两阶段输出质量与全量 ETA）
-
-**推荐组合（Qwen3-8B 走 vLLM-Ascend + Qwen4-35B-A3B 走 HF 4 卡全 HBM）**
-```bash
-# Qwen3-8B + vLLM 动态 LoRA + ACLGraph (1卡, v4.1 镜像)
-bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --limit 100
-
-# Qwen4-35B-A3B + HF 4卡关闭 PLE CPU 卸载 (4卡, v4.1 镜像, bs=8, chunk=32)
-bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 100
-```
-
-**备选：Qwen3-8B 走 HF 后端（直接复现 KG-40 逻辑）**
-```bash
-# Qwen3-8B (1卡, v3.0 镜像, bs=16, chunk=64)
-bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100
-```
+> 如 BF16 权重加载时遇到 HBM 紧张，可加 `--vllm-engram-cpu-offload`（将 38.15 GiB PLE/Engram 卸载到 480G 主机内存）或 `--vllm-enable-expert-parallel`；如图捕获异常可加 `--vllm-compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'` 或 `--vllm-enforce-eager`。
 
 ### 3. 第三步：满额 8 卡并行跑全量
 

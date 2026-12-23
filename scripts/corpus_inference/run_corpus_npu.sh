@@ -20,18 +20,31 @@ if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -z "${ASCEND_HOME_PATH:-}" ]]; then
     done
 fi
 
-# 兜底导出 vllm-ascend 自定义算子包路径（v4.1 已在镜像 ENV 固化；此处保留兼容 v4.0 及防止 set_env.sh 覆盖）
-_VLLM_ASCEND_CUSTOM_OPP="${VLLM_ASCEND_CUSTOM_OPP:-/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer}"
-if [[ -f "${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib/libcust_opapi.so" ]]; then
-    case ":${ASCEND_CUSTOM_OPP_PATH:-}:" in
-        *":${_VLLM_ASCEND_CUSTOM_OPP}:"*) ;;
-        *) export ASCEND_CUSTOM_OPP_PATH="${_VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}" ;;
-    esac
-    case ":${LD_LIBRARY_PATH:-}:" in
-        *":${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib:"*) ;;
-        *) export LD_LIBRARY_PATH="${_VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
-    esac
+# 兜底导出 vllm-ascend 自定义算子包路径（v4.1 / v4.2 已在镜像 ENV 固化；
+# 依次兼容 v4.2 Qwen4 镜像的 /vllm-workspace/vllm-ascend 与 v4.0/v4.1 的 /vllm-ascend，
+# 并以追加方式保留基础镜像原有的 fla_npu_transformer 等路径）
+_CUSTOM_OPP_CANDIDATES=()
+if [[ -n "${VLLM_ASCEND_CUSTOM_OPP:-}" ]]; then
+    _CUSTOM_OPP_CANDIDATES+=("${VLLM_ASCEND_CUSTOM_OPP}")
 fi
+_CUSTOM_OPP_CANDIDATES+=(
+    "/vllm-workspace/vllm-ascend/vllm_ascend/_cann_ops_custom/vendors/custom_transformer"
+    "/vllm-workspace/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer"
+    "/vllm-ascend/csrc/build/_CPack_Packages/Linux/External/cann-ops-transformer-custom_linux-aarch64.run/packages/vendors/custom_transformer"
+)
+for _cand_opp in "${_CUSTOM_OPP_CANDIDATES[@]}"; do
+    if [[ -f "${_cand_opp}/op_api/lib/libcust_opapi.so" ]]; then
+        case ":${ASCEND_CUSTOM_OPP_PATH:-}:" in
+            *":${_cand_opp}:"*) ;;
+            *) export ASCEND_CUSTOM_OPP_PATH="${_cand_opp}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}" ;;
+        esac
+        case ":${LD_LIBRARY_PATH:-}:" in
+            *":${_cand_opp}/op_api/lib:"*) ;;
+            *) export LD_LIBRARY_PATH="${_cand_opp}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
+        esac
+        break
+    fi
+done
 
 # 缓存放共享存储，TMPDIR 与 Triton/Inductor/vLLM 编译缓存必须留在容器本地 /tmp（防止多作业并发写共享 .cache 互相锁文件）
 KG_CACHE_ROOT="${KG_CACHE_ROOT:-${PROJECT_DIR}/.cache}"
@@ -106,6 +119,12 @@ VLLM_GPU_MEM_UTIL="${VLLM_GPU_MEM_UTIL:-0.90}"
 VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-}"
 VLLM_MAX_NUM_SEQS="${VLLM_MAX_NUM_SEQS:-}"
 VLLM_ENFORCE_EAGER="${VLLM_ENFORCE_EAGER:-0}"
+VLLM_ENABLE_EXPERT_PARALLEL="${VLLM_ENABLE_EXPERT_PARALLEL:-0}"
+VLLM_ENGRAM_CPU_OFFLOAD="${VLLM_ENGRAM_CPU_OFFLOAD:-0}"
+VLLM_ENGRAM_CONFIG="${VLLM_ENGRAM_CONFIG:-}"
+VLLM_COMPILATION_CONFIG="${VLLM_COMPILATION_CONFIG:-}"
+VLLM_ADDITIONAL_CONFIG="${VLLM_ADDITIONAL_CONFIG:-}"
+VLLM_TOKENIZER_MODE="${VLLM_TOKENIZER_MODE:-}"
 
 PROBE_PROMPTS="${PROBE_PROMPTS:-16}"
 PROBE_REPORT="${PROBE_REPORT:-}"
@@ -208,7 +227,7 @@ echo "RELATION_ADAPTER  : ${RELATION_ADAPTER}"
 echo "SCHEMA / STYLE    : ${SCHEMA} / ${PROMPT_STYLE} (window=${SHORT_CHARS}/${WINDOW_OVERLAP})"
 echo "BATCH / CHUNK     : batch_size=${BATCH_SIZE}, chunk_docs=${CHUNK_DOCS}"
 echo "RUNTIME           : device=${DEVICE}, attn=${ATTN_IMPL}, experts=${EXPERTS_IMPL}, ple_offload=${PLE_CPU_OFFLOAD}, delta_rule=${NPU_FAST_DELTA_RULE}"
-echo "VLLM              : lora_mode=${VLLM_LORA_MODE}, tp=${VLLM_TP:-auto}, mem_util=${VLLM_GPU_MEM_UTIL}, eager=${VLLM_ENFORCE_EAGER}"
+echo "VLLM              : lora_mode=${VLLM_LORA_MODE}, tp=${VLLM_TP:-auto}, mem_util=${VLLM_GPU_MEM_UTIL}, eager=${VLLM_ENFORCE_EAGER}, ep=${VLLM_ENABLE_EXPERT_PARALLEL}, engram_cpu_offload=${VLLM_ENGRAM_CPU_OFFLOAD}"
 echo "VLLM_CACHE_ROOT   : ${VLLM_CACHE_ROOT}"
 echo "CUSTOM_OPP_PATH   : ${ASCEND_CUSTOM_OPP_PATH:-<unset>}"
 echo "ASCEND_VISIBLE    : ${ASCEND_VISIBLE_DEVICES:-<unset>}"
@@ -268,13 +287,33 @@ if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
     if [[ "${VLLM_ENFORCE_EAGER}" == "1" ]]; then
         PROBE_CMD+=(--enforce-eager)
     fi
+    if [[ "${VLLM_ENABLE_EXPERT_PARALLEL}" == "1" ]]; then
+        PROBE_CMD+=(--enable-expert-parallel)
+    fi
+    if [[ "${VLLM_ENGRAM_CPU_OFFLOAD}" == "1" ]]; then
+        PROBE_CMD+=(--engram-cpu-offload)
+    fi
+    if [[ -n "${VLLM_ENGRAM_CONFIG}" ]]; then
+        PROBE_CMD+=(--engram-config "${VLLM_ENGRAM_CONFIG}")
+    fi
+    if [[ -n "${VLLM_COMPILATION_CONFIG}" ]]; then
+        PROBE_CMD+=(--compilation-config "${VLLM_COMPILATION_CONFIG}")
+    fi
+    if [[ -n "${VLLM_ADDITIONAL_CONFIG}" ]]; then
+        PROBE_CMD+=(--additional-config "${VLLM_ADDITIONAL_CONFIG}")
+    fi
+    if [[ -n "${VLLM_TOKENIZER_MODE}" ]]; then
+        PROBE_CMD+=(--tokenizer-mode "${VLLM_TOKENIZER_MODE}")
+    fi
     if [[ -f "${INPUT_JSON}" ]]; then
         PROBE_CMD+=(--input "${INPUT_JSON}")
     fi
     echo "===== Start vLLM-Ascend Probe ====="
     export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
     # 清理非标准 VLLM_* 外层脚本变量，避免 vLLM envs.py 打印 Unknown environment variable 警告
-    unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
+    unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER \
+        VLLM_ENABLE_EXPERT_PARALLEL VLLM_ENGRAM_CPU_OFFLOAD VLLM_ENGRAM_CONFIG \
+        VLLM_COMPILATION_CONFIG VLLM_ADDITIONAL_CONFIG VLLM_TOKENIZER_MODE
     printf ' %q' "${PROBE_CMD[@]}"
     echo
     "${PROBE_CMD[@]}"
@@ -356,6 +395,24 @@ if [[ -n "${VLLM_MAX_NUM_SEQS}" ]]; then
 fi
 if [[ "${VLLM_ENFORCE_EAGER}" == "1" ]]; then
     BASE_CMD+=(--vllm-enforce-eager)
+fi
+if [[ "${VLLM_ENABLE_EXPERT_PARALLEL}" == "1" ]]; then
+    BASE_CMD+=(--vllm-enable-expert-parallel)
+fi
+if [[ "${VLLM_ENGRAM_CPU_OFFLOAD}" == "1" ]]; then
+    BASE_CMD+=(--vllm-engram-cpu-offload)
+fi
+if [[ -n "${VLLM_ENGRAM_CONFIG}" ]]; then
+    BASE_CMD+=(--vllm-engram-config "${VLLM_ENGRAM_CONFIG}")
+fi
+if [[ -n "${VLLM_COMPILATION_CONFIG}" ]]; then
+    BASE_CMD+=(--vllm-compilation-config "${VLLM_COMPILATION_CONFIG}")
+fi
+if [[ -n "${VLLM_ADDITIONAL_CONFIG}" ]]; then
+    BASE_CMD+=(--vllm-additional-config "${VLLM_ADDITIONAL_CONFIG}")
+fi
+if [[ -n "${VLLM_TOKENIZER_MODE}" ]]; then
+    BASE_CMD+=(--vllm-tokenizer-mode "${VLLM_TOKENIZER_MODE}")
 fi
 if [[ "${DROP_INVALID_RECORDS}" == "1" ]]; then
     BASE_CMD+=(--drop-invalid-records)
@@ -491,7 +548,9 @@ except Exception:
             if [[ "${BACKEND}" == "vllm" ]]; then
                 export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
             fi
-            unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
+            unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER \
+                VLLM_ENABLE_EXPERT_PARALLEL VLLM_ENGRAM_CPU_OFFLOAD VLLM_ENGRAM_CONFIG \
+                VLLM_COMPILATION_CONFIG VLLM_ADDITIONAL_CONFIG VLLM_TOKENIZER_MODE
             exec "${W_CMD[@]}"
         ) >"${w_log}" 2>&1 &
         wpid=$!
@@ -547,9 +606,15 @@ echo "===== Start Corpus Extraction ====="
 if [[ "${BACKEND}" == "vllm" ]]; then
     export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
 fi
-unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER
+unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_SEQS VLLM_ENFORCE_EAGER \
+    VLLM_ENABLE_EXPERT_PARALLEL VLLM_ENGRAM_CPU_OFFLOAD VLLM_ENGRAM_CONFIG \
+    VLLM_COMPILATION_CONFIG VLLM_ADDITIONAL_CONFIG VLLM_TOKENIZER_MODE
 printf ' %q' "${CMD[@]}"
 echo
 "${CMD[@]}"
+if [[ "${NUM_SHARDS}" -eq 1 && "${SHARD_ID}" -eq 0 && "${STAGE_MODE}" == "interleaved" ]]; then
+    echo "===== Auto-merging single completed shard ====="
+    python3 scripts/corpus_inference/merge_corpus_outputs.py --run-dir "${OUTPUT_DIR}"
+fi
 echo "===== Done ====="
 date

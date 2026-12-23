@@ -3,21 +3,17 @@
 # 严格遵循 1:20:120 资源配比与 slurm.pl 风格（JOB=1:1 logs/...JOB.log --cmd "..."）。
 #
 # 常用示例（建议全部先加 --dry-run 核对）：
-#   # 1. 探测 v4.1 镜像中的 vLLM-Ascend（1卡测 Qwen3-8B / 4卡测 Qwen4-35B-A3B）
+#   # 1. 探测 vLLM-Ascend（1卡测 Qwen3-8B 用 v4.1 / 4卡测 Qwen4-35B-A3B 用 v4.2）
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen3-8b-v2-ep2 --dry-run
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --probe-vllm --profile qwen4-35b --dry-run
 #
-#   # 2. 先跑 100 篇冒烟测速（HF 后端：Qwen3-8B 1卡 v3.0 / Qwen4 4卡 v4.1 关闭 PLE CPU 卸载）
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --limit 100 --dry-run
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --limit 100 --dry-run
+#   # 2. 先跑 100 篇冒烟测速（vLLM 后端：Qwen4-35B-A3B 4卡 v4.2 动态 LoRA）
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --limit 100 --dry-run
 #
-#   # 3. 正式提交（推荐）：单作业占满 8 卡队列，容器内 8 路数据并行跑 Qwen3-8B（vLLM + ACLGraph，v4.1 镜像）
+#   # 3. 正式提交：Qwen3-8B 8卡 DP（v4.1），或 Qwen4-35B-A3B 4卡串行全量（v4.2，输出独立不覆盖 Qwen3-8B）
 #   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8 --dry-run
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --dp-workers 8
-#
-#   # 4. 或拆成 4 个独立 1 卡 Qwen3-8B 作业 + 1 个 4 卡 Qwen4 作业 = 满额 8 卡并行
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen3-8b-v2-ep2 --backend vllm --num-shards 4 --submit-all-shards --dry-run
-#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm --dry-run
+#   bash scripts/corpus_inference/submit_corpus_npu.sh --profile qwen4-35b --backend vllm
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -73,6 +69,12 @@ VLLM_GPU_MEM_UTIL="${VLLM_GPU_MEM_UTIL:-0.90}"
 VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-}"
 VLLM_MAX_NUM_SEQS="${VLLM_MAX_NUM_SEQS:-}"
 VLLM_ENFORCE_EAGER="${VLLM_ENFORCE_EAGER:-0}"
+VLLM_ENABLE_EXPERT_PARALLEL="${VLLM_ENABLE_EXPERT_PARALLEL:-0}"
+VLLM_ENGRAM_CPU_OFFLOAD="${VLLM_ENGRAM_CPU_OFFLOAD:-0}"
+VLLM_ENGRAM_CONFIG="${VLLM_ENGRAM_CONFIG:-}"
+VLLM_COMPILATION_CONFIG="${VLLM_COMPILATION_CONFIG:-}"
+VLLM_ADDITIONAL_CONFIG="${VLLM_ADDITIONAL_CONFIG:-}"
+VLLM_TOKENIZER_MODE="${VLLM_TOKENIZER_MODE:-}"
 PROBE_PROMPTS="${PROBE_PROMPTS:-16}"
 
 DRY_RUN=0
@@ -115,6 +117,12 @@ while [[ $# -gt 0 ]]; do
         --vllm-max-model-len) VLLM_MAX_MODEL_LEN="${2:?missing value for $1}"; shift 2 ;;
         --vllm-max-num-seqs) VLLM_MAX_NUM_SEQS="${2:?missing value for $1}"; shift 2 ;;
         --vllm-enforce-eager) VLLM_ENFORCE_EAGER=1; shift ;;
+        --vllm-enable-expert-parallel) VLLM_ENABLE_EXPERT_PARALLEL=1; shift ;;
+        --vllm-engram-cpu-offload) VLLM_ENGRAM_CPU_OFFLOAD=1; shift ;;
+        --vllm-engram-config) VLLM_ENGRAM_CONFIG="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-compilation-config) VLLM_COMPILATION_CONFIG="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-additional-config) VLLM_ADDITIONAL_CONFIG="${2:?missing value for $1}"; shift 2 ;;
+        --vllm-tokenizer-mode) VLLM_TOKENIZER_MODE="${2:?missing value for $1}"; shift 2 ;;
         --probe-prompts) PROBE_PROMPTS="${2:?missing value for $1}"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -127,26 +135,31 @@ case "${PROFILE,,}" in
         PROFILE="qwen3-8b-v2-ep2"
         DEFAULT_NPU_COUNT="1"
         DEFAULT_HF_IMAGE_TAG="v3.0"
+        DEFAULT_VLLM_IMAGE_TAG="v4.1"
         ;;
     qwen3-8b-v2-ep1|qwen3_8b_v2_ep1)
         PROFILE="qwen3-8b-v2-ep1"
         DEFAULT_NPU_COUNT="1"
         DEFAULT_HF_IMAGE_TAG="v3.0"
+        DEFAULT_VLLM_IMAGE_TAG="v4.1"
         ;;
     qwen35-9b-ep1|qwen3.5-9b-ep1)
         PROFILE="qwen35-9b-ep1"
         DEFAULT_NPU_COUNT="1"
         DEFAULT_HF_IMAGE_TAG="v3.0"
+        DEFAULT_VLLM_IMAGE_TAG="v4.1"
         ;;
     qwen38|qwen38-27b|qwen3.8-27b)
         PROFILE="qwen38-27b"
         DEFAULT_NPU_COUNT="2"
         DEFAULT_HF_IMAGE_TAG="v3.0"
+        DEFAULT_VLLM_IMAGE_TAG="v4.1"
         ;;
     qwen4|qwen4-35b|qwen4-35b-a3b)
         PROFILE="qwen4-35b"
         DEFAULT_NPU_COUNT="4"
         DEFAULT_HF_IMAGE_TAG="v4.1"
+        DEFAULT_VLLM_IMAGE_TAG="v4.2"
         ;;
     *)
         echo "ERROR: unknown --profile '${PROFILE}'" >&2
@@ -155,7 +168,7 @@ case "${PROFILE,,}" in
 esac
 
 if [[ "${TASK_ACTION}" == "probe_vllm" || "${BACKEND}" == "vllm" ]]; then
-    DEFAULT_IMAGE_TAG="v4.1"
+    DEFAULT_IMAGE_TAG="${DEFAULT_VLLM_IMAGE_TAG}"
 else
     DEFAULT_IMAGE_TAG="${DEFAULT_HF_IMAGE_TAG}"
 fi
@@ -222,6 +235,10 @@ fi
 LOG_DIR="${PROJECT_DIR}/logs"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 
+sq_val() {
+    printf "'%s'" "${1//\'/\'\\\'\'}"
+}
+
 submit_one() {
     local sid="$1"
     local tag_label
@@ -243,20 +260,24 @@ submit_one() {
     local log_pattern="${LOG_DIR}/${tag_label}_${STAMP}.JOB.log"
     local log_actual="${LOG_DIR}/${tag_label}_${STAMP}.1.log"
 
-    local inner_env="TASK_ACTION='${TASK_ACTION}' PROFILE='${PROFILE}' BACKEND='${BACKEND}' MODE='${MODE}' STAGE_MODE='${STAGE_MODE}' INPUT_JSON='${INPUT_JSON}' OUTPUT_DIR='${OUTPUT_DIR}' NUM_SHARDS='${NUM_SHARDS}' SHARD_ID='${sid}' DP_WORKERS='${DP_WORKERS}' DP_STAGGER_SECONDS='${DP_STAGGER_SECONDS}' SCHEMA='${SCHEMA}' PROMPT_STYLE='${PROMPT_STYLE}' SHORT_CHARS='${SHORT_CHARS}' WINDOW_OVERLAP='${WINDOW_OVERLAP}' ATTN_IMPL='${ATTN_IMPL}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DROP_INVALID_RECORDS='${DROP_INVALID_RECORDS}' STRICT_STAGE2_STATUS='${STRICT_STAGE2_STATUS}' RESUME='${RESUME}' SKIP_FAILED='${SKIP_FAILED}' VLLM_LORA_MODE='${VLLM_LORA_MODE}' VLLM_GPU_MEM_UTIL='${VLLM_GPU_MEM_UTIL}' VLLM_ENFORCE_EAGER='${VLLM_ENFORCE_EAGER}' PROBE_PROMPTS='${PROBE_PROMPTS}'"
+    local inner_env="TASK_ACTION='${TASK_ACTION}' PROFILE='${PROFILE}' BACKEND='${BACKEND}' MODE='${MODE}' STAGE_MODE='${STAGE_MODE}' INPUT_JSON='${INPUT_JSON}' OUTPUT_DIR='${OUTPUT_DIR}' NUM_SHARDS='${NUM_SHARDS}' SHARD_ID='${sid}' DP_WORKERS='${DP_WORKERS}' DP_STAGGER_SECONDS='${DP_STAGGER_SECONDS}' SCHEMA='${SCHEMA}' PROMPT_STYLE='${PROMPT_STYLE}' SHORT_CHARS='${SHORT_CHARS}' WINDOW_OVERLAP='${WINDOW_OVERLAP}' ATTN_IMPL='${ATTN_IMPL}' PLE_CPU_OFFLOAD='${PLE_CPU_OFFLOAD}' DROP_INVALID_RECORDS='${DROP_INVALID_RECORDS}' STRICT_STAGE2_STATUS='${STRICT_STAGE2_STATUS}' RESUME='${RESUME}' SKIP_FAILED='${SKIP_FAILED}' VLLM_LORA_MODE='${VLLM_LORA_MODE}' VLLM_GPU_MEM_UTIL='${VLLM_GPU_MEM_UTIL}' VLLM_ENFORCE_EAGER='${VLLM_ENFORCE_EAGER}' VLLM_ENABLE_EXPERT_PARALLEL='${VLLM_ENABLE_EXPERT_PARALLEL}' VLLM_ENGRAM_CPU_OFFLOAD='${VLLM_ENGRAM_CPU_OFFLOAD}' PROBE_PROMPTS='${PROBE_PROMPTS}'"
 
-    [[ -n "${BASE_MODEL}" ]] && inner_env="${inner_env} BASE_MODEL='${BASE_MODEL}'"
-    [[ -n "${ENTITY_ADAPTER}" ]] && inner_env="${inner_env} ENTITY_ADAPTER='${ENTITY_ADAPTER}'"
-    [[ -n "${RELATION_ADAPTER}" ]] && inner_env="${inner_env} RELATION_ADAPTER='${RELATION_ADAPTER}'"
-    [[ -n "${STAGE1_INPUT}" ]] && inner_env="${inner_env} STAGE1_INPUT='${STAGE1_INPUT}'"
-    [[ -n "${LIMIT}" ]] && inner_env="${inner_env} LIMIT='${LIMIT}'"
-    [[ -n "${BATCH_SIZE}" ]] && inner_env="${inner_env} BATCH_SIZE='${BATCH_SIZE}'"
-    [[ -n "${CHUNK_DOCS}" ]] && inner_env="${inner_env} CHUNK_DOCS='${CHUNK_DOCS}'"
-    [[ -n "${EXPERTS_IMPL}" ]] && inner_env="${inner_env} EXPERTS_IMPL='${EXPERTS_IMPL}'"
-    [[ -n "${NPU_FAST_DELTA_RULE}" ]] && inner_env="${inner_env} NPU_FAST_DELTA_RULE='${NPU_FAST_DELTA_RULE}'"
-    [[ -n "${VLLM_TP}" ]] && inner_env="${inner_env} VLLM_TP='${VLLM_TP}'"
-    [[ -n "${VLLM_MAX_MODEL_LEN}" ]] && inner_env="${inner_env} VLLM_MAX_MODEL_LEN='${VLLM_MAX_MODEL_LEN}'"
-    [[ -n "${VLLM_MAX_NUM_SEQS}" ]] && inner_env="${inner_env} VLLM_MAX_NUM_SEQS='${VLLM_MAX_NUM_SEQS}'"
+    [[ -n "${BASE_MODEL}" ]] && inner_env="${inner_env} BASE_MODEL=$(sq_val "${BASE_MODEL}")"
+    [[ -n "${ENTITY_ADAPTER}" ]] && inner_env="${inner_env} ENTITY_ADAPTER=$(sq_val "${ENTITY_ADAPTER}")"
+    [[ -n "${RELATION_ADAPTER}" ]] && inner_env="${inner_env} RELATION_ADAPTER=$(sq_val "${RELATION_ADAPTER}")"
+    [[ -n "${STAGE1_INPUT}" ]] && inner_env="${inner_env} STAGE1_INPUT=$(sq_val "${STAGE1_INPUT}")"
+    [[ -n "${LIMIT}" ]] && inner_env="${inner_env} LIMIT=$(sq_val "${LIMIT}")"
+    [[ -n "${BATCH_SIZE}" ]] && inner_env="${inner_env} BATCH_SIZE=$(sq_val "${BATCH_SIZE}")"
+    [[ -n "${CHUNK_DOCS}" ]] && inner_env="${inner_env} CHUNK_DOCS=$(sq_val "${CHUNK_DOCS}")"
+    [[ -n "${EXPERTS_IMPL}" ]] && inner_env="${inner_env} EXPERTS_IMPL=$(sq_val "${EXPERTS_IMPL}")"
+    [[ -n "${NPU_FAST_DELTA_RULE}" ]] && inner_env="${inner_env} NPU_FAST_DELTA_RULE=$(sq_val "${NPU_FAST_DELTA_RULE}")"
+    [[ -n "${VLLM_TP}" ]] && inner_env="${inner_env} VLLM_TP=$(sq_val "${VLLM_TP}")"
+    [[ -n "${VLLM_MAX_MODEL_LEN}" ]] && inner_env="${inner_env} VLLM_MAX_MODEL_LEN=$(sq_val "${VLLM_MAX_MODEL_LEN}")"
+    [[ -n "${VLLM_MAX_NUM_SEQS}" ]] && inner_env="${inner_env} VLLM_MAX_NUM_SEQS=$(sq_val "${VLLM_MAX_NUM_SEQS}")"
+    [[ -n "${VLLM_ENGRAM_CONFIG}" ]] && inner_env="${inner_env} VLLM_ENGRAM_CONFIG=$(sq_val "${VLLM_ENGRAM_CONFIG}")"
+    [[ -n "${VLLM_COMPILATION_CONFIG}" ]] && inner_env="${inner_env} VLLM_COMPILATION_CONFIG=$(sq_val "${VLLM_COMPILATION_CONFIG}")"
+    [[ -n "${VLLM_ADDITIONAL_CONFIG}" ]] && inner_env="${inner_env} VLLM_ADDITIONAL_CONFIG=$(sq_val "${VLLM_ADDITIONAL_CONFIG}")"
+    [[ -n "${VLLM_TOKENIZER_MODE}" ]] && inner_env="${inner_env} VLLM_TOKENIZER_MODE=$(sq_val "${VLLM_TOKENIZER_MODE}")"
 
     local inner_cmd="${inner_env} bash '${PROJECT_DIR}/scripts/corpus_inference/run_corpus_npu.sh'"
 
@@ -286,6 +307,9 @@ submit_one() {
     echo "INPUT_JSON  : ${INPUT_JSON}"
     echo "OUTPUT_DIR  : ${OUTPUT_DIR}"
     echo "PLE_OFFLOAD : ${PLE_CPU_OFFLOAD}"
+    if [[ "${BACKEND}" == "vllm" || "${TASK_ACTION}" == "probe_vllm" ]]; then
+        echo "VLLM_OPTS   : lora=${VLLM_LORA_MODE}, tp=${VLLM_TP:-auto}, eager=${VLLM_ENFORCE_EAGER}, ep=${VLLM_ENABLE_EXPERT_PARALLEL}, engram_cpu_offload=${VLLM_ENGRAM_CPU_OFFLOAD}"
+    fi
     echo "LOG_FILE    : ${log_actual}"
     echo "Command:"
     printf ' %q' "${cmd[@]}"

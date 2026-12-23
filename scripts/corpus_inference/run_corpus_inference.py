@@ -351,6 +351,12 @@ class VllmSemanticGenerator:
         max_model_len: int | None = None,
         max_num_seqs: int | None = None,
         enforce_eager: bool = False,
+        enable_expert_parallel: bool = False,
+        engram_cpu_offload: bool = False,
+        engram_config: dict[str, Any] | None = None,
+        compilation_config: dict[str, Any] | None = None,
+        additional_config: dict[str, Any] | None = None,
+        tokenizer_mode: str | None = None,
         trust_remote_code: bool | None = None,
         do_sample: bool = False,
         temperature: float | None = None,
@@ -447,6 +453,12 @@ class VllmSemanticGenerator:
         resolved_max_model_len = int(max_model_len or (max_input_tokens + max_new_tokens))
         resolved_max_num_seqs = int(max_num_seqs or batch_size)
 
+        resolved_engram_config: dict[str, Any] | None = None
+        if engram_config is not None:
+            resolved_engram_config = dict(engram_config)
+        elif engram_cpu_offload:
+            resolved_engram_config = {"cpu_offload": True, "dp_shared_memory": False}
+
         llm_kwargs: dict[str, Any] = {
             "model": str(base_path),
             "tensor_parallel_size": tp,
@@ -457,6 +469,16 @@ class VllmSemanticGenerator:
             "max_num_seqs": resolved_max_num_seqs,
             "enforce_eager": bool(enforce_eager),
         }
+        if enable_expert_parallel:
+            llm_kwargs["enable_expert_parallel"] = True
+        if resolved_engram_config is not None:
+            llm_kwargs["engram_config"] = resolved_engram_config
+        if compilation_config is not None:
+            llm_kwargs["compilation_config"] = dict(compilation_config)
+        if additional_config is not None:
+            llm_kwargs["additional_config"] = dict(additional_config)
+        if tokenizer_mode:
+            llm_kwargs["tokenizer_mode"] = str(tokenizer_mode)
         if lora_mode == "dynamic":
             llm_kwargs["enable_lora"] = True
             llm_kwargs["max_lora_rank"] = max_lora_rank
@@ -465,7 +487,9 @@ class VllmSemanticGenerator:
         print(
             f"[vllm:{self.profile_name}] Initializing LLM(tp={tp}, lora_mode={lora_mode}, "
             f"max_model_len={resolved_max_model_len}, max_num_seqs={resolved_max_num_seqs}, "
-            f"gpu_mem_util={gpu_memory_utilization}, enforce_eager={enforce_eager})...",
+            f"gpu_mem_util={gpu_memory_utilization}, enforce_eager={enforce_eager}, "
+            f"ep={enable_expert_parallel}, engram={resolved_engram_config}, "
+            f"compilation={compilation_config}, additional={additional_config})...",
             flush=True,
         )
         t0 = time.monotonic()
@@ -492,6 +516,11 @@ class VllmSemanticGenerator:
             "max_num_seqs": resolved_max_num_seqs,
             "gpu_memory_utilization": float(gpu_memory_utilization),
             "enforce_eager": bool(enforce_eager),
+            "enable_expert_parallel": bool(enable_expert_parallel),
+            "engram_config": resolved_engram_config,
+            "compilation_config": dict(compilation_config) if compilation_config is not None else None,
+            "additional_config": dict(additional_config) if additional_config is not None else None,
+            "tokenizer_mode": tokenizer_mode,
         }
         self.sdpa_verification = None
         self.weight_verification = {
@@ -1006,6 +1035,20 @@ def process_macro_chunk(
     return records_out
 
 
+def _parse_optional_json_dict(raw: str | dict[str, Any] | None, flag_name: str) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        return dict(raw)
+    s = str(raw).strip()
+    if not s:
+        return None
+    parsed = json.loads(s)
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{flag_name} must decode to a JSON object, got {type(parsed).__name__}")
+    return parsed
+
+
 def build_generator_from_args(args: argparse.Namespace) -> Any:
     profile = get_profile(args.profile)
     use_adapter = args.mode == "lora"
@@ -1028,6 +1071,16 @@ def build_generator_from_args(args: argparse.Namespace) -> Any:
             max_model_len=args.vllm_max_model_len,
             max_num_seqs=args.vllm_max_num_seqs,
             enforce_eager=args.vllm_enforce_eager,
+            enable_expert_parallel=args.vllm_enable_expert_parallel,
+            engram_cpu_offload=args.vllm_engram_cpu_offload,
+            engram_config=_parse_optional_json_dict(args.vllm_engram_config, "--vllm-engram-config"),
+            compilation_config=_parse_optional_json_dict(
+                args.vllm_compilation_config, "--vllm-compilation-config"
+            ),
+            additional_config=_parse_optional_json_dict(
+                args.vllm_additional_config, "--vllm-additional-config"
+            ),
+            tokenizer_mode=args.vllm_tokenizer_mode,
             trust_remote_code=args.trust_remote_code,
             do_sample=args.do_sample,
             temperature=args.temperature,
@@ -1394,6 +1447,36 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--vllm-max-model-len", type=int, default=None)
     parser.add_argument("--vllm-max-num-seqs", type=int, default=None)
     parser.add_argument("--vllm-enforce-eager", action="store_true")
+    parser.add_argument(
+        "--vllm-enable-expert-parallel",
+        action="store_true",
+        help="Enable vLLM Expert Parallelism (recommended for MoE models such as Qwen4-35B-A3B on multi-NPU)",
+    )
+    parser.add_argument(
+        "--vllm-engram-cpu-offload",
+        action="store_true",
+        help="Offload Qwen4 PLE/Engram embedding table to CPU RAM (engram_config={'cpu_offload': True, 'dp_shared_memory': False})",
+    )
+    parser.add_argument(
+        "--vllm-engram-config",
+        default=None,
+        help="Optional JSON object forwarded to vLLM LLM(engram_config=...)",
+    )
+    parser.add_argument(
+        "--vllm-compilation-config",
+        default=None,
+        help="Optional JSON object forwarded to vLLM LLM(compilation_config=...), e.g. '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\"}'",
+    )
+    parser.add_argument(
+        "--vllm-additional-config",
+        default=None,
+        help="Optional JSON object forwarded to vLLM LLM(additional_config=...)",
+    )
+    parser.add_argument(
+        "--vllm-tokenizer-mode",
+        default=None,
+        help="Optional vLLM tokenizer_mode override (e.g. 'auto' or 'qwen4')",
+    )
 
     # Decoding & parsing policies
     parser.add_argument("--do-sample", action="store_true")

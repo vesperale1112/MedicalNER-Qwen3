@@ -418,6 +418,38 @@ class CorpusInferenceEngineTests(unittest.TestCase):
         self.assertIn("VLLM_TP=\\'1\\'", r_dp8.stdout)
         self.assertIn("VLLM_ENFORCE_EAGER=\\'0\\'", r_dp8.stdout)
 
+        # 6. Qwen4-35B vLLM 4-card serial -> v4.2, 4:80:480G, isolated output dir (never overwrites qwen3-8b)
+        r_q4_vllm = subprocess.run(
+            [
+                "bash", str(submit_sh),
+                "--profile", "qwen4-35b",
+                "--backend", "vllm",
+                "--vllm-enable-expert-parallel",
+                "--vllm-engram-cpu-offload",
+                "--vllm-compilation-config", '{"cudagraph_mode":"FULL_DECODE_ONLY"}',
+                "--dry-run",
+            ],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertEqual(r_q4_vllm.stdout.count(" vc submit -p "), 1)
+        self.assertIn(":v4.2", r_q4_vllm.stdout)
+        self.assertIn("NPU=4, CPU=80, MEM=480G", r_q4_vllm.stdout)
+        self.assertIn("SHARD       : 0/1", r_q4_vllm.stdout)
+        self.assertIn("OUTPUT_DIR  : outputs/corpus_kg_extraction/qwen4_35b_schema1115_vllm", r_q4_vllm.stdout)
+        self.assertNotIn("qwen3_8b", r_q4_vllm.stdout)
+        self.assertIn("VLLM_ENABLE_EXPERT_PARALLEL=\\'1\\'", r_q4_vllm.stdout)
+        self.assertIn("VLLM_ENGRAM_CPU_OFFLOAD=\\'1\\'", r_q4_vllm.stdout)
+        self.assertIn("FULL_DECODE_ONLY", r_q4_vllm.stdout)
+
+        # 7. Qwen4-35B vLLM probe -> automatically uses v4.2 on 4 cards
+        r_q4_probe = subprocess.run(
+            ["bash", str(submit_sh), "--probe-vllm", "--profile", "qwen4-35b", "--dry-run"],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertIn(":v4.2", r_q4_probe.stdout)
+        self.assertIn("NPU=4, CPU=80, MEM=480G", r_q4_probe.stdout)
+        self.assertIn("action=probe_vllm", r_q4_probe.stdout)
+
     def test_dockerfile_qwen4_v4_1_custom_opp_and_run_script_vllm_cache(self):
         import ast
         import re
@@ -460,6 +492,57 @@ class CorpusInferenceEngineTests(unittest.TestCase):
         self.assertIn('export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-${TMPDIR}/corpus_vllm_${JOB_SCOPE}}"', run_sh)
         self.assertIn("libcust_opapi.so", run_sh)
         self.assertIn("ASCEND_CUSTOM_OPP_PATH", run_sh)
+        self.assertIn("/vllm-workspace/vllm-ascend/vllm_ascend/_cann_ops_custom/vendors/custom_transformer", run_sh)
+        self.assertIn("VLLM_ENABLE_EXPERT_PARALLEL", run_sh)
+        self.assertIn("VLLM_ENGRAM_CPU_OFFLOAD", run_sh)
+
+    def test_dockerfile_qwen4_vllm_v4_2_and_build_script(self):
+        import ast
+        import re
+
+        df_path = ROOT / "docker" / "Dockerfile.qwen4-vllm"
+        dockerfile = df_path.read_text(encoding="utf-8")
+        self.assertIn("ARG BASE_IMAGE=quay.m.daocloud.io/ascend/vllm-ascend:qwen4-35b-a3b", dockerfile)
+        opp_line = (
+            "ENV VLLM_ASCEND_CUSTOM_OPP="
+            "/vllm-workspace/vllm-ascend/vllm_ascend/_cann_ops_custom/vendors/custom_transformer"
+        )
+        self.assertIn(opp_line, dockerfile)
+        opp_pos = dockerfile.index(opp_line)
+        env2_pos = dockerfile.index(
+            "ENV ASCEND_CUSTOM_OPP_PATH=${VLLM_ASCEND_CUSTOM_OPP}${ASCEND_CUSTOM_OPP_PATH:+:${ASCEND_CUSTOM_OPP_PATH}}",
+        )
+        workdir_pos = dockerfile.index("WORKDIR /workspace")
+        self.assertLess(opp_pos, env2_pos)
+        self.assertLess(env2_pos, workdir_pos)
+        self.assertIn(
+            "LD_LIBRARY_PATH=${VLLM_ASCEND_CUSTOM_OPP}/op_api/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}",
+            dockerfile,
+        )
+        self.assertIn("VLLM_WORKER_MULTIPROC_METHOD=spawn", dockerfile)
+        self.assertIn("aclnnAddRmsNormBias", dockerfile)
+        self.assertNotIn("<<EOF", dockerfile)
+        self.assertNotIn("<<'EOF'", dockerfile)
+
+        match = re.search(
+            r'RUN python3 -c "(import importlib\.metadata as md, os, pathlib;.*)"',
+            dockerfile,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(match, "Expected static check RUN block in Dockerfile.qwen4-vllm")
+        joined_py = re.sub(r"\\\n\s*", " ", match.group(1))
+        ast.parse(joined_py)
+
+        # Verify build script defaults to v4.2 and refuses to overwrite v4.0 / v4.1
+        build_sh = ROOT / "scripts" / "build_medicalner_qwen4_vllm_npu_image.sh"
+        build_text = build_sh.read_text(encoding="utf-8")
+        self.assertIn('IMAGE_TAG="${IMAGE_TAG:-v4.2}"', build_text)
+        r_refuse = subprocess.run(
+            ["bash", str(build_sh), "--image-tag", "v4.1"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(r_refuse.returncode, 0)
+        self.assertIn("Refusing to overwrite", r_refuse.stderr)
 
     def test_vllm_semantic_generator_mocked_token_ids_and_lora_requests(self):
         import types
@@ -603,6 +686,44 @@ class CorpusInferenceEngineTests(unittest.TestCase):
                 self.assertEqual(sp_kw["stop_token_ids"], [99])
                 self.assertEqual(gen_kw["lora_request"].int_id, 1)
                 self.assertEqual(gen_kw["lora_request"].name, "medicalner_entities")
+                # Default Qwen3-8B init must NOT pass Qwen4-only kwargs
+                self.assertNotIn("enable_expert_parallel", recorded_llm_init)
+                self.assertNotIn("engram_config", recorded_llm_init)
+                self.assertNotIn("compilation_config", recorded_llm_init)
+
+                # Verify optional Qwen4 vLLM knobs forward cleanly to LLM(**llm_kwargs)
+                recorded_llm_init.clear()
+                gen_q4_opts = runner.VllmSemanticGenerator(
+                    base_dir,
+                    adapters["entities"],
+                    adapters["relations"],
+                    model_profile="qwen3-8b-v2-ep2",
+                    lora_mode="dynamic",
+                    max_input_tokens=512,
+                    max_new_tokens=128,
+                    batch_size=16,
+                    enable_expert_parallel=True,
+                    engram_cpu_offload=True,
+                    compilation_config={"cudagraph_mode": "FULL_DECODE_ONLY"},
+                    additional_config={"enable_cpu_binding": True},
+                    tokenizer_mode="auto",
+                )
+                self.assertTrue(recorded_llm_init["enable_expert_parallel"])
+                self.assertEqual(
+                    recorded_llm_init["engram_config"],
+                    {"cpu_offload": True, "dp_shared_memory": False},
+                )
+                self.assertEqual(
+                    recorded_llm_init["compilation_config"],
+                    {"cudagraph_mode": "FULL_DECODE_ONLY"},
+                )
+                self.assertEqual(recorded_llm_init["additional_config"], {"enable_cpu_binding": True})
+                self.assertEqual(recorded_llm_init["tokenizer_mode"], "auto")
+                self.assertTrue(gen_q4_opts.device_info["enable_expert_parallel"])
+                self.assertEqual(
+                    gen_q4_opts.device_info["engram_config"],
+                    {"cpu_offload": True, "dp_shared_memory": False},
+                )
 
 
 if __name__ == "__main__":

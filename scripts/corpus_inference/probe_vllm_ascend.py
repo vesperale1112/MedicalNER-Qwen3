@@ -38,7 +38,7 @@ for _extra in (SCRIPT_DIR, INFERENCE_DIR, AGENT_DIR):
         sys.path.insert(0, str(_extra))
 
 from model_profiles import get_profile, resolve_profile_name
-from run_corpus_inference import VllmSemanticGenerator, load_shard_records
+from run_corpus_inference import VllmSemanticGenerator, _parse_optional_json_dict, load_shard_records
 from schema_protocol import SchemaSemanticProtocol, load_schema
 from semantic.data import source_windows
 
@@ -146,6 +146,12 @@ def main() -> None:
     parser.add_argument("--max-num-seqs", type=int, default=32)
     parser.add_argument("--max-new-tokens", type=int, default=1024)
     parser.add_argument("--enforce-eager", action="store_true")
+    parser.add_argument("--enable-expert-parallel", action="store_true")
+    parser.add_argument("--engram-cpu-offload", action="store_true")
+    parser.add_argument("--engram-config", default=None)
+    parser.add_argument("--compilation-config", default=None)
+    parser.add_argument("--additional-config", default=None)
+    parser.add_argument("--tokenizer-mode", default=None)
     parser.add_argument(
         "--input",
         type=Path,
@@ -197,6 +203,12 @@ def main() -> None:
                 max_model_len=args.max_model_len,
                 max_num_seqs=args.max_num_seqs,
                 enforce_eager=args.enforce_eager,
+                enable_expert_parallel=args.enable_expert_parallel,
+                engram_cpu_offload=args.engram_cpu_offload,
+                engram_config=_parse_optional_json_dict(args.engram_config, "--engram-config"),
+                compilation_config=_parse_optional_json_dict(args.compilation_config, "--compilation-config"),
+                additional_config=_parse_optional_json_dict(args.additional_config, "--additional-config"),
+                tokenizer_mode=args.tokenizer_mode,
                 stage_mode="entities_only" if args.lora_mode != "dynamic" else "interleaved",
             )
             init_sec = time.monotonic() - t_init
@@ -214,14 +226,23 @@ def main() -> None:
             prompt_toks = sum(int((o.get("trace") or {}).get("prompt_tokens", 0)) for o in outputs)
             gen_toks = sum(int((o.get("trace") or {}).get("generated_tokens", 0)) for o in outputs)
 
+            rel_switch_ok: bool | None = None
+            if args.lora_mode == "dynamic" and prompts:
+                print("===== [3b/3] Verifying Stage-2 Relations LoRA Adapter Switch (2 prompts) =====", flush=True)
+                rel_outs = gen.generate_many(prompts[: min(2, len(prompts))], "relations", use_adapter=True)
+                rel_switch_ok = len(rel_outs) > 0 and all(
+                    int((o.get("trace") or {}).get("generated_tokens", 0)) > 0 for o in rel_outs
+                )
+
             # Rough full-corpus projection (assuming Stage 1 + Stage 2 ~= 2.5x Stage 1 time)
             est_sec_per_doc_both_stages = (bench_sec / max(1, len(prompts))) * 2.5
             est_71k_hours_1_worker = (71000 * est_sec_per_doc_both_stages) / 3600.0
 
             report.update({
-                "probe_passed": complete_cnt > 0,
+                "probe_passed": complete_cnt > 0 and (rel_switch_ok is not False),
                 "num_prompts": len(prompts),
                 "complete_prompts": complete_cnt,
+                "relation_adapter_switch_ok": rel_switch_ok,
                 "bench_seconds": round(bench_sec, 2),
                 "prompt_tokens": prompt_toks,
                 "generated_tokens": gen_toks,
