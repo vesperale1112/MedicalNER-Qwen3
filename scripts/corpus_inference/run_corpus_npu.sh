@@ -7,6 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${PROJECT_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
 cd "${PROJECT_DIR}"
 
+# 防止 vc submit 注入调试机 PARENT_ENV PATH（含 /usr/bin/python3 3.10）抢占 v4.x 镜像内的 Python 3.12
+if [[ -x "/usr/local/python3.12.13/bin/python3" ]]; then
+    case ":${PATH:-}:" in
+        ":/usr/local/python3.12.13/bin:"*) ;;
+        *) export PATH="/usr/local/python3.12.13/bin${PATH:+:${PATH}}" ;;
+    esac
+fi
+
 # 兜底加载昇腾 CANN 环境（v4.x / verl-910b 基础镜像可能未自动导出）
 if [[ -z "${ASCEND_TOOLKIT_HOME:-}" && -z "${ASCEND_HOME_PATH:-}" ]]; then
     for _ascend_env in /usr/local/Ascend/cann/set_env.sh /usr/local/Ascend/ascend-toolkit/set_env.sh; do
@@ -71,8 +79,12 @@ export TRANSFORMERS_OFFLINE=1
 export HF_HUB_DISABLE_TELEMETRY=1
 export TOKENIZERS_PARALLELISM=false
 export PYTORCH_NPU_ALLOC_CONF="${PYTORCH_NPU_ALLOC_CONF:-expandable_segments:True}"
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
-export MKL_NUM_THREADS="${MKL_NUM_THREADS:-8}"
+# 强制覆盖 Volcano 容器默认注入的 80/160 线程，避免 vLLM serving / PyTorch CPU 算子自旋竞争
+CPU_THREADS="${CORPUS_CPU_THREADS:-8}"
+export OMP_NUM_THREADS="${CPU_THREADS}"
+export MKL_NUM_THREADS="${CPU_THREADS}"
+export OPENBLAS_NUM_THREADS="${CPU_THREADS}"
+export NUMEXPR_NUM_THREADS="${CPU_THREADS}"
 
 TASK_ACTION="${TASK_ACTION:-infer}" # infer | probe_vllm | merge_lora
 PROFILE="${PROFILE:-qwen3-8b-v2-ep2}"
@@ -128,6 +140,11 @@ VLLM_TOKENIZER_MODE="${VLLM_TOKENIZER_MODE:-}"
 
 PROBE_PROMPTS="${PROBE_PROMPTS:-16}"
 PROBE_REPORT="${PROBE_REPORT:-}"
+
+MERGE_STAGE="${MERGE_STAGE:-entities}"
+MERGE_OUTPUT_DIR="${MERGE_OUTPUT_DIR:-}"
+MERGE_BACKEND="${MERGE_BACKEND:-auto}"
+MERGE_SYMLINK_UNCHANGED="${MERGE_SYMLINK_UNCHANGED:-1}"
 
 case "${PROFILE,,}" in
     qwen3-8b-v2|qwen3-8b-v2-ep2|qwen3_8b_v2_ep2|qwen3-8b-1115-v2-ep2)
@@ -317,6 +334,38 @@ if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
     printf ' %q' "${PROBE_CMD[@]}"
     echo
     "${PROBE_CMD[@]}"
+    exit 0
+fi
+
+if [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+    MERGE_STAGE_ADAPTER="${ENTITY_ADAPTER}"
+    if [[ "${MERGE_STAGE}" == "relations" ]]; then
+        MERGE_STAGE_ADAPTER="${RELATION_ADAPTER}"
+    fi
+    MERGE_OUTPUT_DIR="${MERGE_OUTPUT_DIR:-outputs/merged_models/${PROFILE_SLUG}_${MERGE_STAGE}}"
+    MERGE_CMD=(
+        python3 scripts/corpus_inference/merge_lora_weights.py
+        --profile "${PROFILE}"
+        --stage "${MERGE_STAGE}"
+        --base-model "${BASE_MODEL}"
+        --adapter "${MERGE_STAGE_ADAPTER}"
+        --output-dir "${MERGE_OUTPUT_DIR}"
+        --merge-backend "${MERGE_BACKEND}"
+    )
+    if [[ "${MERGE_SYMLINK_UNCHANGED}" == "1" ]]; then
+        MERGE_CMD+=(--symlink-unchanged)
+    else
+        MERGE_CMD+=(--no-symlink-unchanged)
+    fi
+    echo "===== Start Offline LoRA Weight Merge ====="
+    echo "MERGE_STAGE       : ${MERGE_STAGE}"
+    echo "MERGE_BACKEND     : ${MERGE_BACKEND} (symlink_unchanged=${MERGE_SYMLINK_UNCHANGED})"
+    echo "MERGE_OUTPUT_DIR  : ${MERGE_OUTPUT_DIR}"
+    printf ' %q' "${MERGE_CMD[@]}"
+    echo
+    "${MERGE_CMD[@]}"
+    echo "===== Merge Done ====="
+    date
     exit 0
 fi
 
@@ -588,7 +637,7 @@ except Exception:
         exit 1
     fi
 
-    if [[ "${SHARD_ID}" -eq 0 && "${DP_WORKERS}" -eq "${NUM_SHARDS}" && "${STAGE_MODE}" == "interleaved" ]]; then
+    if [[ "${SHARD_ID}" -eq 0 && "${DP_WORKERS}" -eq "${NUM_SHARDS}" && ( "${STAGE_MODE}" == "interleaved" || "${STAGE_MODE}" == "relations_only" ) ]]; then
         echo "===== Auto-merging ${NUM_SHARDS} completed shards ====="
         python3 scripts/corpus_inference/merge_corpus_outputs.py --run-dir "${OUTPUT_DIR}"
     fi
@@ -612,7 +661,7 @@ unset VLLM_LORA_MODE VLLM_TP VLLM_GPU_MEM_UTIL VLLM_MAX_MODEL_LEN VLLM_MAX_NUM_S
 printf ' %q' "${CMD[@]}"
 echo
 "${CMD[@]}"
-if [[ "${NUM_SHARDS}" -eq 1 && "${SHARD_ID}" -eq 0 && "${STAGE_MODE}" == "interleaved" ]]; then
+if [[ "${NUM_SHARDS}" -eq 1 && "${SHARD_ID}" -eq 0 && ( "${STAGE_MODE}" == "interleaved" || "${STAGE_MODE}" == "relations_only" ) ]]; then
     echo "===== Auto-merging single completed shard ====="
     python3 scripts/corpus_inference/merge_corpus_outputs.py --run-dir "${OUTPUT_DIR}"
 fi

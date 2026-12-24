@@ -77,11 +77,22 @@ VLLM_ADDITIONAL_CONFIG="${VLLM_ADDITIONAL_CONFIG:-}"
 VLLM_TOKENIZER_MODE="${VLLM_TOKENIZER_MODE:-}"
 PROBE_PROMPTS="${PROBE_PROMPTS:-16}"
 
+MERGE_STAGE="${MERGE_STAGE:-entities}"
+MERGE_OUTPUT_DIR="${MERGE_OUTPUT_DIR:-}"
+MERGE_BACKEND="${MERGE_BACKEND:-auto}"
+MERGE_SYMLINK_UNCHANGED="${MERGE_SYMLINK_UNCHANGED:-1}"
+
 DRY_RUN=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --probe-vllm) TASK_ACTION="probe_vllm"; shift ;;
+        --merge-lora) TASK_ACTION="merge_lora"; shift ;;
+        --merge-stage) MERGE_STAGE="${2:?missing value for $1}"; shift 2 ;;
+        --merge-output-dir) MERGE_OUTPUT_DIR="${2:?missing value for $1}"; shift 2 ;;
+        --merge-backend) MERGE_BACKEND="${2:?missing value for $1}"; shift 2 ;;
+        --merge-symlink-unchanged) MERGE_SYMLINK_UNCHANGED=1; shift ;;
+        --no-merge-symlink-unchanged) MERGE_SYMLINK_UNCHANGED=0; shift ;;
         --profile) PROFILE="${2:?missing value for $1}"; shift 2 ;;
         --backend) BACKEND="${2:?missing value for $1}"; shift 2 ;;
         --mode) MODE="${2:?missing value for $1}"; shift 2 ;;
@@ -101,6 +112,7 @@ while [[ $# -gt 0 ]]; do
         --entity-adapter) ENTITY_ADAPTER="${2:?missing value for $1}"; shift 2 ;;
         --relation-adapter) RELATION_ADAPTER="${2:?missing value for $1}"; shift 2 ;;
         --schema) SCHEMA="${2:?missing value for $1}"; shift 2 ;;
+        --prompt-style) PROMPT_STYLE="${2:?missing value for $1}"; shift 2 ;;
         --batch-size) BATCH_SIZE="${2:?missing value for $1}"; shift 2 ;;
         --chunk-docs) CHUNK_DOCS="${2:?missing value for $1}"; shift 2 ;;
         --attn-impl) ATTN_IMPL="${2:?missing value for $1}"; shift 2 ;;
@@ -169,6 +181,12 @@ esac
 
 if [[ "${TASK_ACTION}" == "probe_vllm" || "${BACKEND}" == "vllm" ]]; then
     DEFAULT_IMAGE_TAG="${DEFAULT_VLLM_IMAGE_TAG}"
+elif [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+    if [[ "${MERGE_BACKEND}" == "peft" ]]; then
+        DEFAULT_IMAGE_TAG="${DEFAULT_HF_IMAGE_TAG}"
+    else
+        DEFAULT_IMAGE_TAG="${DEFAULT_VLLM_IMAGE_TAG}"
+    fi
 else
     DEFAULT_IMAGE_TAG="${DEFAULT_HF_IMAGE_TAG}"
 fi
@@ -179,9 +197,17 @@ if ! [[ "${DP_WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
     echo "ERROR: --dp-workers must be a positive integer, got '${DP_WORKERS}'" >&2
     exit 1
 fi
-if [[ "${TASK_ACTION}" == "probe_vllm" && "${DP_WORKERS}" -gt 1 ]]; then
-    echo "ERROR: --dp-workers cannot be > 1 when using --probe-vllm" >&2
+if [[ ( "${TASK_ACTION}" == "probe_vllm" || "${TASK_ACTION}" == "merge_lora" ) && "${DP_WORKERS}" -gt 1 ]]; then
+    echo "ERROR: --dp-workers cannot be > 1 when using --probe-vllm or --merge-lora" >&2
     exit 1
+fi
+if [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+    if [[ "${MERGE_STAGE}" != "entities" && "${MERGE_STAGE}" != "relations" ]]; then
+        echo "ERROR: --merge-stage must be 'entities' or 'relations', got '${MERGE_STAGE}'" >&2
+        exit 1
+    fi
+    # 离线 safetensors 合并在 CPU 逐分片完成，仅需最小 1:20:120 资源槽位
+    NPU_COUNT="${NPU_COUNT:-1}"
 fi
 
 TP_PER_WORKER="${VLLM_TP:-${DEFAULT_NPU_COUNT}}"
@@ -222,13 +248,20 @@ if [[ -z "${MEM_LIMIT}" ]]; then
 fi
 
 PROFILE_SLUG="${PROFILE//-/_}"
+SCHEMA_SLUG="${SCHEMA//./_}"
+SCHEMA_SLUG="${SCHEMA_SLUG//-/_}"
+if [[ "${TASK_ACTION}" == "merge_lora" && -z "${MERGE_OUTPUT_DIR}" ]]; then
+    MERGE_OUTPUT_DIR="outputs/merged_models/${PROFILE_SLUG}_${MERGE_STAGE}"
+fi
 if [[ -z "${OUTPUT_DIR}" ]]; then
     if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
         OUTPUT_DIR="outputs/corpus_kg_extraction/vllm_probes"
+    elif [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+        OUTPUT_DIR="${MERGE_OUTPUT_DIR}"
     elif [[ -n "${LIMIT}" ]]; then
-        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_schema1115_${BACKEND}_smoke${LIMIT}"
+        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_${SCHEMA_SLUG}_${BACKEND}_smoke${LIMIT}"
     else
-        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_schema1115_${BACKEND}"
+        OUTPUT_DIR="outputs/corpus_kg_extraction/${PROFILE_SLUG}_${SCHEMA_SLUG}_${BACKEND}"
     fi
 fi
 
@@ -244,6 +277,8 @@ submit_one() {
     local tag_label
     if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
         tag_label="probe_vllm_${PROFILE_SLUG}"
+    elif [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+        tag_label="merge_lora_${PROFILE_SLUG}_${MERGE_STAGE}"
     elif [[ "${DP_WORKERS}" -gt 1 ]]; then
         tag_label="corpus_${PROFILE_SLUG}_${BACKEND}_dp${DP_WORKERS}_s${sid}of${NUM_SHARDS}"
         if [[ -n "${LIMIT}" ]]; then
@@ -278,6 +313,9 @@ submit_one() {
     [[ -n "${VLLM_COMPILATION_CONFIG}" ]] && inner_env="${inner_env} VLLM_COMPILATION_CONFIG=$(sq_val "${VLLM_COMPILATION_CONFIG}")"
     [[ -n "${VLLM_ADDITIONAL_CONFIG}" ]] && inner_env="${inner_env} VLLM_ADDITIONAL_CONFIG=$(sq_val "${VLLM_ADDITIONAL_CONFIG}")"
     [[ -n "${VLLM_TOKENIZER_MODE}" ]] && inner_env="${inner_env} VLLM_TOKENIZER_MODE=$(sq_val "${VLLM_TOKENIZER_MODE}")"
+    if [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+        inner_env="${inner_env} MERGE_STAGE=$(sq_val "${MERGE_STAGE}") MERGE_OUTPUT_DIR=$(sq_val "${MERGE_OUTPUT_DIR}") MERGE_BACKEND=$(sq_val "${MERGE_BACKEND}") MERGE_SYMLINK_UNCHANGED=$(sq_val "${MERGE_SYMLINK_UNCHANGED}")"
+    fi
 
     local inner_cmd="${inner_env} bash '${PROJECT_DIR}/scripts/corpus_inference/run_corpus_npu.sh'"
 
@@ -309,6 +347,8 @@ submit_one() {
     echo "PLE_OFFLOAD : ${PLE_CPU_OFFLOAD}"
     if [[ "${BACKEND}" == "vllm" || "${TASK_ACTION}" == "probe_vllm" ]]; then
         echo "VLLM_OPTS   : lora=${VLLM_LORA_MODE}, tp=${VLLM_TP:-auto}, eager=${VLLM_ENFORCE_EAGER}, ep=${VLLM_ENABLE_EXPERT_PARALLEL}, engram_cpu_offload=${VLLM_ENGRAM_CPU_OFFLOAD}"
+    elif [[ "${TASK_ACTION}" == "merge_lora" ]]; then
+        echo "MERGE_OPTS  : stage=${MERGE_STAGE}, backend=${MERGE_BACKEND}, symlink_unchanged=${MERGE_SYMLINK_UNCHANGED}, output=${MERGE_OUTPUT_DIR}"
     fi
     echo "LOG_FILE    : ${log_actual}"
     echo "Command:"
@@ -324,7 +364,7 @@ submit_one() {
     fi
 }
 
-if [[ "${TASK_ACTION}" == "probe_vllm" ]]; then
+if [[ "${TASK_ACTION}" == "probe_vllm" || "${TASK_ACTION}" == "merge_lora" ]]; then
     submit_one 0
 elif [[ "${SUBMIT_ALL_SHARDS}" -eq 1 ]]; then
     for ((s = 0; s < NUM_SHARDS; s++)); do

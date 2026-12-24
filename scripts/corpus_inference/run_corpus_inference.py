@@ -482,7 +482,11 @@ class VllmSemanticGenerator:
         if lora_mode == "dynamic":
             llm_kwargs["enable_lora"] = True
             llm_kwargs["max_lora_rank"] = max_lora_rank
-            llm_kwargs["max_loras"] = len(self.adapter_paths)
+            # Stage 1 (entities) and Stage 2 (relations) never mix within the same batch,
+            # so keeping max_loras=1 on NPU/GPU while caching all stage adapters in CPU RAM
+            # halves NPU LoRA slot memory without reloading adapters from disk on stage switch.
+            llm_kwargs["max_loras"] = 1
+            llm_kwargs["max_cpu_loras"] = max(1, len(self.adapter_paths))
 
         print(
             f"[vllm:{self.profile_name}] Initializing LLM(tp={tp}, lora_mode={lora_mode}, "
@@ -512,6 +516,8 @@ class VllmSemanticGenerator:
             "profile": self.profile_name,
             "base_model": str(base_path),
             "lora_mode": lora_mode,
+            "max_loras": llm_kwargs.get("max_loras"),
+            "max_cpu_loras": llm_kwargs.get("max_cpu_loras"),
             "max_model_len": resolved_max_model_len,
             "max_num_seqs": resolved_max_num_seqs,
             "gpu_memory_utilization": float(gpu_memory_utilization),
@@ -713,6 +719,47 @@ def _parse_stage_run(
     }
 
 
+def _merge_dropped_summaries(
+    stage1_dropped: dict[str, Any] | None,
+    stage2_dropped: dict[str, Any],
+) -> dict[str, Any]:
+    """Combine persisted Stage 1 ``dropped_records`` with Stage 2 ``dropped_records``."""
+    if not isinstance(stage1_dropped, dict) or not stage1_dropped:
+        return stage2_dropped
+    by_stage: Counter[str] = Counter(stage1_dropped.get("by_stage") or {})
+    by_stage.update(stage2_dropped.get("by_stage") or {})
+    by_reason: Counter[str] = Counter(stage1_dropped.get("by_reason") or {})
+    by_reason.update(stage2_dropped.get("by_reason") or {})
+    unknown_ent: Counter[str] = Counter(stage1_dropped.get("unknown_entity_types") or {})
+    unknown_ent.update(stage2_dropped.get("unknown_entity_types") or {})
+    unknown_rel: Counter[str] = Counter(stage1_dropped.get("unknown_or_wrong_source_relations") or {})
+    unknown_rel.update(stage2_dropped.get("unknown_or_wrong_source_relations") or {})
+    merged: dict[str, Any] = {
+        "total_dropped_records": int(stage1_dropped.get("total_dropped_records", 0))
+        + int(stage2_dropped.get("total_dropped_records", 0)),
+        "by_stage": dict(by_stage),
+        "by_reason": dict(by_reason),
+        "unknown_entity_types": dict(unknown_ent.most_common()),
+        "unknown_or_wrong_source_relations": dict(unknown_rel.most_common()),
+    }
+    san_tot: Counter[str] = Counter(stage1_dropped.get("base_output_sanitization") or {})
+    san_tot.update(stage2_dropped.get("base_output_sanitization") or {})
+    san_by_stage: dict[str, dict[str, int]] = {}
+    for src_map in (
+        stage1_dropped.get("base_output_sanitization_by_stage") or {},
+        stage2_dropped.get("base_output_sanitization_by_stage") or {},
+    ):
+        for st, vals in src_map.items():
+            cur = Counter(san_by_stage.get(st) or {})
+            cur.update(vals or {})
+            if cur:
+                san_by_stage[st] = dict(cur)
+    if san_tot or san_by_stage:
+        merged["base_output_sanitization"] = dict(san_tot)
+        merged["base_output_sanitization_by_stage"] = san_by_stage
+    return merged
+
+
 def process_macro_chunk(
     docs: list[dict[str, Any]],
     generator: Any,
@@ -762,6 +809,7 @@ def process_macro_chunk(
                 state["icd_error"] = f"{type(exc).__name__}: {exc}"
         elif stage_mode == "relations_only":
             cached = (stage1_cache or {}).get(doc["id"])
+            state["stage1_stats"] = (cached.get("stats") or {}) if isinstance(cached, dict) else {}
             if cached is not None and cached.get("entity_status") == "complete":
                 state["entity_complete"] = True
                 state["entity_result"] = cached["stage1_entity_result"]
@@ -978,7 +1026,10 @@ def process_macro_chunk(
         runs = ent_runs + rel_runs
         failed_runs = [r for r in runs if r["status"] != "complete"]
         first_err = next((r["error"] for r in failed_runs if r.get("error")), None)
+        s1_stats = state.get("stage1_stats") or {}
         dropped_summary = summarize_dropped_records(runs)
+        if stage_mode == "relations_only" and s1_stats:
+            dropped_summary = _merge_dropped_summaries(s1_stats.get("dropped_records"), dropped_summary)
 
         generation_complete = ent_complete and rel_complete
         doc_complete = generation_complete if strict_stage2_status else ent_complete
@@ -1000,8 +1051,17 @@ def process_macro_chunk(
             annotated = semantic_mentions(filtered_graph, fake_trace)
             graph_out = annotated if annotated is not None else filtered_graph
 
-        ent_prompt_tok = sum(int(r["generation_trace"].get("prompt_tokens", 0)) for r in ent_runs)
-        ent_gen_tok = sum(int(r["generation_trace"].get("generated_tokens", 0)) for r in ent_runs)
+        ent_windows = len(ent_runs) if ent_runs else int(s1_stats.get("entity_windows", 0))
+        ent_prompt_tok = (
+            sum(int(r["generation_trace"].get("prompt_tokens", 0)) for r in ent_runs)
+            if ent_runs
+            else int(s1_stats.get("entity_prompt_tokens", 0))
+        )
+        ent_gen_tok = (
+            sum(int(r["generation_trace"].get("generated_tokens", 0)) for r in ent_runs)
+            if ent_runs
+            else int(s1_stats.get("entity_gen_tokens", 0))
+        )
         rel_prompt_tok = sum(int(r["generation_trace"].get("prompt_tokens", 0)) for r in rel_runs)
         rel_gen_tok = sum(int(r["generation_trace"].get("generated_tokens", 0)) for r in rel_runs)
 
@@ -1014,7 +1074,7 @@ def process_macro_chunk(
             "graph": graph_out,
             "stats": {
                 "text_chars": len(text),
-                "entity_windows": len(ent_runs),
+                "entity_windows": ent_windows,
                 "relation_windows": len(rel_runs),
                 "entities_filtered": len((graph_out or {}).get("entities", [])),
                 "relations_filtered": len((graph_out or {}).get("relations", [])),
