@@ -45,7 +45,6 @@ data/treatment_related_articles/filtering/*.json
 data/treatment_related_articles/filtering/*.jsonl
 
 # Schema 1115 two-stage JSONL datasets and raw archives (keep STAGE_RELEASE.json & README.md)
-data/MedicalNER_Training_and_DeepSeek_Data_20261130.zip
 data/schema1115_two_stage/**/*.jsonl
 data/schema1115_two_stage/gpt62_1000/annotated_1000.json
 data/schema1115_two_stage/gpt62_1000/selected_candidates.json
