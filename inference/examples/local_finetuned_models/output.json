@@ -1,0 +1,188 @@
+{
+  "id": "38457",
+  "index": 38457,
+  "source": "Embase",
+  "doi": "10.1007/s10354-015-0408-z",
+  "title": "Pharmacological therapies for Angelman syndrome",
+  "disease_codes": [
+    "51",
+    "70",
+    "71",
+    "72",
+    "73"
+  ],
+  "rescreen_decision": "KEEP",
+  "merged_indices": [
+    38457
+  ],
+  "merged_sources": [
+    "Embase"
+  ],
+  "flags": {
+    "is_registry_summary": false,
+    "in_kg40": false,
+    "in_train_base": false,
+    "in_train_gpt62": false
+  },
+  "text_sha256": "aeccfa6037afa3b0506a97433014b0be3667f2cf8caad095a8dd9e05896ca1cd",
+  "source_type": "free_text",
+  "status": "complete",
+  "entity_status": "complete",
+  "relation_status": "complete",
+  "error": null,
+  "graph": {
+    "entities": [
+      {
+        "id": "ent_6d4ffc86847c138a82d6a6b1",
+        "label": "Disease",
+        "name": "Angelman syndrome",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 30,
+            "end": 47,
+            "text": "Angelman syndrome"
+          },
+          {
+            "id": "m2",
+            "section": "text",
+            "start": 49,
+            "end": 66,
+            "text": "Angelman syndrome"
+          }
+        ]
+      },
+      {
+        "id": "ent_90afe2edc772c58161056d03",
+        "label": "Etiology",
+        "name": "loss of the maternally inherited UBE3A",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 124,
+            "end": 162,
+            "text": "loss of the maternally inherited UBE3A"
+          }
+        ]
+      },
+      {
+        "id": "ent_7ede36fd95b3095033709da5",
+        "label": "Medication",
+        "name": "minocycline",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 564,
+            "end": 575,
+            "text": "minocycline"
+          }
+        ]
+      },
+      {
+        "id": "ent_2f038c5dd9d479f888b2c312",
+        "label": "Medication",
+        "name": "L-dopa",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 710,
+            "end": 716,
+            "text": "L-dopa"
+          }
+        ]
+      },
+      {
+        "id": "ent_56bed75186b6357a693eb6e7",
+        "label": "Symptom",
+        "name": "seizures",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 1037,
+            "end": 1045,
+            "text": "seizures"
+          }
+        ]
+      },
+      {
+        "id": "ent_162dba79da7400868fe33d88",
+        "label": "Symptom",
+        "name": "sleep disturbances",
+        "mentions": [
+          {
+            "id": "m1",
+            "section": "text",
+            "start": 1050,
+            "end": 1068,
+            "text": "sleep disturbances"
+          }
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "source": "ent_90afe2edc772c58161056d03",
+        "relation": "contributes_to",
+        "target": "ent_6d4ffc86847c138a82d6a6b1",
+        "evidence": [
+          "Angelman syndrome (AS) is a severe neurodevelopmental disorder caused by a loss of the maternally inherited UBE3A"
+        ]
+      },
+      {
+        "source": "ent_2f038c5dd9d479f888b2c312",
+        "relation": "investigational_treatment_for",
+        "target": "ent_6d4ffc86847c138a82d6a6b1",
+        "evidence": [
+          "Findings from a clinical trial using L-dopa to alter phosphorylation of calcium/calmodulin-dependent kinase II are awaited."
+        ]
+      },
+      {
+        "source": "ent_7ede36fd95b3095033709da5",
+        "relation": "investigational_treatment_for",
+        "target": "ent_6d4ffc86847c138a82d6a6b1",
+        "evidence": [
+          "The results of a clinical trial using minocycline as a matrix metalloproteinase-9 inhibitor were inconclusive; another clinical trial is underway."
+        ]
+      },
+      {
+        "source": "ent_56bed75186b6357a693eb6e7",
+        "relation": "is_symptom_of",
+        "target": "ent_6d4ffc86847c138a82d6a6b1",
+        "evidence": [
+          "We also reviewed the medications that are currently used to treat seizures and sleep disturbances, which are two of the more debilitating manifestations of AS."
+        ]
+      },
+      {
+        "source": "ent_162dba79da7400868fe33d88",
+        "relation": "is_symptom_of",
+        "target": "ent_6d4ffc86847c138a82d6a6b1",
+        "evidence": [
+          "We also reviewed the medications that are currently used to treat seizures and sleep disturbances, which are two of the more debilitating manifestations of AS."
+        ]
+      }
+    ]
+  },
+  "stats": {
+    "text_chars": 1130,
+    "entity_windows": 1,
+    "relation_windows": 1,
+    "entities_filtered": 6,
+    "relations_filtered": 5,
+    "entity_prompt_tokens": 592,
+    "entity_gen_tokens": 76,
+    "relation_prompt_tokens": 1059,
+    "relation_gen_tokens": 233,
+    "dropped_records": {
+      "total_dropped_records": 0,
+      "by_stage": {},
+      "by_reason": {},
+      "unknown_entity_types": {},
+      "unknown_or_wrong_source_relations": {}
+    }
+  }
+}

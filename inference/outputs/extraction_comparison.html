@@ -1,0 +1,2754 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>医学文献抽取对比 · GPT-6.2 Sol / Qwen3-8B / Qwen4-35B</title>
+<style>
+:root {
+  --ink:#192840; --muted:#586a82; --border:#dce3ed; --paper:#f5f7fb; --link:#265cc0;
+  --silver:#774cbc; --q3:#3268d5; --q4:#008475;
+  font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;
+  color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums;
+  scrollbar-gutter:stable;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,blockquote,figure{margin:0}
+button,a,summary{touch-action:manipulation}
+button{border:0;background:none;padding:0;color:inherit;cursor:pointer;font:inherit}
+a{color:var(--link);text-decoration:none}
+a:hover{text-decoration:underline}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #609bff;outline-offset:3px}
+svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.wrap{width:min(1220px,93%);margin:auto}
+.row,.link,.glyph,.name,.legend,.choice,.tag{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.top{background:white;border-bottom:1px solid var(--border)}
+.top .wrap{min-height:62px}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.55px;gap:10px}
+.brand svg{width:33px;height:33px;color:white;stroke-width:1.7;background:var(--ink);border-radius:10px;padding:3px}
+h1{margin-left:10px;padding-left:18px;border-left:1px solid var(--border);font-size:17px;line-height:1.2;letter-spacing:0}
+.top small{color:var(--muted);font-size:13px;margin-right:14px}
+.link{font-size:13px;font-weight:600;color:var(--link);gap:5px}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+.top .link{color:#3a4e68}
+.panel{background:white;border:1px solid var(--border);border-radius:16px;box-shadow:0 2px 4px #21375104}
+.overview{margin:22px 0 24px;display:grid;grid-template-columns:1.05fr 1fr;align-items:center;padding:24px 30px;gap:40px;background:linear-gradient(108deg,#f1f5ff 0%,white 53%)}
+.scope{color:#53637c;font-size:13px;font-weight:500;gap:11px;flex-wrap:wrap}
+.scope b{color:var(--silver);font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
+.overview h2{margin:7px 0 4px;font-size:clamp(24px,2.3vw,31px);letter-spacing:-.7px;line-height:1.4}
+.overview h2 em{font-style:normal;color:var(--q4)}
+.overview p{font-size:14px;color:#40536e;line-height:1.8;max-width:535px}
+.compare-note{margin-top:8px;display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px}
+.chart{padding-left:32px;border-left:1px solid var(--border)}
+.legend{gap:16px;font-weight:600;font-size:13px}
+.legend .row{gap:6px}
+.choice{border-radius:9px;background:#edf1f7;padding:3px;gap:1px}
+.choice button{font-size:13px;color:#506079;border-radius:7px;padding:5px 12px;line-height:1.6;font-weight:600}
+.choice button:hover{color:var(--ink)}
+.choice button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0px 1px 4px #24395925}
+.bars{display:grid;gap:17px;margin:15px 0 3px}
+.metric{display:grid;grid-template-columns:43px 1fr;align-items:center;font-size:14px;font-weight:600}
+.metric>div{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:1fr 60px;gap:11px;align-items:center;color:var(--accent);line-height:1.1;text-align:right}
+.track,.fill{border-radius:4px;height:10px}
+.track{background:#edf1f6}
+.fill{background:var(--accent)}
+.m0{--accent:var(--silver);--tint:#f5f1fc}
+.m1{--accent:var(--q3);--tint:#eff5ff}
+.m2{--accent:var(--q4);--tint:#e8f7f4}
+.cases{display:flex;align-items:center;gap:26px;margin:0 0 15px}
+.cases h2{font-size:20px;flex:none}
+#tabs{display:flex;gap:8px;flex-wrap:wrap}
+#tabs button{display:flex;gap:8px;align-items:center;padding:8px 16px;border-radius:9px;background:white;border:1px solid var(--border);font-size:14px;color:#455671;font-weight:600}
+#tabs span{font:600 12px/1.5 ui-monospace,Consolas,monospace;color:#7485a0}
+#tabs button:hover{border-color:#9caecc}
+#tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}
+#tabs button[aria-pressed=true] span{color:#a8c9ff}
+.article{padding:19px 24px}
+.meta{font-size:13px;color:var(--muted);gap:10px}
+.tag{border-radius:5px;padding:2px 8px;background:#edf2fa;color:#495f82;font-size:12px;font-weight:600}
+.article h3{font-size:20px;margin:6px 0 2px;line-height:1.5;text-wrap:balance}
+.title-en{font-size:14px;color:var(--muted);line-height:1.5}
+.quote{margin:13px 0 0;border-left:3px solid #efbd4c;padding-left:14px;line-height:1.6;color:#304462;font-family:Georgia,"Times New Roman",serif;font-size:17px}
+mark{background:#ffedb6;color:#45340b;border-radius:3px;padding:1px 0}
+.toolbar{padding:17px 0 12px}
+.toolbar .choice{background:#e5ebf4}
+.toolbar .choice button{font-size:14px;padding:7px 16px;gap:7px}
+.toolbar .choice button[aria-pressed=true]{color:var(--link)}
+.toolbar .choice span{font-size:12px;font-weight:500}
+.hint{font-size:13px;color:var(--muted);gap:12px}
+.check{color:#117260;background:#e4f5f1;border-radius:5px;padding:1px 6px;line-height:1.65;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.check svg{width:13px;height:13px;stroke-width:2.4}
+.models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.model{border-radius:13px;min-width:0}
+.mast{padding:15px 17px 13px;background:var(--tint);border-radius:12px 12px 0 0;border-bottom:1px solid var(--border)}
+.name{font-size:17px;line-height:1.45;font-weight:700;gap:7px;color:var(--accent)}
+.name small{font-size:12px;white-space:nowrap}
+.numbers{font-size:13px;color:#485b74;white-space:nowrap}
+.numbers strong{color:var(--ink);font-weight:700}
+.note{font-size:14px;line-height:1.65;color:#334762;margin-top:7px;min-height:3.3em}
+.records{padding:0 17px}
+.records>*+*{border-top:1px solid #e3e8ef}
+details[open]{padding-bottom:13px}
+summary{list-style:none;cursor:pointer;position:relative;padding:13px 0;overflow-wrap:anywhere}
+summary::-webkit-details-marker{display:none}
+summary:hover .more{color:var(--link)}
+summary:hover .node{text-decoration:underline;text-decoration-color:#9eafc8;text-underline-offset:3px}
+.more{color:#71829b;display:inline-flex;gap:2px;align-items:center;font-size:12px;white-space:nowrap;align-self:flex-start;flex:none;padding-top:1px}
+.more svg{width:14px;height:14px}
+details[open] .more svg{transform:rotate(180deg)}
+.node{font:600 14.5px/1.45 "Segoe UI",Arial,sans-serif;min-width:0;overflow-wrap:anywhere}
+.line1{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.edge{display:grid;grid-template-columns:13px 1fr;align-items:stretch;gap:9px}
+.path{color:var(--accent);position:relative;margin:5px 0 6px 1px}
+.path:before{content:"";position:absolute;left:4px;top:7px;bottom:4px;border-left:1.5px solid currentColor;opacity:.5}
+.path:after{content:"";position:absolute;width:5px;height:5px;bottom:3px;left:2px;border-bottom:1.7px solid currentColor;border-right:1.7px solid currentColor;transform:rotate(45deg)}
+.path i{display:block;height:9px;width:9px;border:2px solid currentColor;border-radius:50%;background:white;position:relative}
+.pred{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;color:var(--accent);margin:5px 0;font-size:13px;line-height:1.5;font-weight:600}
+code{font:12px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+.pred code{font-size:11.5px;color:#586984}
+.node-end{display:flex;align-items:flex-end;gap:7px;justify-content:space-between}
+.type{font-size:13px;color:var(--accent);font-weight:600;margin:0 0 5px}
+.type small{font-size:12px;font-weight:500;color:#586984;margin-left:6px}
+.extra{font-size:13px;line-height:1.65;background:#f5f7fb;color:#364964;padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.extra p+p{margin-top:6px}
+.extra b{font-weight:600;color:#486185}
+.empty{padding:26px 0;color:var(--muted);text-align:center;font-size:14px}
+footer{margin:24px 0 32px;color:var(--muted);font-size:13px}
+dialog{border:none;border-radius:18px;width:min(730px,94vw);padding:0;color:var(--ink);max-height:88vh;box-shadow:0 20px 80px #162f5438}
+dialog::backdrop{background:#10254166}
+body:has(dialog[open]){overflow:hidden}
+.dialoghead{padding:18px 24px;position:sticky;top:0;background:white;border-bottom:1px solid var(--border)}
+.dialoghead h2{font-size:20px}
+.close{background:var(--paper);border-radius:50%;padding:7px}
+.close:hover{background:#e1e8f1}
+#content{padding:20px 24px 26px;font-size:14px;color:#43546c;line-height:1.8;overflow-wrap:anywhere}
+#content h3{color:var(--ink);font-size:16px;line-height:1.5;margin-bottom:6px}
+#content h3:not(:first-child){margin-top:19px}
+#content p+p{margin-top:10px}
+.fulltext{font-family:Georgia,"Times New Roman",serif;font-size:17px;line-height:1.65;white-space:pre-line;color:#273d58}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0 16px}
+td,th{text-align:right;padding:7px 10px;border-bottom:1px solid var(--border)}
+th{background:var(--paper);font-weight:600;color:var(--accent,var(--ink))}
+td:first-child,th:first-child{text-align:left}
+td code{display:block;color:#63758d}
+@media(max-width:1080px){
+  .overview{gap:23px;padding:22px}
+  .chart{padding-left:20px}
+  .legend{gap:9px;font-size:12px}
+  .chart .choice button{padding:5px 8px}
+  .models{gap:10px}
+  .name{font-size:15px;gap:5px}
+  .mast{padding:12px}
+  .mast>.row{flex-wrap:wrap;gap:4px}
+  .records{padding:0 12px}
+  .numbers{font-size:12px}
+  .cases{gap:18px}
+  #tabs button{padding:7px 11px}
+}
+@media(max-width:900px){
+  .overview{display:block;margin:16px 0 20px}
+  .overview p{max-width:none}
+  .chart{padding:13px 0 0;border:0;border-top:1px solid var(--border);margin-top:13px}
+  .bars{grid-template-columns:1fr 1fr;gap:20px}
+  .cases{display:block}
+  #tabs{margin-top:9px}
+  .hint{flex-wrap:wrap;justify-content:flex-end;gap:4px 8px}
+  .hint>span:last-child{display:none}
+  .mast>.row{display:block}
+  .numbers{margin-top:4px}
+  .note{min-height:0}
+  .article{padding:16px 19px}
+  .node{font-size:14px}
+  .edge{gap:4px}
+  .pred code{font-size:11px}
+  .more span{display:none}
+}
+@media(max-width:730px){
+  .top .wrap{min-height:54px}
+  .top small,.brand .word{display:none}
+  .brand svg{width:29px;height:29px}
+  h1{margin:0;border:0;padding:0;font-size:16px}
+  .top .link{font-size:12px}
+  .scope{font-size:12px;gap:7px}
+  .overview{padding:16px}
+  .overview h2{font-size:clamp(17px,5.3vw,23px);letter-spacing:-.5px;text-wrap:balance}
+  .chart>.row{flex-wrap:wrap;gap:9px}
+  .bars{grid-template-columns:1fr;gap:13px}
+  #tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  #tabs button{display:grid;gap:1px;padding:6px 0;font-size:clamp(11px,3.13vw,14px)}
+  #tabs span{font-size:11px}
+  .article{padding:14px 16px}
+  .article h3{font-size:18px}
+  .quote{font-size:16px;line-height:1.5;padding-left:10px}
+  .meta,.article .link{font-size:12px;gap:5px}
+  .hint{font-size:12px}
+  .toolbar{flex-wrap:wrap;padding:13px 0 10px;gap:8px}
+  .toolbar .choice button{padding:6px 11px}
+  .models{display:block}
+  .mast>.row{display:flex}
+  .numbers{margin:0}
+  .model+.model{margin-top:14px}
+  .name{font-size:16px}
+  .mast{padding:13px 15px}
+  .records{padding:0 15px}
+  .edge{gap:8px}
+  .more span{display:inline}
+  .jump{display:flex!important;gap:5px;position:sticky;top:0;padding:7px 0;background:var(--paper);z-index:1}
+  .jump button{flex:1;padding:7px 3px;border:1px solid var(--border);border-radius:7px;background:white;color:var(--accent);font-weight:600;font-size:13px}
+  .model{scroll-margin-top:55px}
+  footer{flex-wrap:wrap}
+  #content,.dialoghead{padding:16px}
+  th,td{padding:6px 3px;font-size:12px}
+  td code{font-size:10px}
+}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="s-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.3"/></symbol>
+  <symbol id="s-book" viewBox="0 0 24 24"><path d="M3 5q4-2 9 1 5-3 9-1v14q-4-2-9 1-5-3-9-1zM12 6v14"/></symbol>
+  <symbol id="s-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="s-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="s-ok" viewBox="0 0 24 24"><path d="m5 12 5 5L20 6"/></symbol>
+  <symbol id="s-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="s-edge" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 10 7-4M8 14l7 4"/></symbol>
+  <symbol id="s-box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+</svg>
+<header class="top">
+  <div class="wrap row between">
+    <div class="brand row">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <path d="m7 14 11-7m-11 7 11 7M20 9v10" opacity=".8"/>
+        <circle cx="6.5" cy="14" r="3.4" fill="white"/>
+        <circle cx="20" cy="6.5" r="3.4" style="stroke:#aec5ff;fill:#aec5ff"/>
+        <circle cx="20" cy="21.5" r="3.4" style="stroke:#64dacf;fill:#64dacf"/>
+      </svg>
+      <span class="word">MedicalNER</span><h1>实体与关系抽取对比</h1>
+    </div>
+    <div class="row"><small>Schema 1115</small>
+      <button class="link" id="methods"><svg aria-hidden="true"><use href="#s-info"/></svg>评估口径</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="panel overview" aria-label="与银标的一致性">
+    <div>
+      <div class="scope row"><b class="m0 row"><i class="dot"></i>GPT-6.2 Sol 银标</b><span>·</span>160 篇分层随机样本<span>·</span>L2 对齐</div>
+      <h2>Qwen4 多匹配了 <em>56</em> 条银标关系</h2>
+      <p>1,830 条银标关系中，Qwen3-8B 匹配 225 条，Qwen4-35B 匹配 281 条。<br>精确率接近（32.85% 和 32.41%），召回率从 12.30% 升至 15.36%。</p>
+      <p class="compare-note">两套 Qwen 抽取的患者和预后实体都少于银标。<button class="link" id="distribution">查看三方数量与分布<svg aria-hidden="true"><use href="#s-arrow"/></svg></button></p>
+    </div>
+    <figure class="chart" aria-label="两套 Qwen 与银标的 L2 微平均指标">
+      <div class="row between">
+        <div class="legend">
+          <span class="m1 row"><i class="dot"></i>Qwen3-8B</span>
+          <span class="m2 row"><i class="dot"></i>Qwen4-35B</span>
+        </div>
+        <div class="choice" id="score" role="group" aria-label="统计指标">
+          <button data-metric="f1" aria-pressed="true">F1</button>
+          <button data-metric="precision" aria-pressed="false">精确率</button>
+          <button data-metric="recall" aria-pressed="false">召回率</button>
+        </div>
+      </div>
+      <div id="bars" class="bars" aria-live="polite"></div>
+    </figure>
+  </section>
+  <section aria-labelledby="examples">
+    <div class="cases">
+      <h2 id="examples">逐篇对照</h2>
+      <nav id="tabs" aria-label="选择文章"></nav>
+    </div>
+    <article class="panel article" aria-live="polite">
+      <div class="row between">
+        <div id="meta" class="meta row"></div>
+        <button class="link" id="abstract"><svg aria-hidden="true"><use href="#s-book"/></svg>查看完整摘要</button>
+      </div>
+      <h3 id="topic"></h3>
+      <p class="title-en" id="title" lang="en"></p>
+      <blockquote class="quote" id="quote" lang="en"></blockquote>
+    </article>
+    <div class="toolbar row between">
+      <div class="choice" id="view" role="group" aria-label="切换抽取内容">
+        <button class="glyph" data-type="relations" aria-pressed="true"><svg aria-hidden="true"><use href="#s-edge"/></svg>关系 <span>Relations</span></button>
+        <button class="glyph" data-type="entities" aria-pressed="false"><svg aria-hidden="true"><use href="#s-box"/></svg>实体 <span>Entities</span></button>
+      </div>
+      <div class="hint row">
+        <span class="check"><svg aria-hidden="true"><use href="#s-ok"/></svg>匹配</span>
+        <span>表示与银标 L2 一致</span><span id="guide">点击关系查看原文证据</span>
+      </div>
+    </div>
+    <div id="jump" class="jump" style="display:none"></div>
+    <div class="models" id="models"></div>
+  </section>
+  <footer class="row between">
+    <p>银标由 GPT-6.2 Sol 独立生成，匹配程度仅表示模型间的一致性。5 篇案例用于解释差异。</p>
+    <button id="back" class="link">返回文章选择 ↑</button>
+  </footer>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle">
+  <div class="row between dialoghead">
+    <h2 id="modalTitle"></h2>
+    <button class="close glyph" aria-label="关闭"><svg aria-hidden="true"><use href="#s-close"/></svg></button>
+  </div>
+  <div id="content"></div>
+</dialog>
+<template id="methodText">
+  <h3>如何读这组数字</h3>
+  <p>从 73,714 篇去重文献中，排除标记为与训练集或 KG40 重叠的记录，再抽取 160 篇分层随机样本和 40 篇定向复核样本。页面顶部只统计随机组。两套 Qwen 各完成 159 篇，各有 1 篇失败，按空预测计入。</p>
+  <p>GPT-6.2 Sol 一次生成 JSON，经项目校验后用作银标。两套微调 Qwen 先抽实体，再依据实体表抽关系。GPT 的临床实体和关系证据取自摘要，Qwen 也可使用标题。模型、训练数据和抽取流程都有差异，无法单独归因于模型大小。</p>
+  <h3>L2 怎么算匹配</h3>
+  <p>先在同篇、同类型内按缩写、词形等规则归并和对齐实体，再比较关系的两个端点、方向与关系名。实体统计包含 Evidence。证据措辞和属性不单独计分。按篇去重后汇总计数，计算微平均。</p>
+  <table>
+    <thead><tr><th>随机组 · L2</th><th>预测数</th><th>银标数</th><th>匹配数</th></tr></thead>
+    <tbody>
+      <tr><td>Qwen3 实体</td><td>1,426</td><td>2,566</td><td>1,045</td></tr>
+      <tr><td>Qwen4 实体</td><td>1,579</td><td>2,566</td><td>1,169</td></tr>
+      <tr><td>Qwen3 关系</td><td>685</td><td>1,830</td><td>225</td></tr>
+      <tr><td>Qwen4 关系</td><td>867</td><td>1,830</td><td>281</td></tr>
+    </tbody>
+  </table>
+  <p>精确率看预测中有多少与银标匹配，召回率看银标中有多少被找到。F1 取两者的调和平均。银标未经临床专家逐条裁定，未匹配的记录仍需结合原文判断。</p>
+  <p>若按 L1 严格匹配，只归一化大小写、空白和 Unicode，关系 F1 分别为 12.80% 和 13.05%。差值的配对自助法 95% 区间包含零（−1.94 至 +2.48 个百分点）。</p>
+  <h3>案例和数据来源</h3>
+  <p>案例取自同一批次，按文献 ID 对齐。各列将讨论的条目排在前面，保留完整实体和关系。中文解读由页面作者根据原文撰写，英文名称、类型、关系和引文取自输出文件。</p>
+  <p>银标与统计位于 <code>inference/outputs/gpt62_sol_200/</code> 下的 <code>annotated_200.json</code>、<code>agreement.csv</code>、<code>random_delta_f1.json</code> 和 <code>missed_relations.csv</code>。</p>
+  <p>Qwen 读取 <code>outputs/corpus_kg_extraction/</code> 下 <code>qwen3_8b_v2_ep2_schema1115_vllm</code> 和 <code>qwen4_35b_schema1115_vllm</code> 各自的 <code>merged_predictions.jsonl</code>。对齐复用 <code>benchmarks/framework/alignment.py</code>。</p>
+</template>
+<script type="application/json" id="data">
+{
+ "models": [
+  "GPT-6.2 Sol",
+  "Qwen3-8B",
+  "Qwen4-35B"
+ ],
+ "chart": {
+  "f1": [
+   [
+    0.5235470941883767,
+    0.5640530759951748
+   ],
+   [
+    0.17892644135188868,
+    0.20837968112717836
+   ]
+  ],
+  "precision": [
+   [
+    0.7328190743338009,
+    0.74034198860038
+   ],
+   [
+    0.3284671532846715,
+    0.32410611303344866
+   ]
+  ],
+  "recall": [
+   [
+    0.40724863600935307,
+    0.45557287607170693
+   ],
+   [
+    0.12295081967213115,
+    0.153551912568306
+   ]
+  ]
+ },
+ "counts": [
+  {
+   "entities": 2567,
+   "relations": 1830,
+   "Disease": 349,
+   "Evidence": 173,
+   "Patient": 327,
+   "Predisposing Factor": 80,
+   "Assessment Dimension": 411,
+   "Prognosis": 108,
+   "Symptom": 392,
+   "Treatment": 197,
+   "Assessment Scale": 108,
+   "Examination": 64,
+   "Medication": 171,
+   "Treatment Plan": 21,
+   "Communication Strategy": 6,
+   "Assessment": 65,
+   "Risk": 47,
+   "Etiology": 37,
+   "Diagnostic Criterion": 8,
+   "Guideline": 3,
+   "increases_probability_of": 67,
+   "combined_with": 53,
+   "investigational_treatment_for": 194,
+   "relieved_by": 105,
+   "presents_with": 136,
+   "associated_with_prognosis": 174,
+   "subtype_of": 38,
+   "diagnosed_with": 165,
+   "therapeutically_indicated_for": 93,
+   "evaluates": 64,
+   "consists_of_medication": 33,
+   "associated_with": 95,
+   "causes_side_effect": 14,
+   "recommended_for": 4,
+   "assesses_for": 35,
+   "is_symptom_of": 139,
+   "has_subsymptom": 47,
+   "consists_of_treatment": 25,
+   "commonly_affects": 18,
+   "contributes_to": 45,
+   "predisposes_to": 7,
+   "measures": 63,
+   "required_for": 5,
+   "improved_by": 111,
+   "affects_patient": 14,
+   "co_occurs_with": 30,
+   "associated_with_risk": 11,
+   "has_risk": 24,
+   "requires_monitoring_of": 1,
+   "recommended": 6,
+   "asks_about": 2,
+   "informed_by_patient": 1,
+   "has_clinical_guideline": 2,
+   "recommends": 1,
+   "suggests": 2,
+   "supports_diagnosis_of": 1,
+   "differentiates": 3,
+   "supports_Diagnostic Criterion_of": 1,
+   "differentiates_from": 1
+  },
+  {
+   "entities": 1426,
+   "relations": 685,
+   "Disease": 326,
+   "Symptom": 337,
+   "Patient": 42,
+   "Treatment": 144,
+   "Medication": 144,
+   "Assessment Scale": 101,
+   "Assessment Dimension": 204,
+   "Examination": 34,
+   "Risk": 49,
+   "Etiology": 24,
+   "Diagnostic Criterion": 2,
+   "Evidence": 8,
+   "Assessment": 5,
+   "Treatment Plan": 5,
+   "Guideline": 1,
+   "therapeutically_indicated_for": 185,
+   "subtype_of": 14,
+   "causes_side_effect": 16,
+   "evaluates": 64,
+   "associated_with_risk": 39,
+   "associated_with": 57,
+   "predisposes_to": 5,
+   "co_occurs_with": 14,
+   "measures": 25,
+   "progresses_to": 2,
+   "required_for": 2,
+   "is_symptom_of": 136,
+   "investigational_treatment_for": 41,
+   "assesses_for": 6,
+   "presents_with": 31,
+   "requires_monitoring_of": 3,
+   "consists_of_treatment": 6,
+   "contributes_to": 21,
+   "supports_diagnosis_of": 4,
+   "has_risk": 2,
+   "commonly_affects": 2,
+   "recommends": 1,
+   "differentiates_from": 6,
+   "associated_with_prognosis": 2,
+   "suggests": 1
+  },
+  {
+   "entities": 1579,
+   "relations": 867,
+   "Disease": 342,
+   "Symptom": 346,
+   "Patient": 88,
+   "Treatment": 158,
+   "Assessment Dimension": 202,
+   "Assessment Scale": 100,
+   "Medication": 144,
+   "Predisposing Factor": 31,
+   "Evidence": 35,
+   "Examination": 39,
+   "Risk": 37,
+   "Etiology": 35,
+   "Prognosis": 3,
+   "Assessment": 14,
+   "Treatment Plan": 4,
+   "Guideline": 1,
+   "subtype_of": 23,
+   "evaluates": 75,
+   "increases_probability_of": 27,
+   "therapeutically_indicated_for": 210,
+   "causes_side_effect": 15,
+   "supports_diagnosis_of": 5,
+   "is_symptom_of": 151,
+   "measures": 31,
+   "contributes_to": 37,
+   "investigational_treatment_for": 53,
+   "associated_with_prognosis": 7,
+   "commonly_affects": 8,
+   "diagnosed_with": 16,
+   "presents_with": 32,
+   "associated_with_risk": 27,
+   "co_occurs_with": 25,
+   "improved_by": 9,
+   "relieved_by": 11,
+   "associated_with": 63,
+   "combined_with": 6,
+   "assesses_for": 12,
+   "consists_of_treatment": 6,
+   "progresses_to": 2,
+   "has_risk": 6,
+   "recommends": 1,
+   "predisposes_to": 2,
+   "differentiates_from": 2,
+   "requires_monitoring_of": 1,
+   "affects_patient": 2,
+   "suggests": 2
+  }
+ ],
+ "cases": [
+  {
+   "id": "175084",
+   "sample_group": "indication_disagreement",
+   "title": "Efficiency and safety of continuous theta burst stimulation for primary insomnia: A randomized clinical trial",
+   "doi": "10.1016/j.sleep.2024.09.006",
+   "source": "pubmed",
+   "abstract": "OBJECTIVES: Primary insomnia is a substantial public health burden, but current treatments for this disorder have limited effectiveness and adherence. Herein, we aimed to investigate the efficacy and safety of continuous theta burst stimulation (cTBS) for the treatment of primary insomnia. METHODS: This two-armed, randomized, sham-controlled trial was conducted at Peking University Sixth Hospital and local community clinics. A total of 46 patients with primary insomnia were recruited and randomly allocated to either the cTBS group or sham group. Forty-one patients completed 10 sessions of cTBS or sham intervention and follow-up assessments. RESULTS: After the intervention, the severity of insomnia was significantly lower in the cTBS group than in the sham group, with a large effect size (Cohen's d = -1.938). Additionally, 52.4 % of patients in the cTBS group achieved a response (Insomnia Severity Index score reduction ≥8), whereas only 4 % of patients in the sham group achieved a response. The duration of objective total sleep time and slow-wave sleep were higher in the cTBS group than in the sham group. The degree of anxiety was lower in the cTBS group than in the sham group. There were no significant differences in depression, sleepiness, or cognitive function between the cTBS and sham groups. During follow-up, the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up. CONCLUSION: In this randomized clinical trial, cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia.",
+   "outputs": [
+    {
+     "entities": [
+      {
+       "name": "follow-up assessments",
+       "label": "Assessment",
+       "match": true,
+       "properties": {
+        "Assessment Type": "follow-up assessments"
+       }
+      },
+      {
+       "name": "cognitive function",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "cognitive function"
+       }
+      },
+      {
+       "name": "objective total sleep time",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "objective total sleep time"
+       }
+      },
+      {
+       "name": "severity of insomnia",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "severity of insomnia"
+       }
+      },
+      {
+       "name": "sleep quality",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "sleep quality"
+       }
+      },
+      {
+       "name": "slow-wave sleep",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "slow-wave sleep"
+       }
+      },
+      {
+       "name": "Insomnia Severity Index",
+       "label": "Assessment Scale",
+       "match": true,
+       "properties": {
+        "Scale Name": "Insomnia Severity Index",
+        "Cutoff": "score reduction ≥8"
+       }
+      },
+      {
+       "name": "primary insomnia",
+       "label": "Disease",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "Efficiency and safety of continuous theta burst stimulation for primary insomnia: A randomized clinical trial",
+       "label": "Evidence",
+       "match": true,
+       "properties": {
+        "DOI": "10.1016/j.sleep.2024.09.006",
+        "Study Type": "two-armed, randomized, sham-controlled trial"
+       }
+      },
+      {
+       "name": "46 patients with primary insomnia",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up",
+       "label": "Prognosis",
+       "match": true,
+       "properties": {
+        "Outcome description": "the sleep quality of the cTBS group significantly improved and remained stable",
+        "Time horizon": "6-month follow-up"
+       }
+      },
+      {
+       "name": "anxiety",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "depression",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "insomnia symptoms",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "sleepiness",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "continuous theta burst stimulation (cTBS)",
+       "label": "Treatment",
+       "match": true,
+       "properties": {
+        "Duration": "10 sessions",
+        "Evidence": "cTBS improved insomnia symptoms and was generally well tolerated"
+       }
+      }
+     ],
+     "relations": [
+      {
+       "source": 15,
+       "target": 7,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "Herein, we aimed to investigate the efficacy and safety of continuous theta burst stimulation (cTBS) for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 13,
+       "target": 15,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "In this randomized clinical trial, cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 13,
+       "target": 7,
+       "relation": "is_symptom_of",
+       "match": true,
+       "evidence": [
+        "In this randomized clinical trial, cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 15,
+       "relation": "improved_by",
+       "match": true,
+       "evidence": [
+        "During follow-up, the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up."
+       ]
+      },
+      {
+       "source": 6,
+       "target": 3,
+       "relation": "measures",
+       "match": true,
+       "evidence": [
+        "Additionally, 52.4 % of patients in the cTBS group achieved a response (Insomnia Severity Index score reduction ≥8), whereas only 4 % of patients in the sham group achieved a response."
+       ]
+      },
+      {
+       "source": 15,
+       "target": 10,
+       "relation": "associated_with_prognosis",
+       "match": true,
+       "evidence": [
+        "During follow-up, the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up."
+       ]
+      },
+      {
+       "source": 9,
+       "target": 7,
+       "relation": "diagnosed_with",
+       "match": true,
+       "evidence": [
+        "A total of 46 patients with primary insomnia were recruited and randomly allocated to either the cTBS group or sham group."
+       ]
+      },
+      {
+       "source": 3,
+       "target": 15,
+       "relation": "improved_by",
+       "match": true,
+       "evidence": [
+        "After the intervention, the severity of insomnia was significantly lower in the cTBS group than in the sham group, with a large effect size (Cohen's d = -1.938)."
+       ]
+      },
+      {
+       "source": 2,
+       "target": 15,
+       "relation": "improved_by",
+       "match": true,
+       "evidence": [
+        "The duration of objective total sleep time and slow-wave sleep were higher in the cTBS group than in the sham group."
+       ]
+      },
+      {
+       "source": 5,
+       "target": 15,
+       "relation": "improved_by",
+       "match": true,
+       "evidence": [
+        "The duration of objective total sleep time and slow-wave sleep were higher in the cTBS group than in the sham group."
+       ]
+      },
+      {
+       "source": 11,
+       "target": 15,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "The degree of anxiety was lower in the cTBS group than in the sham group."
+       ]
+      }
+     ],
+     "order": [
+      15,
+      7,
+      13,
+      4,
+      6,
+      3,
+      10,
+      0,
+      1,
+      2,
+      5,
+      8,
+      9,
+      11,
+      12,
+      14
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "primary insomnia",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "primary insomnia",
+        "Primary insomnia",
+        "primary insomnia",
+        "primary insomnia",
+        "primary insomnia"
+       ]
+      },
+      {
+       "name": "continuous theta burst stimulation (cTBS)",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "continuous theta burst stimulation (cTBS)"
+       ]
+      },
+      {
+       "name": "Insomnia Severity Index",
+       "label": "Assessment Scale",
+       "match": true,
+       "mentions": [
+        "Insomnia Severity Index"
+       ]
+      },
+      {
+       "name": "total sleep time",
+       "label": "Assessment Dimension",
+       "match": false,
+       "mentions": [
+        "total sleep time"
+       ]
+      },
+      {
+       "name": "slow-wave sleep",
+       "label": "Assessment Dimension",
+       "match": true,
+       "mentions": [
+        "slow-wave sleep"
+       ]
+      },
+      {
+       "name": "anxiety",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "anxiety"
+       ]
+      },
+      {
+       "name": "depression",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "depression"
+       ]
+      },
+      {
+       "name": "sleepiness",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "sleepiness"
+       ]
+      },
+      {
+       "name": "cognitive function",
+       "label": "Assessment Dimension",
+       "match": true,
+       "mentions": [
+        "cognitive function"
+       ]
+      },
+      {
+       "name": "sleep quality",
+       "label": "Assessment Dimension",
+       "match": true,
+       "mentions": [
+        "sleep quality"
+       ]
+      },
+      {
+       "name": "insomnia symptoms",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "insomnia symptoms"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 1,
+       "target": 0,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 1,
+       "target": 10,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 9,
+       "target": 0,
+       "relation": "associated_with",
+       "match": false,
+       "evidence": [
+        "During follow-up, the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up."
+       ]
+      },
+      {
+       "source": 2,
+       "target": 0,
+       "relation": "evaluates",
+       "match": false,
+       "evidence": [
+        "Additionally, 52.4 % of patients in the cTBS group achieved a response (Insomnia Severity Index score reduction ≥8), whereas only 4 % of patients in the sham group achieved a response."
+       ]
+      },
+      {
+       "source": 8,
+       "target": 0,
+       "relation": "associated_with",
+       "match": false,
+       "evidence": [
+        "There were no significant differences in depression, sleepiness, or cognitive function between the cTBS and sham groups."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 0,
+       "relation": "associated_with",
+       "match": false,
+       "evidence": [
+        "The duration of objective total sleep time and slow-wave sleep were higher in the cTBS group than in the sham group."
+       ]
+      },
+      {
+       "source": 3,
+       "target": 0,
+       "relation": "associated_with",
+       "match": false,
+       "evidence": [
+        "The duration of objective total sleep time and slow-wave sleep were higher in the cTBS group than in the sham group."
+       ]
+      }
+     ],
+     "order": [
+      1,
+      0,
+      10,
+      9,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "primary insomnia",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "primary insomnia",
+        "Primary insomnia",
+        "primary insomnia",
+        "primary insomnia",
+        "primary insomnia"
+       ]
+      },
+      {
+       "name": "continuous theta burst stimulation (cTBS)",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "continuous theta burst stimulation (cTBS)"
+       ]
+      },
+      {
+       "name": "Insomnia Severity Index",
+       "label": "Assessment Scale",
+       "match": true,
+       "mentions": [
+        "Insomnia Severity Index"
+       ]
+      },
+      {
+       "name": "anxiety",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "anxiety"
+       ]
+      },
+      {
+       "name": "depression",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "depression"
+       ]
+      },
+      {
+       "name": "sleepiness",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "sleepiness"
+       ]
+      },
+      {
+       "name": "cognitive function",
+       "label": "Assessment Dimension",
+       "match": true,
+       "mentions": [
+        "cognitive function"
+       ]
+      },
+      {
+       "name": "sleep quality",
+       "label": "Assessment Dimension",
+       "match": true,
+       "mentions": [
+        "sleep quality"
+       ]
+      },
+      {
+       "name": "insomnia symptoms",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "insomnia symptoms"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 1,
+       "target": 0,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "Herein, we aimed to investigate the efficacy and safety of continuous theta burst stimulation (cTBS) for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 1,
+       "target": 8,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 8,
+       "target": 0,
+       "relation": "is_symptom_of",
+       "match": true,
+       "evidence": [
+        "cTBS improved insomnia symptoms and was generally well tolerated, thus supporting the further development of cTBS for the treatment of primary insomnia."
+       ]
+      },
+      {
+       "source": 7,
+       "target": 0,
+       "relation": "associated_with",
+       "match": false,
+       "evidence": [
+        "During follow-up, the sleep quality of the cTBS group significantly improved and remained stable at the 6-month follow-up."
+       ]
+      },
+      {
+       "source": 2,
+       "target": 0,
+       "relation": "evaluates",
+       "match": false,
+       "evidence": [
+        "52.4 % of patients in the cTBS group achieved a response (Insomnia Severity Index score reduction ≥8)"
+       ]
+      }
+     ],
+     "order": [
+      1,
+      0,
+      8,
+      7,
+      2,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   ]
+  },
+  {
+   "id": "118887",
+   "sample_group": "random",
+   "title": "An updated analysis of the association between CD2-associated protein gene rs9349407 polymorphism and Alzheimer’s disease in Chinese population",
+   "doi": "10.3389/fninf.2022.1006164",
+   "source": "Embase",
+   "abstract": "Background: Since 2011, three large-scale genome-wide association studies (GWAS) have confirmed that the CD2AP rs9349407 polymorphism is significantly connected with Alzheimer’s disease (AD) in individuals of European descent. Subsequently, this association has been replicated in European populations, but is unclear whether it can be replicated in Chinese. Recently, the correlation between rs9349407 and AD in the Chinese population has become a research hotspot. Objective: To explore the association between rs9349407 polymorphism and AD in the Chinese population. Materials and methods: Firstly, based on the exclusion and inclusion criteria, we selected 11 independent studies from 8 articles exploring the correlation between rs9349407 variation and AD in Chinese. Secondly, we conducted a meta-analysis based on fixed and random effect models and conducted a heterogeneity test. Thirdly, we used the additive model, dominant model, and recessive model for subgroup analysis. Results: We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations. Additionally, subgroup analysis showed that rs9349407 under the additive model (GG + CC vs. GC, OR = 0.76, 95% CI = 0.61–0.97, P = 2.04E-02) and dominant model (GG + GC vs. CC, OR = 0.49, 95% CI = 0.32–0.74, P = 8.51E-04) were also significantly correlated with AD susceptibility, but not under the recessive model (GG vs. GC + CC, OR = 0.77, 95% CI = 0.58–1.03, P = 7.44E-02). Conclusion: These existing data suggest that rs9349307 is significantly correlated with the susceptibility to AD in the Chinese population, but future studies with large samples are needed to confirm our findings.",
+   "outputs": [
+    {
+     "entities": [
+      {
+       "name": "Alzheimer’s disease",
+       "label": "Disease",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "An updated analysis of the association between CD2-associated protein gene rs9349407 polymorphism and Alzheimer’s disease in Chinese population",
+       "label": "Evidence",
+       "match": true,
+       "properties": {
+        "DOI": "10.3389/fninf.2022.1006164",
+        "Study Type": "meta-analysis"
+       }
+      },
+      {
+       "name": "Chinese populations",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "individuals of European descent",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "CD2AP rs9349407 polymorphism",
+       "label": "Predisposing Factor",
+       "match": true,
+       "properties": {
+        "Population": "Chinese populations",
+        "Evidence": "We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations."
+       }
+      },
+      {
+       "name": "rs9349307",
+       "label": "Predisposing Factor",
+       "match": true,
+       "properties": {
+        "Population": "the Chinese population",
+        "Evidence": "These existing data suggest that rs9349307 is significantly correlated with the susceptibility to AD in the Chinese population, but future studies with large samples are needed to confirm our findings."
+       }
+      }
+     ],
+     "relations": [
+      {
+       "source": 4,
+       "target": 0,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 2,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 3,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "Since 2011, three large-scale genome-wide association studies (GWAS) have confirmed that the CD2AP rs9349407 polymorphism is significantly connected with Alzheimer’s disease (AD) in individuals of European descent."
+       ]
+      }
+     ],
+     "order": [
+      4,
+      0,
+      2,
+      3,
+      5,
+      1
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "Alzheimer’s disease",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "Alzheimer’s disease",
+        "Alzheimer’s disease"
+       ]
+      },
+      {
+       "name": "CD2AP rs9349407 polymorphism",
+       "label": "Etiology",
+       "match": false,
+       "mentions": [
+        "CD2AP rs9349407 polymorphism",
+        "CD2AP rs9349407 polymorphism"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 1,
+       "target": 0,
+       "relation": "contributes_to",
+       "match": false,
+       "evidence": [
+        "the CD2AP rs9349407 polymorphism is significantly connected with Alzheimer’s disease (AD) in individuals of European descent"
+       ]
+      }
+     ],
+     "order": [
+      1,
+      0
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "An updated analysis of the association between CD2-associated protein gene rs9349407 polymorphism and Alzheimer’s disease in Chinese population",
+       "label": "Evidence",
+       "match": true,
+       "mentions": [
+        "An updated analysis of the association between CD2-associated protein gene rs9349407 polymorphism and Alzheimer’s disease in Chinese population"
+       ]
+      },
+      {
+       "name": "Alzheimer’s disease",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "Alzheimer’s disease",
+        "Alzheimer’s disease"
+       ]
+      },
+      {
+       "name": "Chinese population",
+       "label": "Patient",
+       "match": true,
+       "mentions": [
+        "Chinese population",
+        "Chinese population",
+        "Chinese population",
+        "Chinese population"
+       ]
+      },
+      {
+       "name": "CD2AP rs9349407 polymorphism",
+       "label": "Predisposing Factor",
+       "match": true,
+       "mentions": [
+        "CD2AP rs9349407 polymorphism",
+        "CD2AP rs9349407 polymorphism"
+       ]
+      },
+      {
+       "name": "individuals of European descent",
+       "label": "Patient",
+       "match": true,
+       "mentions": [
+        "individuals of European descent"
+       ]
+      },
+      {
+       "name": "European populations",
+       "label": "Patient",
+       "match": false,
+       "mentions": [
+        "European populations"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 3,
+       "target": 1,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations.",
+        "three large-scale genome-wide association studies (GWAS) have confirmed that the CD2AP rs9349407 polymorphism is significantly connected with Alzheimer’s disease (AD) in individuals of European descent"
+       ]
+      },
+      {
+       "source": 3,
+       "target": 2,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations."
+       ]
+      },
+      {
+       "source": 3,
+       "target": 4,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "three large-scale genome-wide association studies (GWAS) have confirmed that the CD2AP rs9349407 polymorphism is significantly connected with Alzheimer’s disease (AD) in individuals of European descent"
+       ]
+      }
+     ],
+     "order": [
+      3,
+      1,
+      2,
+      4,
+      5,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "153340",
+   "sample_group": "negative_phrase",
+   "title": "A pilot randomized controlled trial of cognitive restructuring for PTSD and alcohol misuse following recent sexual assault: Initial efficacy and feasibility",
+   "doi": "10.1016/j.brat.2025.104847",
+   "source": "pubmed",
+   "abstract": "Sexual assault is a pervasive problem, particularly for US college women. Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse. Intervening acutely can prevent chronic psychopathology from developing. This study tested the efficacy of a newly developed one-session + four coaching call intervention (BRITE) adapted from Cognitive Processing Therapy (CPT), an evidence-based treatment for chronic PTSD. Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring. Participants (N = 57) were young (M = 21.63 years) and predominately White (61.4 %). PTSD and alcohol use were assessed at baseline, weekly for 5 weeks, and at 3-month follow-up by masked evaluators. Participants assigned to BRITE reported significantly less PTSD symptoms (d = 2.69; 95 % CI: 1.92, 3.45) than symptom monitoring (d = 1.19; 95 % CI: 0.59, 1.79), when comparing baseline vs. 3-month follow-up. For alcohol misuse, participants reported fewer drinks per drinking day from baseline to 3-month follow-up in BRITE (d = 0.63 (95 % CI: 0.05, 1.20) and symptom monitoring (d = 0.13; 95 % CI: -0.42, 0.69) although the group difference was not significant. There was a similar pattern for other alcohol use outcomes (i.e., heavy episodic drinking frequency, alcohol use consequences). Pilot findings support this newly developed, brief, and accessible cognitive approach for promoting acute recovery with a vulnerable population. CLINICAL TRIALS REGISTRATION: NCT02808468.",
+   "outputs": [
+    {
+     "entities": [
+      {
+       "name": "PTSD and alcohol use were assessed",
+       "label": "Assessment",
+       "match": true,
+       "properties": {
+        "Assessment Type": "assessed at baseline, weekly for 5 weeks, and at 3-month follow-up by masked evaluators"
+       }
+      },
+      {
+       "name": "symptom monitoring",
+       "label": "Assessment",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "alcohol use",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "alcohol use consequences",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "drinks per drinking day",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "heavy episodic drinking frequency",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "posttraumatic stress disorder (PTSD)",
+       "label": "Disease",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "A pilot randomized controlled trial of cognitive restructuring for PTSD and alcohol misuse following recent sexual assault: Initial efficacy and feasibility",
+       "label": "Evidence",
+       "match": true,
+       "properties": {
+        "DOI": "10.1016/j.brat.2025.104847",
+        "Study Type": "pilot randomized controlled trial"
+       }
+      },
+      {
+       "name": "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse",
+       "label": "Patient",
+       "match": true,
+       "properties": {
+        "Age": "M = 21.63 years",
+        "Sex": "identified as female",
+        "Trauma": "recruited within 10 weeks of sexual assault",
+        "Substance Use": "alcohol misuse"
+       }
+      },
+      {
+       "name": "US college women",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "sexual assault",
+       "label": "Predisposing Factor",
+       "match": true,
+       "properties": {
+        "Population": "US college women"
+       }
+      },
+      {
+       "name": "acute recovery",
+       "label": "Prognosis",
+       "match": true,
+       "properties": {
+        "Outcome description": "promoting acute recovery"
+       }
+      },
+      {
+       "name": "recover naturally",
+       "label": "Prognosis",
+       "match": true,
+       "properties": {
+        "Outcome description": "many recover naturally"
+       }
+      },
+      {
+       "name": "alcohol misuse",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "PTSD symptoms",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "BRITE",
+       "label": "Treatment",
+       "match": true,
+       "properties": {
+        "Description": "newly developed one-session + four coaching call intervention (BRITE) adapted from Cognitive Processing Therapy (CPT)"
+       }
+      },
+      {
+       "name": "Cognitive Processing Therapy (CPT)",
+       "label": "Treatment",
+       "match": true,
+       "properties": {
+        "Indication": "chronic PTSD",
+        "Evidence": "an evidence-based treatment for chronic PTSD"
+       }
+      }
+     ],
+     "relations": [
+      {
+       "source": 15,
+       "target": 13,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring."
+       ]
+      },
+      {
+       "source": 15,
+       "target": 14,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring."
+       ]
+      },
+      {
+       "source": 14,
+       "target": 15,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "Participants assigned to BRITE reported significantly less PTSD symptoms (d = 2.69; 95 % CI: 1.92, 3.45) than symptom monitoring (d = 1.19; 95 % CI: 0.59, 1.79), when comparing baseline vs. 3-month follow-up."
+       ]
+      },
+      {
+       "source": 14,
+       "target": 6,
+       "relation": "is_symptom_of",
+       "match": true,
+       "evidence": [
+        "symptoms of PTSD"
+       ]
+      },
+      {
+       "source": 10,
+       "target": 6,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "Sexual assault is a pervasive problem, particularly for US college women. Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      },
+      {
+       "source": 10,
+       "target": 13,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "Sexual assault is a pervasive problem, particularly for US college women. Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      },
+      {
+       "source": 10,
+       "target": 9,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "Sexual assault is a pervasive problem, particularly for US college women."
+       ]
+      },
+      {
+       "source": 10,
+       "target": 8,
+       "relation": "affects_patient",
+       "match": true,
+       "evidence": [
+        "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring."
+       ]
+      },
+      {
+       "source": 16,
+       "target": 6,
+       "relation": "therapeutically_indicated_for",
+       "match": true,
+       "evidence": [
+        "Cognitive Processing Therapy (CPT), an evidence-based treatment for chronic PTSD."
+       ]
+      },
+      {
+       "source": 8,
+       "target": 14,
+       "relation": "presents_with",
+       "match": true,
+       "evidence": [
+        "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring."
+       ]
+      },
+      {
+       "source": 8,
+       "target": 13,
+       "relation": "presents_with",
+       "match": true,
+       "evidence": [
+        "Individuals over 18, who identified as female, with symptoms of PTSD and alcohol misuse were recruited within 10 weeks of sexual assault for a RCT comparing BRITE to symptom monitoring."
+       ]
+      },
+      {
+       "source": 0,
+       "target": 6,
+       "relation": "assesses_for",
+       "match": true,
+       "evidence": [
+        "PTSD and alcohol use were assessed at baseline, weekly for 5 weeks, and at 3-month follow-up by masked evaluators."
+       ]
+      },
+      {
+       "source": 15,
+       "target": 11,
+       "relation": "associated_with_prognosis",
+       "match": true,
+       "evidence": [
+        "Pilot findings support this newly developed, brief, and accessible cognitive approach for promoting acute recovery with a vulnerable population."
+       ]
+      }
+     ],
+     "order": [
+      13,
+      15,
+      14,
+      6,
+      10,
+      4,
+      0,
+      1,
+      2,
+      3,
+      5,
+      7,
+      8,
+      9,
+      11,
+      12,
+      16
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "alcohol misuse",
+       "label": "Disease",
+       "match": false,
+       "mentions": [
+        "alcohol misuse",
+        "alcohol misuse",
+        "alcohol misuse",
+        "alcohol misuse"
+       ]
+      },
+      {
+       "name": "Sexual assault",
+       "label": "Etiology",
+       "match": false,
+       "mentions": [
+        "sexual assault",
+        "Sexual assault",
+        "sexual assault"
+       ]
+      },
+      {
+       "name": "US college women",
+       "label": "Patient",
+       "match": true,
+       "mentions": [
+        "US college women"
+       ]
+      },
+      {
+       "name": "posttraumatic stress disorder",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "posttraumatic stress disorder"
+       ]
+      },
+      {
+       "name": "BRITE",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "BRITE",
+        "BRITE",
+        "BRITE",
+        "BRITE"
+       ]
+      },
+      {
+       "name": "Cognitive Processing Therapy",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "Cognitive Processing Therapy"
+       ]
+      },
+      {
+       "name": "chronic PTSD",
+       "label": "Disease",
+       "match": false,
+       "mentions": [
+        "chronic PTSD"
+       ]
+      },
+      {
+       "name": "symptom monitoring",
+       "label": "Treatment",
+       "match": false,
+       "mentions": [
+        "symptom monitoring",
+        "symptom monitoring",
+        "symptom monitoring"
+       ]
+      },
+      {
+       "name": "PTSD symptoms",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "PTSD symptoms"
+       ]
+      },
+      {
+       "name": "heavy episodic drinking",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "heavy episodic drinking"
+       ]
+      },
+      {
+       "name": "alcohol use consequences",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "alcohol use consequences"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 4,
+       "target": 0,
+       "relation": "investigational_treatment_for",
+       "match": false,
+       "evidence": [
+        "This study tested the efficacy of a newly developed one-session + four coaching call intervention (BRITE) adapted from Cognitive Processing Therapy (CPT), an evidence-based treatment for chronic PTSD."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 8,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "Participants assigned to BRITE reported significantly less PTSD symptoms (d = 2.69; 95 % CI: 1.92, 3.45) than symptom monitoring (d = 1.19; 95 % CI: 0.59, 1.79), when comparing baseline vs. 3-month follow-up."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 3,
+       "relation": "investigational_treatment_for",
+       "match": false,
+       "evidence": [
+        "This study tested the efficacy of a newly developed one-session + four coaching call intervention (BRITE) adapted from Cognitive Processing Therapy (CPT), an evidence-based treatment for chronic PTSD."
+       ]
+      },
+      {
+       "source": 1,
+       "target": 3,
+       "relation": "contributes_to",
+       "match": false,
+       "evidence": [
+        "Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      },
+      {
+       "source": 1,
+       "target": 0,
+       "relation": "contributes_to",
+       "match": false,
+       "evidence": [
+        "Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      },
+      {
+       "source": 5,
+       "target": 6,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "Cognitive Processing Therapy (CPT), an evidence-based treatment for chronic PTSD"
+       ]
+      }
+     ],
+     "order": [
+      0,
+      4,
+      8,
+      3,
+      1,
+      2,
+      5,
+      6,
+      7,
+      9,
+      10
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "cognitive restructuring",
+       "label": "Treatment",
+       "match": false,
+       "mentions": [
+        "cognitive restructuring"
+       ]
+      },
+      {
+       "name": "alcohol misuse",
+       "label": "Disease",
+       "match": false,
+       "mentions": [
+        "alcohol misuse",
+        "alcohol misuse",
+        "alcohol misuse",
+        "alcohol misuse"
+       ]
+      },
+      {
+       "name": "sexual assault",
+       "label": "Etiology",
+       "match": false,
+       "mentions": [
+        "sexual assault",
+        "Sexual assault",
+        "sexual assault"
+       ]
+      },
+      {
+       "name": "posttraumatic stress disorder",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "posttraumatic stress disorder"
+       ]
+      },
+      {
+       "name": "BRITE",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "BRITE",
+        "BRITE",
+        "BRITE",
+        "BRITE"
+       ]
+      },
+      {
+       "name": "Cognitive Processing Therapy",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "Cognitive Processing Therapy"
+       ]
+      },
+      {
+       "name": "PTSD symptoms",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "PTSD symptoms"
+       ]
+      },
+      {
+       "name": "fewer drinks per drinking day",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "fewer drinks per drinking day"
+       ]
+      },
+      {
+       "name": "heavy episodic drinking frequency",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "heavy episodic drinking frequency"
+       ]
+      },
+      {
+       "name": "alcohol use consequences",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "alcohol use consequences"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 4,
+       "target": 7,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "For alcohol misuse, participants reported fewer drinks per drinking day from baseline to 3-month follow-up in BRITE (d = 0.63 (95 % CI: 0.05, 1.20) and symptom monitoring (d = 0.13; 95 % CI: -0.42, 0.69) although the group difference was not significant."
+       ]
+      },
+      {
+       "source": 4,
+       "target": 6,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "Participants assigned to BRITE reported significantly less PTSD symptoms (d = 2.69; 95 % CI: 1.92, 3.45) than symptom monitoring (d = 1.19; 95 % CI: 0.59, 1.79), when comparing baseline vs. 3-month follow-up."
+       ]
+      },
+      {
+       "source": 6,
+       "target": 3,
+       "relation": "is_symptom_of",
+       "match": true,
+       "evidence": [
+        "Participants assigned to BRITE reported significantly less PTSD symptoms (d = 2.69; 95 % CI: 1.92, 3.45) than symptom monitoring (d = 1.19; 95 % CI: 0.59, 1.79), when comparing baseline vs. 3-month follow-up."
+       ]
+      },
+      {
+       "source": 2,
+       "target": 3,
+       "relation": "contributes_to",
+       "match": false,
+       "evidence": [
+        "Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      },
+      {
+       "source": 2,
+       "target": 1,
+       "relation": "contributes_to",
+       "match": false,
+       "evidence": [
+        "Although many recover naturally, a significant minority develop posttraumatic stress disorder (PTSD) or alcohol misuse."
+       ]
+      }
+     ],
+     "order": [
+      1,
+      4,
+      6,
+      3,
+      2,
+      7,
+      0,
+      5,
+      8,
+      9
+     ]
+    }
+   ]
+  },
+  {
+   "id": "153569",
+   "sample_group": "random",
+   "title": "tDCS reduces depression and state anxiety symptoms in older adults from the augmenting cognitive training in older adults study (ACT)",
+   "doi": "10.1016/j.brs.2024.02.021",
+   "source": "pubmed",
+   "abstract": "BACKGROUND: Pharmacological interventions for depression and anxiety in older adults often have significant side effects, presenting the need for more tolerable alternatives. Transcranial direct current stimulation (tDCS) is a promising non-pharmacological intervention for depression in clinical populations. However, its effects on depression and anxiety symptoms, particularly in older adults from the general public, are understudied. OBJECTIVE: We conducted a secondary analysis of the Augmenting Cognitive Training in Older Adults (ACT) trial to assess tDCS efficacy in reducing psychological symptoms in older adults. We hypothesized that active stimulation would yield greater reductions in depression and state anxiety compared to sham post-intervention and at the one-year follow-up. We also explored tDCS effects in subgroups characterized by baseline symptom severity. METHODS: A sample of 378 older adults recruited from the community completed a 12-week tDCS intervention with cognitive or education training. Electrodes were placed at F3/F4, and participants received active or sham tDCS during training sessions. We assessed the association between tDCS group and changes in depression, state anxiety, and trait anxiety from baseline to post-intervention and one-year controlling for covariates. RESULTS: The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline. Furthermore, the active tDCS group with moderate/severe state anxiety maintained greater symptom reductions at one-year. CONCLUSIONS: tDCS effectively reduced depression and state anxiety symptoms in a large sample of older adults. These findings highlight the importance of considering symptom severity when identifying those who may benefit most from this intervention.",
+   "outputs": [
+    {
+     "entities": [
+      {
+       "name": "baseline symptom severity",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "baseline symptom severity"
+       }
+      },
+      {
+       "name": "trait anxiety",
+       "label": "Assessment Dimension",
+       "match": true,
+       "properties": {
+        "Name": "trait anxiety"
+       }
+      },
+      {
+       "name": "Augmenting Cognitive Training in Older Adults (ACT) trial",
+       "label": "Evidence",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "tDCS reduces depression and state anxiety symptoms in older adults from the augmenting cognitive training in older adults study (ACT)",
+       "label": "Evidence",
+       "match": true,
+       "properties": {
+        "DOI": "10.1016/j.brs.2024.02.021",
+        "Study Type": "secondary analysis"
+       }
+      },
+      {
+       "name": "378 older adults recruited from the community",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "active tDCS group with moderate/severe state anxiety",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "individuals with mild depression and moderate/severe state anxiety at baseline",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "maintained greater symptom reductions at one-year",
+       "label": "Prognosis",
+       "match": true,
+       "properties": {
+        "Outcome description": "maintained greater symptom reductions",
+        "Time horizon": "at one-year"
+       }
+      },
+      {
+       "name": "depression",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "mild depression",
+       "label": "Symptom",
+       "match": true,
+       "properties": {
+        "Severity": "mild"
+       }
+      },
+      {
+       "name": "moderate/severe state anxiety",
+       "label": "Symptom",
+       "match": true,
+       "properties": {
+        "Severity": "moderate/severe"
+       }
+      },
+      {
+       "name": "state anxiety",
+       "label": "Symptom",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "cognitive or education training",
+       "label": "Treatment",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "Transcranial direct current stimulation (tDCS)",
+       "label": "Treatment",
+       "match": true,
+       "properties": {
+        "Treatment Type": "non-pharmacological intervention",
+        "Duration": "12-week",
+        "Description": "Electrodes were placed at F3/F4, and participants received active or sham tDCS during training sessions."
+       }
+      }
+     ],
+     "relations": [
+      {
+       "source": 13,
+       "target": 8,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "We hypothesized that active stimulation would yield greater reductions in depression and state anxiety compared to sham post-intervention and at the one-year follow-up."
+       ]
+      },
+      {
+       "source": 13,
+       "target": 11,
+       "relation": "investigational_treatment_for",
+       "match": true,
+       "evidence": [
+        "We hypothesized that active stimulation would yield greater reductions in depression and state anxiety compared to sham post-intervention and at the one-year follow-up."
+       ]
+      },
+      {
+       "source": 8,
+       "target": 13,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline."
+       ]
+      },
+      {
+       "source": 11,
+       "target": 13,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline."
+       ]
+      },
+      {
+       "source": 13,
+       "target": 7,
+       "relation": "associated_with_prognosis",
+       "match": true,
+       "evidence": [
+        "Furthermore, the active tDCS group with moderate/severe state anxiety maintained greater symptom reductions at one-year."
+       ]
+      },
+      {
+       "source": 10,
+       "target": 7,
+       "relation": "associated_with_prognosis",
+       "match": true,
+       "evidence": [
+        "Furthermore, the active tDCS group with moderate/severe state anxiety maintained greater symptom reductions at one-year."
+       ]
+      },
+      {
+       "source": 13,
+       "target": 12,
+       "relation": "combined_with",
+       "match": true,
+       "evidence": [
+        "A sample of 378 older adults recruited from the community completed a 12-week tDCS intervention with cognitive or education training."
+       ]
+      },
+      {
+       "source": 6,
+       "target": 9,
+       "relation": "presents_with",
+       "match": true,
+       "evidence": [
+        "individuals with mild depression and moderate/severe state anxiety at baseline"
+       ]
+      },
+      {
+       "source": 6,
+       "target": 10,
+       "relation": "presents_with",
+       "match": true,
+       "evidence": [
+        "individuals with mild depression and moderate/severe state anxiety at baseline"
+       ]
+      },
+      {
+       "source": 5,
+       "target": 10,
+       "relation": "presents_with",
+       "match": true,
+       "evidence": [
+        "the active tDCS group with moderate/severe state anxiety maintained greater symptom reductions at one-year."
+       ]
+      },
+      {
+       "source": 9,
+       "target": 13,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline."
+       ]
+      },
+      {
+       "source": 10,
+       "target": 13,
+       "relation": "relieved_by",
+       "match": true,
+       "evidence": [
+        "The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline."
+       ]
+      }
+     ],
+     "order": [
+      8,
+      11,
+      4,
+      13,
+      12,
+      7,
+      0,
+      1,
+      2,
+      3,
+      5,
+      6,
+      9,
+      10
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "depression",
+       "label": "Disease",
+       "match": false,
+       "mentions": [
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression"
+       ]
+      },
+      {
+       "name": "state anxiety",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety"
+       ]
+      },
+      {
+       "name": "older adults",
+       "label": "Patient",
+       "match": false,
+       "mentions": [
+        "older adults",
+        "older adults",
+        "older adults",
+        "older adults",
+        "Older Adults",
+        "older adults",
+        "older adults",
+        "older adults"
+       ]
+      },
+      {
+       "name": "Transcranial direct current stimulation (tDCS)",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "Transcranial direct current stimulation (tDCS)"
+       ]
+      },
+      {
+       "name": "cognitive or education training",
+       "label": "Treatment",
+       "match": true,
+       "mentions": [
+        "cognitive or education training"
+       ]
+      },
+      {
+       "name": "trait anxiety",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "trait anxiety"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 3,
+       "target": 0,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "tDCS effectively reduced depression and state anxiety symptoms in a large sample of older adults."
+       ]
+      },
+      {
+       "source": 3,
+       "target": 1,
+       "relation": "therapeutically_indicated_for",
+       "match": false,
+       "evidence": [
+        "tDCS effectively reduced depression and state anxiety symptoms in a large sample of older adults."
+       ]
+      }
+     ],
+     "order": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "depression",
+       "label": "Disease",
+       "match": false,
+       "mentions": [
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression",
+        "depression"
+       ]
+      },
+      {
+       "name": "state anxiety",
+       "label": "Symptom",
+       "match": true,
+       "mentions": [
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety",
+        "state anxiety"
+       ]
+      },
+      {
+       "name": "older adults",
+       "label": "Patient",
+       "match": false,
+       "mentions": [
+        "older adults",
+        "older adults",
+        "older adults",
+        "older adults",
+        "Older Adults",
+        "older adults",
+        "older adults",
+        "older adults"
+       ]
+      },
+      {
+       "name": "cognitive training",
+       "label": "Treatment",
+       "match": false,
+       "mentions": [
+        "cognitive training",
+        "Cognitive Training"
+       ]
+      },
+      {
+       "name": "education training",
+       "label": "Treatment",
+       "match": false,
+       "mentions": [
+        "education training"
+       ]
+      },
+      {
+       "name": "trait anxiety",
+       "label": "Symptom",
+       "match": false,
+       "mentions": [
+        "trait anxiety"
+       ]
+      }
+     ],
+     "relations": [],
+     "order": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "id": "200416",
+   "sample_group": "random",
+   "title": "Epidemiology of eating disorders in Latin America: a systematic review and meta-analysis",
+   "doi": "10.1097/yco.0000000000000279",
+   "source": "pubmed",
+   "abstract": "PURPOSE OF REVIEW: Eating disorders are currently not considered to be limited to Western culture. We systematically reviewed the existing literature on the prevalence of eating disorders in Latin America. RECENT FINDINGS: Of 1583 records screened, 17 studies from Argentina, Brazil, Chile, Colombia, Mexico, and Venezuela were included in the analysis. Most studies reported point-prevalence rates and only three studies provided lifetime and 12-month prevalence rates. We found a mean point-prevalence rate of 0.1% for anorexia nervosa, 1.16% for bulimia nervosa, and 3.53% for binge-eating disorder (BED) in the general population. Heterogeneity for bulimia nervosa and BED was large. This meta-analysis indicates that the prevalence of anorexia nervosa seems to be lower, whereas the prevalence of bulimia nervosa and especially of BED seems to be higher in Latin America than in Western countries. SUMMARY: Our findings show that eating disorders are common mental disorders in Latin America. However, some facets of Latin American culture might be protective for the development of anorexia nervosa and increase the risk for bulimia nervosa and BED. Further studies investigating the epidemiology of eating disorders and their relation to culture in Latin America are needed. VIDEO ABSTRACT: SPANISH ABSTRACT.",
+   "outputs": [
+    {
+     "entities": [
+      {
+       "name": "anorexia nervosa",
+       "label": "Disease",
+       "match": true,
+       "properties": {
+        "Patient": "the general population"
+       }
+      },
+      {
+       "name": "binge-eating disorder (BED)",
+       "label": "Disease",
+       "match": true,
+       "properties": {
+        "Patient": "the general population"
+       }
+      },
+      {
+       "name": "bulimia nervosa",
+       "label": "Disease",
+       "match": true,
+       "properties": {
+        "Patient": "the general population"
+       }
+      },
+      {
+       "name": "eating disorders",
+       "label": "Disease",
+       "match": true,
+       "properties": {
+        "Epidemiology": "Our findings show that eating disorders are common mental disorders in Latin America."
+       }
+      },
+      {
+       "name": "Epidemiology of eating disorders in Latin America: a systematic review and meta-analysis",
+       "label": "Evidence",
+       "match": true,
+       "properties": {
+        "DOI": "10.1097/yco.0000000000000279",
+        "Study Type": "systematic review and meta-analysis"
+       }
+      },
+      {
+       "name": "the general population",
+       "label": "Patient",
+       "match": true,
+       "properties": {}
+      },
+      {
+       "name": "some facets of Latin American culture",
+       "label": "Predisposing Factor",
+       "match": true,
+       "properties": {
+        "Description": "some facets of Latin American culture might be protective for the development of anorexia nervosa and increase the risk for bulimia nervosa and BED."
+       }
+      }
+     ],
+     "relations": [
+      {
+       "source": 6,
+       "target": 2,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "However, some facets of Latin American culture might be protective for the development of anorexia nervosa and increase the risk for bulimia nervosa and BED."
+       ]
+      },
+      {
+       "source": 6,
+       "target": 1,
+       "relation": "increases_probability_of",
+       "match": true,
+       "evidence": [
+        "However, some facets of Latin American culture might be protective for the development of anorexia nervosa and increase the risk for bulimia nervosa and BED."
+       ]
+      }
+     ],
+     "order": [
+      2,
+      1,
+      0,
+      3,
+      6,
+      4,
+      5
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "anorexia nervosa",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "anorexia nervosa",
+        "anorexia nervosa",
+        "anorexia nervosa"
+       ]
+      },
+      {
+       "name": "bulimia nervosa",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "bulimia nervosa",
+        "bulimia nervosa",
+        "bulimia nervosa",
+        "bulimia nervosa"
+       ]
+      },
+      {
+       "name": "binge-eating disorder",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "binge-eating disorder"
+       ]
+      }
+     ],
+     "relations": [],
+     "order": [
+      1,
+      2,
+      0
+     ]
+    },
+    {
+     "entities": [
+      {
+       "name": "Eating disorders",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "eating disorders",
+        "Eating disorders",
+        "eating disorders",
+        "eating disorders",
+        "eating disorders"
+       ]
+      },
+      {
+       "name": "anorexia nervosa",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "anorexia nervosa",
+        "anorexia nervosa",
+        "anorexia nervosa"
+       ]
+      },
+      {
+       "name": "bulimia nervosa",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "bulimia nervosa",
+        "bulimia nervosa",
+        "bulimia nervosa",
+        "bulimia nervosa"
+       ]
+      },
+      {
+       "name": "binge-eating disorder",
+       "label": "Disease",
+       "match": true,
+       "mentions": [
+        "binge-eating disorder"
+       ]
+      }
+     ],
+     "relations": [
+      {
+       "source": 2,
+       "target": 0,
+       "relation": "subtype_of",
+       "match": false,
+       "evidence": [
+        "We found a mean point-prevalence rate of 0.1% for anorexia nervosa, 1.16% for bulimia nervosa, and 3.53% for binge-eating disorder (BED) in the general population."
+       ]
+      },
+      {
+       "source": 3,
+       "target": 0,
+       "relation": "subtype_of",
+       "match": false,
+       "evidence": [
+        "We found a mean point-prevalence rate of 0.1% for anorexia nervosa, 1.16% for bulimia nervosa, and 3.53% for binge-eating disorder (BED) in the general population."
+       ]
+      },
+      {
+       "source": 1,
+       "target": 0,
+       "relation": "subtype_of",
+       "match": false,
+       "evidence": [
+        "We found a mean point-prevalence rate of 0.1% for anorexia nervosa, 1.16% for bulimia nervosa, and 3.53% for binge-eating disorder (BED) in the general population."
+       ]
+      }
+     ],
+     "order": [
+      2,
+      3,
+      1,
+      0
+     ]
+    }
+   ]
+  }
+ ]
+}</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const {models,chart,counts,cases}=JSON.parse($('data').textContent);
+const stories={
+  '175084':{
+    tab:'试验用途',
+    topic:'cTBS 治疗原发性失眠，算研究用途还是已有适应证？',
+    quote:'Herein, we aimed to investigate the efficacy and safety of continuous theta burst stimulation (cTBS) for the treatment of primary insomnia.',
+    mark:'aimed to investigate',
+    notes:[
+      '按研究目的标为“研究中治疗”，另把睡眠质量改善和 6 个月随访结果分开记录。',
+      '引用结论中的症状改善，把 cTBS 对原发性失眠标为“已有适应证”。',
+      '对原发性失眠标为“研究中治疗”，与银标一致。对失眠症状仍标为“已有适应证”。'
+    ]
+  },
+  '118887':{
+    tab:'实体类型',
+    topic:'同一个 CD2AP 变异，为什么会连出不同的关系？',
+    quote:'We demonstrated that the CD2AP rs9349407 polymorphism increases AD susceptibility in Chinese populations (OR = 1.33, 95% CI = 1.08–1.64, P = 7.45E-03), which is consistent with the effect observed in Caucasian populations.',
+    mark:'increases AD susceptibility',
+    notes:[
+      '把该变异标为“易感因素”，并关联两个人群。另一个编号 rs9349307 沿用了摘要结论的写法。',
+      '把同名变异标为“病因”，关系改成 contributes_to。没有单独抽取人群。',
+      '类型与银标一致。两个人群和风险关系都匹配，还多抽了 European populations。'
+    ]
+  },
+  '153340':{
+    tab:'组间差异',
+    topic:'两组饮酒量都下降，组间差异并不显著',
+    quote:'For alcohol misuse, participants reported fewer drinks per drinking day from baseline to 3-month follow-up in BRITE (d = 0.63 (95 % CI: 0.05, 1.20) and symptom monitoring (d = 0.13; 95 % CI: -0.42, 0.69) although the group difference was not significant.',
+    mark:'the group difference was not significant',
+    notes:[
+      '把 alcohol misuse 标为“症状”，将 BRITE 归入研究中治疗。单独记录了 PTSD 症状缓解。',
+      '用的也是“研究中治疗”，但把 alcohol misuse 标为“疾病”。端点类型不同，这条关系未匹配。',
+      '把“每个饮酒日喝得更少”当作症状，并标为 BRITE 的适应证。原句说的是饮酒量变化。'
+    ]
+  },
+  '153569':{
+    tab:'零条关系',
+    topic:'两套 Qwen 都抽到 6 个实体，只有 Qwen3 给出了关系',
+    quote:'The active tDCS group demonstrated greater reductions in depression and state anxiety compared to sham post-intervention, particularly in individuals with mild depression and moderate/severe state anxiety at baseline.',
+    mark:'greater reductions in depression and state anxiety',
+    notes:[
+      '区分研究用途和症状缓解，还记录了基线严重程度、患者亚组以及一年后的随访结果。',
+      '保留了 tDCS，分别连到抑郁和状态焦虑。两条都标为“已有适应证”，与银标标签不同。',
+      '6 个实体中没有 tDCS，涉及它的关系就无法建立。这篇推理已完成，关系表为空。'
+    ]
+  },
+  '200416':{
+    tab:'风险措辞',
+    topic:'原文写了“可能”，只看银标关系会丢失这个限定',
+    quote:'However, some facets of Latin American culture might be protective for the development of anorexia nervosa and increase the risk for bulimia nervosa and BED.',
+    mark:'might',
+    notes:[
+      '建立两条“提高发生概率”关系。证据里保留了 might，单独看关系名读不出这种不确定性。',
+      '只提取了三种进食障碍的名称，没有抽取文化因素，也没有建立关系。',
+      '把三种疾病分别连到进食障碍这一上位概念。它描述的是疾病分类，与银标的风险关系不同。'
+    ]
+  }
+};
+const cn={
+  'Assessment Dimension':'评估维度','Assessment Scale':'量表','Predisposing Factor':'易感因素',
+  Patient:'患者信息',Prognosis:'预后',Etiology:'病因',Evidence:'文献证据',Disease:'疾病',
+  Treatment:'非药物治疗',Assessment:'临床评估',Symptom:'症状',
+  associated_with:'与之相关',diagnosed_with:'诊断为',is_symptom_of:'是其症状',measures:'测量',
+  associated_with_prognosis:'与预后相关',relieved_by:'经其缓解',combined_with:'联合使用',
+  therapeutically_indicated_for:'已有适应证',contributes_to:'促成',subtype_of:'是其亚型',
+  investigational_treatment_for:'研究中治疗',improved_by:'经其改善',presents_with:'出现症状',
+  assesses_for:'用于评估',affects_patient:'作用于人群',increases_probability_of:'提高发生概率',
+  evaluates:'评估',entities:'实体总数',relations:'关系总数'
+};
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const icon=id=>'<svg aria-hidden="true"><use href="#s-'+id+'"/></svg>';
+function press(container,button){
+  for(const b of container.querySelectorAll('button')) b.setAttribute('aria-pressed',b===button);
+}
+function renderChart(metric){
+  $('bars').innerHTML=chart[metric].map((pair,i)=>{
+    const label=['实体','关系'][i];
+    const bars=pair.map((n,m)=>{
+      const value=(n*100).toFixed(2)+'%';
+      return '<div class="bar m'+(m+1)+'" role="img" aria-label="'+models[m+1]+' '+label+' '+value+'">'+
+        '<div class="track"><div class="fill" style="width:'+value+'"></div></div>'+value+'</div>';
+    }).join('');
+    return '<div class="metric">'+label+'<div>'+bars+'</div></div>';
+  }).join('');
+}
+for(const b of $('score').children) b.onclick=()=>{
+  press($('score'),b);
+  renderChart(b.dataset.metric);
+};
+function openModal(title,html){
+  $('modalTitle').textContent=title;
+  $('content').innerHTML=html;
+  $('modal').showModal();
+  $('modal').scrollTop=0;
+}
+document.querySelector('.close').onclick=()=>$('modal').close();
+$('modal').onclick=event=>{
+  if(event.target===$('modal')) $('modal').close();
+};
+$('methods').onclick=()=> openModal('评估口径与数据来源',$('methodText').innerHTML);
+$('distribution').onclick=()=>{
+  const keys=['entities','Patient','Prognosis','Evidence','Assessment Dimension','Disease','Symptom',
+              'relations','investigational_treatment_for','therapeutically_indicated_for','diagnosed_with',
+              'associated_with_prognosis','improved_by','relieved_by'];
+  const rows=keys.map(k=>{
+    const values=counts.map(c=>'<td>'+(c[k]||0).toLocaleString('en-US')+'</td>').join('');
+    return k==='entities'||k==='relations'
+      ? '<tr style="background:#f0f4fb;font-weight:600"><td>'+cn[k]+'</td>'+values+'</tr>'
+      : '<tr><td>'+cn[k]+'<code>'+k+'</code></td>'+values+'</tr>';
+  }).join('');
+  openModal('三方抽取数量与类型分布',
+    '<p>160 篇随机样本中，银标记录了更多患者、预后和具体指标的改善。两套 Qwen 都更常使用“已有适应证”，银标更常使用“研究中治疗”。</p>'+
+    '<table><thead><tr><th>总数及部分类型</th><th class="m0">GPT-6.2 Sol</th><th class="m1">Qwen3-8B</th><th class="m2">Qwen4-35B</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<p>这里统计各自最终图谱里的条目。银标 2,567 个实体经 L2 归并后计 2,566 个。分类数量差只能反映抽取倾向，不能直接当作错误数。</p>'+
+    '<h3>关系为什么没有匹配？</h3><p>Qwen4 未匹配的 1,549 条银标关系中，1,226 条至少有一个端点没有对齐，310 条两端都对齐但关系名或方向不符，13 条来自失败篇。实体缺失、名称边界不同或类型不同，都可能使关系无法匹配。</p>');
+};
+let current=0;
+let mode='relations';
+function highlighted(text,part){
+  return esc(text).replace(esc(part),'<mark>'+esc(part)+'</mark>');
+}
+$('abstract').onclick=()=>{
+  const c=cases[current],story=stories[c.id];
+  openModal('原文摘要 · ID '+c.id,'<h3 lang="en">'+esc(c.title)+'</h3><p>DOI　'+esc(c.doi)+'</p>'+
+    '<p class="fulltext" lang="en">'+highlighted(c.abstract,story.quote)+'</p>');
+};
+const badge=(m,item)=>m&&item.match?'<span class="check">'+icon('ok')+'匹配</span>':'';
+const expand=label=>'<span class="more"><span>'+label+'</span>'+icon('down')+'</span>';
+function relation(item,entities,m){
+  const from=entities[item.source],to=entities[item.target];
+  const quotes=item.evidence.map(q=>'<p lang="en">'+esc(q)+'</p>').join('');
+  return '<details><summary class="edge"><span class="path"><i></i></span><div>'+
+    '<div class="line1"><span class="node">'+esc(from.name)+'</span>'+expand('证据')+'</div>'+
+    '<div class="pred">'+cn[item.relation]+'<code>'+item.relation+'</code></div>'+
+    '<div class="node-end"><span class="node">'+esc(to.name)+'</span>'+badge(m,item)+'</div>'+
+    '</div></summary><div class="extra"><p><b>'+from.label+' → '+to.label+'</b></p>'+quotes+'</div></details>';
+}
+function entity(e,m){
+  let detail='';
+  if(m===0){
+    detail=Object.entries(e.properties).map(([key,value])=>'<p><b>'+esc(key)+'</b>　'+esc(value)+'</p>').join('');
+    if(!detail) detail='银标未提供额外属性。';
+  }else{
+    const mentions=[...new Set(e.mentions)].map(esc).join(' · ');
+    detail='<b>原文提及 '+e.mentions.length+' 次</b><p lang="en">'+mentions+'</p>';
+  }
+  return '<details><summary><div class="line1"><span class="type">'+cn[e.label]+'<small>'+e.label+
+    '</small></span>'+expand(m?'提及':'属性')+'</div><div class="node-end"><span class="node">'+
+    esc(e.name)+'</span>'+badge(m,e)+'</div></summary><div class="extra">'+detail+'</div></details>';
+}
+function renderModels(){
+  const c=cases[current];
+  $('guide').textContent=mode==='relations'?'点击关系查看原文证据':'点击实体查看属性或原文提及';
+  $('models').innerHTML=c.outputs.map((o,m)=>{
+    const entries=mode==='relations'?o.relations.map(r=>relation(r,o.entities,m)):o.order.map(i=>entity(o.entities[i],m));
+    const numbers='<span class="numbers"><strong>'+o.entities.length+'</strong> 实体 · <strong>'+o.relations.length+'</strong> 关系</span>';
+    return '<section class="model panel m'+m+'" id="column'+m+'"><header class="mast">'+
+      '<div class="row between"><h3 class="name"><i class="dot"></i>'+models[m]+(m?'':'<small>银标</small>')+'</h3>'+numbers+'</div>'+
+      '<p class="note">'+stories[c.id].notes[m]+'</p></header>'+
+      '<div class="records">'+(entries.join('')||'<p class="empty">已完成推理，未提取到关系。</p>')+'</div></section>';
+  }).join('');
+}
+function renderCase(){
+  const idx=cases.findIndex(c=>c.id===location.hash.slice(1));
+  current=idx<0?0:idx;
+  const c=cases[current],story=stories[c.id];
+  press($('tabs'),$('tabs').children[current]);
+  $('meta').innerHTML='<span class="tag">'+(c.sample_group==='random'?'分层随机':'定向复核')+'</span>'+
+    (c.source==='pubmed'?'PubMed':esc(c.source))+'<span>·</span>ID '+c.id;
+  $('topic').textContent=story.topic;
+  $('title').textContent=c.title;
+  $('quote').innerHTML=highlighted(story.quote,story.mark);
+  renderModels();
+}
+for(const b of $('view').children) b.onclick=()=>{
+  press($('view'),b);
+  mode=b.dataset.type;
+  renderModels();
+};
+cases.forEach((c,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<span>0'+(i+1)+'</span>'+stories[c.id].tab;
+  b.title=c.title+' · ID '+c.id;
+  b.onclick=()=>{location.hash=c.id};
+  $('tabs').append(b);
+});
+models.forEach((name,i)=>{
+  const b=document.createElement('button');
+  b.className='m'+i;
+  b.textContent=name;
+  b.onclick=()=>$('column'+i).scrollIntoView({block:'start'});
+  $('jump').append(b);
+});
+$('back').onclick=()=>$('examples').scrollIntoView({block:'start'});
+window.addEventListener('hashchange',renderCase);
+renderChart('f1');
+renderCase();
+</script>
+</body>
+</html>

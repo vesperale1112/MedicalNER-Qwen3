@@ -1,0 +1,65 @@
+{
+  "entities": [
+    {
+      "id": "ent_1add14050957ec1af2ea9370",
+      "label": "Assessment Dimension",
+      "name": "executive functions",
+      "properties": {}
+    },
+    {
+      "id": "ent_f5f1b3de788c3a8480e211ce",
+      "label": "Disease",
+      "name": "ADHD",
+      "properties": {}
+    },
+    {
+      "id": "ent_a4da68e54571e7ce0132e523",
+      "label": "Evidence",
+      "name": "Possible Cognitive Benefits of Acute Physical Exercise in Children With ADHD",
+      "properties": {
+        "DOI": "10.1177/1087054714526041",
+        "Study Type": "systematic review"
+      }
+    },
+    {
+      "id": "ent_67daa0f8d83c1b7d85d3cb16",
+      "label": "Patient",
+      "name": "children with ADHD",
+      "properties": {}
+    },
+    {
+      "id": "ent_04d11b71b5959eab1c1b6933",
+      "label": "Treatment",
+      "name": "physical exercise",
+      "properties": {
+        "Duration": "30 min"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "source": "ent_67daa0f8d83c1b7d85d3cb16",
+      "target": "ent_f5f1b3de788c3a8480e211ce",
+      "relation": "diagnosed_with",
+      "evidence": "we performed a systematic review of the literature to analyze articles that evaluated the executive functions of children with ADHD after an acute exercise session."
+    },
+    {
+      "source": "ent_1add14050957ec1af2ea9370",
+      "target": "ent_f5f1b3de788c3a8480e211ce",
+      "relation": "associated_with",
+      "evidence": "we performed a systematic review of the literature to analyze articles that evaluated the executive functions of children with ADHD after an acute exercise session."
+    },
+    {
+      "source": "ent_04d11b71b5959eab1c1b6933",
+      "target": "ent_f5f1b3de788c3a8480e211ce",
+      "relation": "investigational_treatment_for",
+      "evidence": "Based on these 3 articles, we concluded that 30 min of physical exercise reportedly improved the executive functions of children with ADHD."
+    },
+    {
+      "source": "ent_1add14050957ec1af2ea9370",
+      "target": "ent_04d11b71b5959eab1c1b6933",
+      "relation": "improved_by",
+      "evidence": "Based on these 3 articles, we concluded that 30 min of physical exercise reportedly improved the executive functions of children with ADHD."
+    }
+  ]
+}
