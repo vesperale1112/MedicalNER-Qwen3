@@ -1,8 +1,8 @@
 # 全量语料（73,714 篇）跨文档知识融合与证据分级记录（P0）
 
-> 记录日期：2026-12-28
-> 适用数据：Schema 1115 全量语料推理产物（主干 `outputs/corpus_kg_extraction/qwen4_35b_schema1115_vllm/merged_predictions.jsonl`，对照 `outputs/corpus_kg_extraction/qwen3_8b_v2_ep2_schema1115_vllm/merged_predictions.jsonl`）
-> 目标：记录从“单篇文档级抽取 JSONL”走向“可入库、可检索医学知识图谱”之前必须解决的 P0 问题与实测基线统计。
+> 记录日期：2026-12-28（更新于 2026-12-29）
+> 适用数据：Schema 1115 全量语料推理产物（主干 `outputs/corpus_kg_extraction/qwen4_35b_schema1115_vllm/merged_predictions.jsonl`，对照 `outputs/corpus_kg_extraction/qwen3_8b_v2_ep2_schema1115_vllm/merged_predictions.jsonl`），以及全量质量审计 [`inference/outputs/qwen_audit/`](../inference/outputs/qwen_audit/README.md) 与 200 篇独立 GPT-6.2 银标对照 [`inference/outputs/gpt62_sol_200/`](../inference/outputs/gpt62_sol_200/README.md)
+> 目标：记录从“单篇文档级抽取 JSONL”走向“可入库、可检索医学知识图谱”之前必须解决的 P0 问题、实测基线统计与试点落地路线。
 
 ---
 
@@ -98,7 +98,19 @@ RCT / 临床试验摘要中反复出现的对照臂占位短语（如 `treatment
 
 ---
 
-### 2.2 孤立节点统计与分层策略
+### 2.2 否定语义误抽、注册协议肯定边与标题证据差异
+
+结合全量语料质量审计（[`inference/outputs/qwen_audit/README.md`](../inference/outputs/qwen_audit/README.md)、[`summary.json`](../inference/outputs/qwen_audit/summary.json)），除对照臂占位词外，入库前还需治理三类高确定性噪声/协议差异：
+
+| 检查项 | `Qwen3-8B v2_ep2` | `Qwen4-35B-A3B` | 典型表现与治理策略 |
+| :--- | ---: | ---: | :--- |
+| **肯定疗效边证据含否定短语（`negative_phrase`）** | 399 条（252 篇） | **705 条（390 篇）** | `indicated / improved_by / relieved_by` 所引证据含 `not effective / no significant difference / failed to improve` 等（如 ID `25068` `"risperidone was not effective"`、ID `4664` `"she did not improve"` 双模型齐错）。**入库前隔离，送规则/轻量复核判定是否为真实阴性结果。** |
+| **注册协议抽出肯定疗效边（`registry_positive`）** | 5,126 条（1,924 篇） | **5,865 条（2,083 篇）** | 6,704 篇 `is_registry_summary` 协议摘要尚未产出试验结果，篇均实体（16.92）/关系（7.78）显著高于非注册摘要（9.65 / 5.21）。**默认降级为在研/待复核层级，避免与已发表疗效混权。** |
+| **归一化后无摘要匹配、仅凭标题支撑（`no_normalized_abstract_quote`）** | 726 条（532 篇） | **1,010 条（739 篇）** | 另含仅落在标题的临床实体（Q3 10,788 / Q4 12,995），源于 Qwen 输入含标题而 GPT 仅允许摘要的协议差异（如 ID `1226` 仅凭标题试验目的抽边）。**保留溯源但打标 `evidence_source = title_only`。** |
+
+---
+
+### 2.3 孤立节点统计与分层策略
 
 对 `Qwen4-35B-A3B` 全量 73,649 篇完成文档统计，总计 **759,595** 个实体实例中有 **294,041 个（`38.71%`）** 在所属文档中不参与任何关系边（游离/孤立节点），各实体类别分布极不均衡：
 
@@ -125,3 +137,72 @@ RCT / 临床试验摘要中反复出现的对照臂占位短语（如 `treatment
 | **合计**             | **294,041** | **759,595** | **38.71%** | —                                                                          |
 
 > **分层入库原则**：构建两套互补视图——① **关系主图谱（Connected KG）**：仅保留至少关联 1 条有效边的归一化节点，保障图数据库连通性与可视化清晰度；② **全量实体与文献索引表（Entity Mention Store）**：保留文档级全部实体提及与字符偏移，支持全文回溯与实体频率统计。
+
+---
+
+## 3. P0-3：治疗关系语义纠偏与证据溯源
+
+### 3.1 两大系统性治疗语义偏差（实测统计与根因）
+
+全量统计与 160 篇未见随机样本的 GPT-6.2 独立银标对照（[`inference/outputs/gpt62_sol_200/README.md`](../inference/outputs/gpt62_sol_200/README.md)）共同暴露出当前最值得优先处理的语义问题：**模型系统性地将“在研试验干预”与“观察到的症状缓解”过度拔高为 `therapeutically_indicated_for`（已有临床适应证）。**
+
+1. **`therapeutically_indicated_for` 与 `investigational_treatment_for` 跨文献高频摇摆**：
+   - 在 `Qwen4-35B` 全量结果中，跨多篇（`≥2` 篇）重复出现的 **8,078** 对治疗–疾病/症状里，有 **2,992 对（`37.04%`）** 同时出现过“已有适应证”和“研究中治疗”（含同篇并存则共 3,406 对）；此外在 72,729 篇双完成文档中，同篇跨模型在这两类标签上的直接分歧达 2,939 篇 / 4,562 次。
+   - 典型示例（`Qwen4-35B` 文档计数）：
+
+| 药物 / 治疗 → 疾病 | `therapeutically_indicated_for` | `investigational_treatment_for` |
+| :--- | ---: | ---: |
+| `Ketamine` → `Major depressive disorder` | 34 篇 | 22 篇 |
+| `Dexmedetomidine` → `Delirium`（另 `Symptom:delirium` 9 篇） | 49 篇 | 28 篇 |
+| `Melatonin` → `Delirium` | 12 篇 | 30 篇 |
+
+2. **`relieved_by`（症状缓解）被系统性反向吸收为 `therapeutically_indicated_for`**：
+   - 在 160 篇随机未见样本中，GPT-6.2 银标给出 **105 条 `relieved_by`**，其中 **52 条**两端实体均可与 Qwen4 对齐，但 Qwen4 **0 条命中 `relieved_by`**——**32 条被反向抽成 `therapeutically_indicated_for`**、1 条为 `investigational_treatment_for`、19 条无边（如 [文章 135535](../inference/outputs/gpt62_sol_200/relations_200.csv#L3238) 摘要描述 App 干预减少暴食症状，两套 Qwen 均抽成 `App干预 --[therapeutically_indicated_for]--> 暴食症状`）。
+   - 更整体地看，160 篇中所有“两端实体已对齐但关系标签不同”的 69 条错配里，**仅上述两类治疗偏差就占 89.9%（62 / 69）**：`relieved_by → 反向 indicated`（32 条）+ `investigational → indicated`（30 条）。
+   - **全量规模与训练集根因**：`Qwen4-35B` 全量中指向 `Symptom` 的 `therapeutically_indicated_for` 高达 **28,318 条**（Treatment 18,831 / Medication 8,997 / Treatment Plan 490），是 `Symptom --relieved_by--> *`（4,081 条）的 **7 倍**。溯源 [`train_relations.jsonl`](../data/schema1115_two_stage/merged_with_gpt62_1000/train_relations.jsonl) 可知，`base` 训练集含 `therapeutically_indicated_for` 5,652 条而 `relieved_by` 仅 103 条，即便叠加 `gpt62_1000`（790 条 `relieved_by`），旧先验仍占绝对主导，导致两套 Qwen 在这类边上出现**共同语义偏差**。
+
+> **主干与评估口径备注**：
+> - 160 篇 GPT-6.2 对照中，GPT 抽样密度显著高于 Qwen4（2,566 实体 / 1,830 关系 vs 1,579 / 867），未匹配关系中 **79.1%（1,226 / 1,549）源于端点粒度/范围差异**（如 `Patient` 327 vs 88、`Prognosis` 108 vs 3），因此该批银标主要用于定位上述语义偏移，不可直接等同于临床准确率；
+> - 实测在 160 篇上若取两模型并集引入 Qwen3 独有边，相对 Qwen4 仅多召回 57 条匹配却增加 275 条未匹配（**Qwen3 独有边边际精确率仅 `17.2%`**），因此主线仍坚持 **`Qwen4-35B` 单主干**（Qwen3 仅作 58 篇 Q4 失败篇目备查，不将 Qwen3 独有关系并入主图谱）。
+
+### 3.2 纠偏策略（后处理优先，暂不重训）
+
+针对当前已完成的 7.3 万篇推理产物，优先以低成本后处理 + 定向复核完成纠偏，暂不重训重跑全量：
+- **定向重判队列**：重点针对 ① **705 条** `negative_phrase` 肯定边、② **5,865 条** `registry_positive` 注册协议肯定边、③ **28,318 条** `Medication/Treatment/Treatment Plan --[therapeutically_indicated_for]--> Symptom` 边、④ **2,992 对**高频 `indicated / investigational` 摇摆对，结合原句证据与文献元信息（是否注册协议、研究动词为“evaluated/investigated”还是“reduced/relieved”还是“first-line/approved”）通过规则 + 轻量 LLM/分类器重新区分 `therapeutically_indicated_for` / `investigational_treatment_for` / `relieved_by` / `negated_or_null`；
+- **临床冲突显式保留**：跨文献并存的 `indicated` vs `investigational`（2,992 重复对）、`indicated` vs `causes_side_effect`（198 对）、`indicated` vs `contraindicated_in/for`（38 对）、同药物–症状 `causes_side_effect` vs `relieved_by`（16 对）**绝不靠简单多数投票覆盖**，而是保留多边与各自证据分布供检索和医学复核。
+
+### 3.3 融合关系的最小证据溯源数据结构与防泄漏边界
+
+融合入库时，每条跨文献关系至少保留以下 5 个溯源字段：
+
+| 字段 | 用途 |
+| :--- | :--- |
+| `supporting_documents` | 支持该关系的去重文献 ID / DOI 列表及支持篇数 `doc_freq` |
+| `evidence_text` | 代表性原文证据句集合（含 `evidence_source`：摘要匹配或 `title_only`） |
+| `study_type` | 来源与证据层级构成（`Cochrane` / `PubMed` / `Embase`、是否 `is_registry_summary`、`KEEP` / `REVIEW`） |
+| `conflicting_evidence` | 存在标签分歧（如 `indicated` vs `investigational`）、否定短语或相反临床表述的文献与原句 |
+| `review_status` | 复核状态（未复核 / 规则校验通过 / 模型二次复核 / 医学专家确认 / 挂起争议） |
+
+> **评估防泄漏边界**：73,714 篇中包含 `in_train_base`（5,730）、`in_train_gpt62`（1,024）和 `in_kg40`（46），共 6,795 篇重叠文献。知识图谱入库可全量保留，但后续所有**医学专家抽样复核与独立金标建设必须严格限定在其余 66,919 篇未见语料（Qwen4 完成 66,863 篇）内进行**。
+
+---
+
+## 4. 试点落地路线：抑郁症子图谱 → 全库推广
+
+直接面向 73,714 篇全量一步到位调参和人工复核成本过高，建议先以**抑郁症（Depression / MDD / TRD）**作为端到端试点病种：它同时覆盖药物治疗、非药物治疗、症状、量表、风险与预后等高频关系，并且最集中地暴露 `Disease` vs `Symptom` 跨类型重名与治疗标签摇摆问题。
+
+**抑郁症语料实测体量（`Qwen4-35B` 全量扫描）**：
+- 凡包含 `depressi* / MDD / TRD` 相关 `Disease` 或 `Symptom` 实体的文献共 **22,786 篇（占全库 `30.9%`）**，涵盖 **267,873 个实体实例、145,707 条关系、2,373 篇注册摘要、1,412 对 `indicated / investigational` 冲突**，且 `depression` 单一词面即存在 Disease 9,230 次 vs Symptom 4,884 次重名。
+
+**分步推进顺序**：
+
+```text
+Qwen4-35B 全量抽取结果（73,649 篇完整）
+  ↓ Step 1：核心抑郁症子集（主疾病 MDD / TRD）打磨管线与规则
+      实体归一化 & ICD-11 挂载 → 对照组/否定/注册边清洗 → 治疗关系纠偏 → 证据溯源融合
+      └─ 从未见子集抽样交医学团队复核，冻结归一映射与纠偏规则
+  ↓ Step 2：一键跑通完整抑郁症子图谱（22,786 篇）
+      验证节点压缩比、跨类型重名处理、冲突证据展示与 Neo4j 建图/查询
+  ↓ Step 3：推广至全库 73,714 篇精神障碍知识图谱
+      全量建图入库 + 跨病种无偏专家盲审（66,863 篇未见池）+ 论文图表收口
+```
